@@ -377,6 +377,7 @@ export class Game {
 
     this.input.attach(this.app.canvas, (x, y) => this.toVirtual(x, y));
     this.audio.attach();
+    if (!this.config.pauseOnBlur) this.keepRunningWhenHidden();
     if (this.config.pauseOnBlur) {
       document.addEventListener('visibilitychange', () => this.setBlurred(document.hidden));
       window.addEventListener('blur', () => this.setBlurred(true));
@@ -722,6 +723,26 @@ export class Game {
   private hideLoading(): void {
     this.loadingLayer?.destroy({ children: true });
     this.loadingLayer = undefined;
+  }
+
+  /**
+   * A browser stops animation frames in a hidden tab, which would stop a game that asked not to pause:
+   * an online match would freeze for every player waiting for this one. A worker's timer is not
+   * throttled, so it drives the ticker while the tab is hidden.
+   */
+  private keepRunningWhenHidden(): void {
+    if (typeof Worker === 'undefined' || typeof Blob === 'undefined') return;
+    let timer: Worker | undefined;
+    const url = URL.createObjectURL(
+      new Blob(['setInterval(() => postMessage(0), 1000 / 60);'], { type: 'text/javascript' }),
+    );
+    document.addEventListener('visibilitychange', () => {
+      timer?.terminate();
+      timer = undefined;
+      if (!document.hidden) return;
+      timer = new Worker(url);
+      timer.onmessage = () => this.app.ticker.update();
+    });
   }
 
   private setBlurred(blurred: boolean): void {

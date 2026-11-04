@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { hardening } from '../src/security';
 import { createViteConfig, prepareProject } from '../src/vite';
 
 let dir: string;
@@ -48,5 +49,13 @@ describe('createViteConfig', () => {
         '@blacklight/ui > motion',
       ]),
     );
+  });
+});
+
+describe('hardening', () => {
+  it('obfuscates after Vite has read the chunks to find the stylesheets of lazy chunks', () => {
+    const plugin = hardening({ root: tmpdir() });
+    expect(plugin.enforce).toBe('post');
+    expect(plugin.generateBundle).toMatchObject({ order: 'post' });
   });
 });

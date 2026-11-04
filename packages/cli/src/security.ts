@@ -178,6 +178,7 @@ export function hardening(options: { root: string }): Plugin {
   let unsafeEvalModule = '';
   return {
     name: 'blacklight:hardening',
+    enforce: 'post',
     async config(_, env) {
       if (env.command !== 'build') return;
       const require = createRequire(join(root, 'package.json'));
@@ -219,25 +220,30 @@ export function hardening(options: { root: string }): Plugin {
         );
       },
     },
-    async generateBundle(_, bundle) {
-      if (settings.csp) {
-        for (const file of Object.values(bundle)) {
-          if (file.type === 'chunk') file.code = withoutEmbindEval(file.code);
-          else if (typeof file.source === 'string') file.source = withoutEmbindEval(file.source);
-          else if (file.fileName.endsWith('.js')) {
-            const text = new TextDecoder().decode(file.source);
-            const patched = withoutEmbindEval(text);
-            if (patched !== text) file.source = patched;
+    // Last of all: Vite works out which stylesheets a lazy chunk needs by reading the chunks in this
+    // same hook, and it cannot read them once obfuscated. Screens would load without their styles.
+    generateBundle: {
+      order: 'post',
+      async handler(_, bundle) {
+        if (settings.csp) {
+          for (const file of Object.values(bundle)) {
+            if (file.type === 'chunk') file.code = withoutEmbindEval(file.code);
+            else if (typeof file.source === 'string') file.source = withoutEmbindEval(file.source);
+            else if (file.fileName.endsWith('.js')) {
+              const text = new TextDecoder().decode(file.source);
+              const patched = withoutEmbindEval(text);
+              if (patched !== text) file.source = patched;
+            }
           }
         }
-      }
-      const level = settings.obfuscate;
-      if (!level) return;
-      for (const chunk of Object.values(bundle)) {
-        if (chunk.type !== 'chunk' || !isGameChunk(root, chunk.modules)) continue;
-        chunk.code = await obfuscate(chunk.code, level);
-        chunk.map = null;
-      }
+        const level = settings.obfuscate;
+        if (!level) return;
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== 'chunk' || !isGameChunk(root, chunk.modules)) continue;
+          chunk.code = await obfuscate(chunk.code, level);
+          chunk.map = null;
+        }
+      },
     },
   };
 }
