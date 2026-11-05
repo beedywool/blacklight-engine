@@ -121,15 +121,36 @@ export class AudioManager {
     return this.context;
   }
 
-  /** Resumes the context on the first user gesture. */
+  /**
+   * Resumes the context on a user gesture. Browsers disagree on which gestures count (Firefox refuses
+   * `pointerdown` and accepts `click` or `pointerup`), so it keeps trying until the context runs.
+   */
   attach(target: EventTarget = window): void {
-    const unlock = () => {
-      void this.ctx.resume();
-      for (const name of ['pointerdown', 'keydown', 'touchend'])
-        target.removeEventListener(name, unlock);
+    const gestures = [
+      'pointerdown',
+      'pointerup',
+      'mousedown',
+      'mouseup',
+      'click',
+      'keydown',
+      'keyup',
+      'touchstart',
+      'touchend',
+    ];
+    const stop = () => {
+      for (const name of gestures) target.removeEventListener(name, unlock, true);
     };
-    for (const name of ['pointerdown', 'keydown', 'touchend'])
-      target.addEventListener(name, unlock);
+    const unlock = () => {
+      const context = this.ctx;
+      if (context.state === 'running') return stop();
+      void context
+        .resume()
+        .then(() => {
+          if (context.state === 'running') stop();
+        })
+        .catch(() => {});
+    };
+    for (const name of gestures) target.addEventListener(name, unlock, true);
   }
 
   /** `true` once the browser allows sound. */
