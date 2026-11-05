@@ -41,6 +41,17 @@ function bot(player: number, frame: number): Uint8Array {
   return INPUTS.encode({ right: phase > 0, action: phase === 2, left: phase === 3 ? 0.5 : 0 });
 }
 
+describe('InputCodec precise actions', () => {
+  it('carries a pointer position with two bytes per axis', () => {
+    const codec = new InputCodec({ buttons: ['click'], precise: ['aim-x', 'aim-y'] });
+    expect(codec.size).toBe(5);
+    const decoded = codec.decode(codec.encode({ click: true, 'aim-x': 123 / 640, 'aim-y': 1 }));
+    expect(decoded.click).toBe(1);
+    expect(Math.round(decoded['aim-x']! * 640)).toBe(123);
+    expect(decoded['aim-y']).toBe(1);
+  });
+});
+
 describe('rollback on a scene', () => {
   it('feeds network inputs to input.player(n) and stays in sync', async () => {
     const result = await simulateMatch({

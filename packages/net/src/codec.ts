@@ -6,6 +6,8 @@ export interface InputLayout {
   buttons?: readonly ActionName[];
   /** Actions sent with their analog value (0–1, 256 steps): sticks, triggers. */
   analog?: readonly ActionName[];
+  /** Actions sent with 65536 steps (0–1, two bytes each): a pointer position over a whole screen. */
+  precise?: readonly ActionName[];
 }
 
 /** State of one action, as `PlayerInput` stores it. */
@@ -37,6 +39,8 @@ export class InputCodec {
   readonly buttons: readonly ActionName[];
   /** Analog actions, one byte each (0–255 for 0–1), in layout order. */
   readonly analog: readonly ActionName[];
+  /** Precise actions, two bytes each (0–65535 for 0–1), in layout order. */
+  readonly precise: readonly ActionName[];
   /** Bytes per player per step. */
   readonly size: number;
   private readonly buttonBytes: number;
@@ -44,7 +48,8 @@ export class InputCodec {
   constructor(layout: InputLayout) {
     this.buttons = [...(layout.buttons ?? [])];
     this.analog = [...(layout.analog ?? [])];
-    const all = [...this.buttons, ...this.analog];
+    this.precise = [...(layout.precise ?? [])];
+    const all = [...this.buttons, ...this.analog, ...this.precise];
     if (all.length === 0) {
       throw new Error(
         'InputCodec needs at least one action: `new InputCodec({ buttons: ["left", "right"] })`.',
@@ -53,11 +58,11 @@ export class InputCodec {
     const duplicate = all.find((name, i) => all.indexOf(name) !== i);
     if (duplicate !== undefined) {
       throw new Error(
-        `Action "${duplicate}" is listed twice in the input layout; keep it in buttons or analog only.`,
+        `Action "${duplicate}" is listed twice in the input layout; keep it in one of buttons, analog or precise.`,
       );
     }
     this.buttonBytes = Math.ceil(this.buttons.length / 8);
-    this.size = this.buttonBytes + this.analog.length;
+    this.size = this.buttonBytes + this.analog.length + this.precise.length * 2;
   }
 
   /** An input with every action released. */
@@ -69,11 +74,11 @@ export class InputCodec {
   read(player: PlayerInput): Uint8Array {
     const values: Partial<Record<string, number | boolean>> = {};
     for (const action of this.buttons) values[action] = player.held(action);
-    for (const action of this.analog) values[action] = player.value(action);
+    for (const action of [...this.analog, ...this.precise]) values[action] = player.value(action);
     return this.encode(values);
   }
 
-  /** Builds an input from action values: `true`/`false` for buttons, 0–1 for analog actions. */
+  /** Builds an input from action values: `true`/`false` for buttons, 0–1 for the others. */
   encode(values: Partial<Record<ActionName, number | boolean>>): Uint8Array {
     const out = new Uint8Array(this.size);
     this.buttons.forEach((action, i) => {
@@ -85,6 +90,14 @@ export class InputCodec {
       const value = values[action];
       const number = value === true ? 1 : typeof value === 'number' ? value : 0;
       out[this.buttonBytes + i] = Math.round(Math.min(1, Math.max(0, number)) * 255);
+    });
+    const preciseStart = this.buttonBytes + this.analog.length;
+    this.precise.forEach((action, i) => {
+      const value = values[action];
+      const number = value === true ? 1 : typeof value === 'number' ? value : 0;
+      const steps = Math.round(Math.min(1, Math.max(0, number)) * 65535);
+      out[preciseStart + i * 2] = steps & 255;
+      out[preciseStart + i * 2 + 1] = steps >> 8;
     });
     return out;
   }
@@ -98,6 +111,11 @@ export class InputCodec {
     this.analog.forEach((action, i) => {
       out[action] = input[this.buttonBytes + i]! / 255;
     });
+    const preciseStart = this.buttonBytes + this.analog.length;
+    this.precise.forEach((action, i) => {
+      const low = input[preciseStart + i * 2]!;
+      out[action] = (low + input[preciseStart + i * 2 + 1]! * 256) / 65535;
+    });
     return out;
   }
 
@@ -106,7 +124,7 @@ export class InputCodec {
     const now = this.decode(current);
     const before = this.decode(previous);
     const states = new Map<string, ActionState>();
-    for (const action of [...this.buttons, ...this.analog]) {
+    for (const action of [...this.buttons, ...this.analog, ...this.precise]) {
       const value = now[action]!;
       const held = value >= 0.5;
       const wasHeld = before[action]! >= 0.5;

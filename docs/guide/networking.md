@@ -108,7 +108,7 @@ From then on the scene's fixed step runs through the session. Simulation code re
 | `checksumInterval` | `30`          | Steps between two checksums of the confirmed state.                                                                 |
 | `sample`           | local devices | `(player, step) => Uint8Array` for bots, replays and tests.                                                         |
 
-Buttons travel as one bit each, analog actions (`analog: ['throttle']`) as one byte (256 steps). Four directions and a button fit in one byte per player per step. The pointer does not travel: give aiming its own analog actions.
+Buttons travel as one bit each, analog actions (`analog: ['throttle']`) as one byte (256 steps), precise actions (`precise: ['aim-x', 'aim-y']`) as two bytes (65536 steps), enough for a pointer position. A value that changes every step makes every other machine roll back: send a position only while it is used, a click for instance. Four directions and a button fit in one byte per player per step. The pointer does not travel: give aiming its own analog actions.
 
 ### Choosing the delay
 
