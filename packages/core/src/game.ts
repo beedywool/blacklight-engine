@@ -12,7 +12,6 @@ import { resolveConfig, type GameConfig, type ResolvedGameConfig } from './confi
 import { EventBus } from './events';
 import { InputManager } from './input/input';
 import { FixedStep } from './loop';
-import { Text } from './objects/basic';
 import type { GameObject, GameObjectClass } from './objects/game-object';
 import { Random } from './random';
 import type { SceneName } from './register';
@@ -766,9 +765,7 @@ export class Game {
     this.safeArea = this.readSafeArea();
     this.events.emit('resize', { viewport: this.viewport });
     for (const scene of [this.scene, ...this.overlays.map((o) => o.scene)]) {
-      for (const object of scene?.objects ?? []) {
-        if (object instanceof Text) object.setScreenResolution(this.textResolution);
-      }
+      scene?.refreshTextResolution();
     }
   }
 

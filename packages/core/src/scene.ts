@@ -218,6 +218,8 @@ export abstract class Scene<P = void> {
   readonly afterObjects = new Set<(dt: number) => void>();
   /** Scenes hosted inside this one. */
   readonly hosted: Scene<never>[] = [];
+  /** The zoom this scene's texts were last drawn for, in quarter steps. */
+  private textZoom = 4;
   /** The scene hosting this one, if any. */
   host: Scene<never> | undefined;
   /** Rectangle in the host's HUD, for hosted scenes. */
@@ -308,6 +310,27 @@ export abstract class Scene<P = void> {
       : { x: p.x, y: p.y };
     const world = this.camera.toWorld(screen);
     return { ...world, screen, down: p.down, pressed: p.pressed, released: p.released };
+  }
+
+  /** Pixels per text pixel on screen: the window's scale and this scene's camera zoom, at most 4. */
+  private get textResolution(): number {
+    return Math.min(4, Math.max(1, this.game.textResolution * this.camera.zoom));
+  }
+
+  /**
+   * Draws this scene's texts at the size they appear. Called when the window or the zoom changes;
+   * a zoom in progress only redraws them every quarter step, as drawing a text is not free.
+   */
+  refreshTextResolution(): void {
+    this.textZoom = Math.round(this.camera.zoom * 4);
+    for (const object of this.objects) {
+      if (object instanceof Text) object.setScreenResolution(this.textResolution);
+    }
+    for (const scene of this.hosted) scene.refreshTextResolution();
+  }
+
+  private followCameraZoom(): void {
+    if (Math.round(this.camera.zoom * 4) !== this.textZoom) this.refreshTextResolution();
   }
 
   /** Living objects in spawn order. */
@@ -407,7 +430,7 @@ export abstract class Scene<P = void> {
     this.game.rememberClass(object.constructor as typeof GameObject);
     if (object instanceof Sprite && !object.animator)
       object.initSheet(this.game.sheets.get(object.constructor as typeof Sprite));
-    if (object instanceof Text) object.setScreenResolution(this.game.textResolution);
+    if (object instanceof Text) object.setScreenResolution(this.textResolution);
     const type = object.constructor as typeof GameObject;
     if (object.behaviors.length === 0)
       for (const spec of type.behaviors ?? []) object.behaviors.push(spec());
@@ -774,6 +797,7 @@ export abstract class Scene<P = void> {
   draw(alpha: number): void {
     const round = this.game.config.resolution.pixelArt;
     for (const object of this.objectList) object.interpolate(alpha, round);
+    this.followCameraZoom();
     this.render(alpha);
     if (this.cameras.length === 1) {
       this.clearSplit();

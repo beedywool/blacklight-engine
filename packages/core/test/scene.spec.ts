@@ -8,6 +8,7 @@ import {
   type EightDirections,
   type Platformer,
 } from '../src/behaviors/index';
+import { Text } from '../src/objects/basic';
 import { GameObject } from '../src/objects/game-object';
 import { TilemapLayer } from '../src/objects/tilemap';
 import { testScene } from './helpers';
@@ -418,5 +419,20 @@ describe('TilemapLayer.fromTiled', () => {
         't',
       ),
     ).toThrow(/no tile layer/);
+  });
+});
+
+describe('text resolution', () => {
+  it('follows the camera zoom, so zoomed texts stay sharp', async () => {
+    const scene = await testScene();
+    const text = scene.spawn(Text);
+    const resolution = () => (text.view as unknown as { resolution: number }).resolution;
+    expect(resolution()).toBe(1);
+    scene.camera.zoom = 2;
+    scene.draw(0);
+    expect(resolution()).toBe(2);
+    scene.camera.zoom = 10;
+    scene.draw(0);
+    expect(resolution()).toBe(4);
   });
 });
