@@ -184,6 +184,8 @@ export class RelayHub {
         return this.broadcastRoom(peer.room);
       case 'start':
         return this.start(peer, message, re);
+      case 'data':
+        return this.setData(peer, message, re);
       case 'end':
         return this.end(peer, message, re);
       case 'ping':
@@ -359,6 +361,17 @@ export class RelayHub {
           : { t: 'room', room: state, you: member.member };
       this.send(member, message);
     }
+  }
+
+  /** Host only: replaces the room's free data. */
+  private setData(peer: Peer, message: Extract<ClientMessage, { t: 'data' }>, re?: number): void {
+    const room = peer.room;
+    if (!room) return this.error(peer, 'not-in-room', 'You are not in a room.', re);
+    if (room.host !== peer) return this.error(peer, 'not-host', 'Only the host changes the data.', re);
+    if (!isRecord(message.data))
+      return this.error(peer, 'bad-request', 'Room data must be an object.', re);
+    room.data = message.data as Room['data'];
+    this.broadcastRoom(room, peer, re);
   }
 
   /** Host only: the match is over, the room goes back to its lobby and can start again. */

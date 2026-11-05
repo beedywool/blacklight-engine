@@ -133,6 +133,19 @@ describe('relay server', () => {
     bo.close();
   });
 
+  it('shares the host\'s room data with every member', async () => {
+    const host = await client('Ana');
+    const guest = await client('Bo');
+    const room = await host.createRoom();
+    await guest.joinRoom(room.code);
+    await expect(guest.setRoomData({ mode: 'x' })).rejects.toMatchObject({ code: 'not-host' });
+    const seen = next<{ mode?: unknown }>((resolve) =>
+      guest.events.on('room', (r) => r.data.mode && resolve(r.data)),
+    );
+    await host.setRoomData({ mode: 'sumo' });
+    expect((await seen).mode).toBe('sumo');
+  });
+
   it('starts another match in the same room once the host ended the first', async () => {
     const host = await client('Ana');
     const guest = await client('Bo');

@@ -160,6 +160,14 @@ export type ClientMessage =
       players?: number;
     }
   | {
+      /** Host only: replaces the room's free data, every member gets the new room state. */
+      t: 'data';
+      /** Request id, echoed as `re`. */
+      id: number;
+      /** The new data. */
+      data: { [key: string]: JsonValue };
+    }
+  | {
       /** Host only: the match is over, the room goes back to its lobby. */
       t: 'end';
       /** Request id, echoed as `re`. */

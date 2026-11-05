@@ -378,6 +378,16 @@ export class RelayClient {
   }
 
   /**
+   * Host only: replaces the room's free data (the chosen mode, settings…). Every member gets it in
+   * its next `room` event.
+   * @throws RelayError `not-host`.
+   */
+  async setRoomData(data: { [key: string]: JsonValue }): Promise<RoomState> {
+    const answer = await this.request({ t: 'data', id: 0, data });
+    return (answer as Extract<ServerMessage, { t: 'room' }>).room;
+  }
+
+  /**
    * Host only: ends the match, so the room can start another one. Every member's room goes back to
    * not started, with nobody ready. `data` replaces the room's data, to tell the members what comes
    * next (a rematch, the lobby).
