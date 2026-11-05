@@ -51,7 +51,7 @@ The address accepts `host`, `host:port` or a full `ws://` / `wss://` URL; withou
 | ---------------------- | -------------------------------------------------------------------------------------- |
 | `joinRoom(code, opts)` | Enters a room. `{ spectator: true }` watches; it is the only way into a started room.  |
 | `enterNamedRoom(name)` | Enters the room with this name, creating it when nobody has: players only type the same name. |
-| `endMatch()`           | Host only. The match is over: the room goes back to not started, nobody ready, and can start again. |
+| `endMatch(data?)`      | Host only. The match is over: the room goes back to not started, nobody ready, and can start again. `data` replaces the room's data, to say what comes next. |
 | `setReady(ready)`      | Marks this machine ready. The host starts once every other player is ready.            |
 | `start(seed?)`         | Host only. Numbers the players in join order and starts the match for everyone.        |
 | `match()`              | Resolves with the `OnlineMatch` when the match starts (at once if it already started). |

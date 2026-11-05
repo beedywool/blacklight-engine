@@ -185,7 +185,7 @@ export class RelayHub {
       case 'start':
         return this.start(peer, message, re);
       case 'end':
-        return this.end(peer, re);
+        return this.end(peer, message, re);
       case 'ping':
         return this.send(peer, { t: 'pong', re: re ?? 0 });
       default:
@@ -362,11 +362,12 @@ export class RelayHub {
   }
 
   /** Host only: the match is over, the room goes back to its lobby and can start again. */
-  private end(peer: Peer, re?: number): void {
+  private end(peer: Peer, message: Extract<ClientMessage, { t: 'end' }>, re?: number): void {
     const room = peer.room;
     if (!room) return this.error(peer, 'not-in-room', 'You are not in a room.', re);
     if (room.host !== peer) return this.error(peer, 'not-host', 'Only the host ends the match.', re);
     room.start = undefined;
+    if (isRecord(message.data)) room.data = message.data as Room['data'];
     for (const member of room.members.values()) member.ready = false;
     this.options.log(`room ${room.code} back to its lobby`);
     this.broadcastRoom(room, peer, re);

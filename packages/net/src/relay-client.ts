@@ -379,11 +379,12 @@ export class RelayClient {
 
   /**
    * Host only: ends the match, so the room can start another one. Every member's room goes back to
-   * not started, with nobody ready.
+   * not started, with nobody ready. `data` replaces the room's data, to tell the members what comes
+   * next (a rematch, the lobby).
    * @throws RelayError `not-host`.
    */
-  async endMatch(): Promise<RoomState> {
-    const answer = await this.request({ t: 'end', id: 0 });
+  async endMatch(data?: { [key: string]: JsonValue }): Promise<RoomState> {
+    const answer = await this.request(data ? { t: 'end', id: 0, data } : { t: 'end', id: 0 });
     return (answer as Extract<ServerMessage, { t: 'room' }>).room;
   }
 

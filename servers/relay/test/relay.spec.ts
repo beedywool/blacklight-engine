@@ -151,8 +151,9 @@ describe('relay server', () => {
 
     await expect(guest.endMatch()).rejects.toMatchObject({ code: 'not-host' });
     const reset = next<unknown>((resolve) => guest.events.on('room', (r) => !r.started && resolve(r)));
-    const lobby = await host.endMatch();
+    const lobby = await host.endMatch({ next: 'rematch' });
     expect(lobby.started).toBe(false);
+    expect(lobby.data).toEqual({ next: 'rematch' });
     expect(lobby.members.every((m) => !m.ready)).toBe(true);
     await reset;
 

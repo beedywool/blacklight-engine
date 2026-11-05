@@ -164,6 +164,8 @@ export type ClientMessage =
       t: 'end';
       /** Request id, echoed as `re`. */
       id: number;
+      /** Replaces the room's free data: what the host tells the members comes next. */
+      data?: { [key: string]: JsonValue };
     }
   | {
       /** Asks for the public rooms of the game. */
