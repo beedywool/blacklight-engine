@@ -133,7 +133,7 @@ describe('relay server', () => {
     bo.close();
   });
 
-  it('shares the host\'s room data with every member', async () => {
+  it("shares the host's room data with every member", async () => {
     const host = await client('Ana');
     const guest = await client('Bo');
     const room = await host.createRoom();
@@ -153,7 +153,10 @@ describe('relay server', () => {
     await guest.joinRoom(room.code);
     const isReady = () =>
       next<unknown>((resolve) =>
-        host.events.on('room', (r) => r.members.every((m) => m.ready || m.id === r.host) && resolve(r)),
+        host.events.on(
+          'room',
+          (r) => r.members.every((m) => m.ready || m.id === r.host) && resolve(r),
+        ),
       );
     let ready = isReady();
     guest.setReady();
@@ -163,7 +166,9 @@ describe('relay server', () => {
     expect((await guest.match()).seed).toBe('one');
 
     await expect(guest.endMatch()).rejects.toMatchObject({ code: 'not-host' });
-    const reset = next<unknown>((resolve) => guest.events.on('room', (r) => !r.started && resolve(r)));
+    const reset = next<unknown>((resolve) =>
+      guest.events.on('room', (r) => !r.started && resolve(r)),
+    );
     const lobby = await host.endMatch({ next: 'rematch' });
     expect(lobby.started).toBe(false);
     expect(lobby.data).toEqual({ next: 'rematch' });

@@ -242,7 +242,8 @@ export class RelayHub {
     if (this.rooms.size >= this.options.maxRooms)
       return this.error(peer, 'server-full', 'The relay has no free room; try again later.', re);
     const maxPlayers = clampInt(message.maxPlayers, 1, MAX_PLAYERS, MAX_PLAYERS);
-    const name = typeof message.name === 'string' ? message.name.trim().slice(0, MAX_ROOM_NAME) : '';
+    const name =
+      typeof message.name === 'string' ? message.name.trim().slice(0, MAX_ROOM_NAME) : '';
     if (name && this.rooms.has(name))
       return this.error(peer, 'room-taken', `A room is already named "${name}".`, re);
     const room: Room = {
@@ -367,7 +368,8 @@ export class RelayHub {
   private setData(peer: Peer, message: Extract<ClientMessage, { t: 'data' }>, re?: number): void {
     const room = peer.room;
     if (!room) return this.error(peer, 'not-in-room', 'You are not in a room.', re);
-    if (room.host !== peer) return this.error(peer, 'not-host', 'Only the host changes the data.', re);
+    if (room.host !== peer)
+      return this.error(peer, 'not-host', 'Only the host changes the data.', re);
     if (!isRecord(message.data))
       return this.error(peer, 'bad-request', 'Room data must be an object.', re);
     room.data = message.data as Room['data'];
@@ -378,7 +380,8 @@ export class RelayHub {
   private end(peer: Peer, message: Extract<ClientMessage, { t: 'end' }>, re?: number): void {
     const room = peer.room;
     if (!room) return this.error(peer, 'not-in-room', 'You are not in a room.', re);
-    if (room.host !== peer) return this.error(peer, 'not-host', 'Only the host ends the match.', re);
+    if (room.host !== peer)
+      return this.error(peer, 'not-host', 'Only the host ends the match.', re);
     room.start = undefined;
     if (isRecord(message.data)) room.data = message.data as Room['data'];
     for (const member of room.members.values()) member.ready = false;
