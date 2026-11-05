@@ -106,6 +106,7 @@ export type RelayErrorCode =
   | 'in-room'
   | 'not-in-room'
   | 'room-not-found'
+  | 'room-taken'
   | 'room-full'
   | 'started'
   | 'not-host'
@@ -133,6 +134,8 @@ export type ClientMessage =
       t: 'create';
       /** Request id, echoed as `re`. */
       id: number;
+      /** A name players type to enter, used as the room's code. The relay makes a code without it. */
+      name?: string;
       /** Most players, at most {@link MAX_PLAYERS}. */
       maxPlayers?: number;
       /** Most spectators. */
@@ -155,6 +158,12 @@ export type ClientMessage =
       spectator?: boolean;
       /** Local players of this machine. */
       players?: number;
+    }
+  | {
+      /** Host only: the match is over, the room goes back to its lobby. */
+      t: 'end';
+      /** Request id, echoed as `re`. */
+      id: number;
     }
   | {
       /** Asks for the public rooms of the game. */

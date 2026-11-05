@@ -64,6 +64,7 @@ export interface PeerHandle {
 }
 
 const NAME_LIMIT = 32;
+const MAX_ROOM_NAME = 32;
 const GAME_LIMIT = 64;
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -183,6 +184,8 @@ export class RelayHub {
         return this.broadcastRoom(peer.room);
       case 'start':
         return this.start(peer, message, re);
+      case 'end':
+        return this.end(peer, re);
       case 'ping':
         return this.send(peer, { t: 'pong', re: re ?? 0 });
       default:
@@ -237,8 +240,11 @@ export class RelayHub {
     if (this.rooms.size >= this.options.maxRooms)
       return this.error(peer, 'server-full', 'The relay has no free room; try again later.', re);
     const maxPlayers = clampInt(message.maxPlayers, 1, MAX_PLAYERS, MAX_PLAYERS);
+    const name = typeof message.name === 'string' ? message.name.trim().slice(0, MAX_ROOM_NAME) : '';
+    if (name && this.rooms.has(name))
+      return this.error(peer, 'room-taken', `A room is already named "${name}".`, re);
     const room: Room = {
-      code: this.newCode(),
+      code: name || this.newCode(),
       game: peer.game,
       host: peer,
       maxPlayers,
@@ -258,7 +264,9 @@ export class RelayHub {
   private join(peer: Peer, message: Extract<ClientMessage, { t: 'join' }>, re?: number): void {
     if (peer.room)
       return this.error(peer, 'in-room', 'Leave your room before joining another one.', re);
-    const code = typeof message.code === 'string' ? message.code.trim().toUpperCase() : '';
+    // A named room keeps its exact spelling; a code the relay gave is read in any case.
+    const typed = typeof message.code === 'string' ? message.code.trim() : '';
+    const code = this.rooms.has(typed) ? typed : typed.toUpperCase();
     const room = this.rooms.get(code);
     if (!room || room.game !== peer.game)
       return this.error(
@@ -351,6 +359,17 @@ export class RelayHub {
           : { t: 'room', room: state, you: member.member };
       this.send(member, message);
     }
+  }
+
+  /** Host only: the match is over, the room goes back to its lobby and can start again. */
+  private end(peer: Peer, re?: number): void {
+    const room = peer.room;
+    if (!room) return this.error(peer, 'not-in-room', 'You are not in a room.', re);
+    if (room.host !== peer) return this.error(peer, 'not-host', 'Only the host ends the match.', re);
+    room.start = undefined;
+    for (const member of room.members.values()) member.ready = false;
+    this.options.log(`room ${room.code} back to its lobby`);
+    this.broadcastRoom(room, peer, re);
   }
 
   private start(peer: Peer, message: Extract<ClientMessage, { t: 'start' }>, re?: number): void {

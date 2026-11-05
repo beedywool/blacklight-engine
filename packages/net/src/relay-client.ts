@@ -261,6 +261,8 @@ export class RelayClient {
       case 'room':
         this.room = message.room;
         this.member = message.you;
+        // The host ended the match: the next `match()` waits for the next start.
+        if (!message.room.started) this.started = undefined;
         this.events.emit('room', message.room);
         break;
       case 'left-room':
@@ -348,10 +350,40 @@ export class RelayClient {
     const answer = await this.request({
       t: 'join',
       id: 0,
-      code: code.trim().toUpperCase(),
+      code: code.trim(),
       ...options,
     });
     if (answer.t === 'start') return this.room!;
+    return (answer as Extract<ServerMessage, { t: 'room' }>).room;
+  }
+
+  /**
+   * Enters the room with this name, creating it (as host) when nobody has yet. Players only need to
+   * type the same name; the name is then the room's `code`.
+   * @throws RelayError `room-full` or `started`.
+   */
+  async enterNamedRoom(name: string, options: CreateRoomOptions = {}): Promise<RoomState> {
+    try {
+      return await this.joinRoom(name);
+    } catch (error) {
+      if (!(error instanceof RelayError) || error.code !== 'room-not-found') throw error;
+    }
+    try {
+      return await this.createRoom({ ...options, name });
+    } catch (error) {
+      // Someone created it in between.
+      if (error instanceof RelayError && error.code === 'room-taken') return this.joinRoom(name);
+      throw error;
+    }
+  }
+
+  /**
+   * Host only: ends the match, so the room can start another one. Every member's room goes back to
+   * not started, with nobody ready.
+   * @throws RelayError `not-host`.
+   */
+  async endMatch(): Promise<RoomState> {
+    const answer = await this.request({ t: 'end', id: 0 });
     return (answer as Extract<ServerMessage, { t: 'room' }>).room;
   }
 

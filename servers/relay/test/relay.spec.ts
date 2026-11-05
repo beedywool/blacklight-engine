@@ -120,6 +120,52 @@ describe('relay server', () => {
     expect(await left).toBe(theirs.self);
   });
 
+  it('enters rooms by name: the first creates, the others join, spelling kept', async () => {
+    const ana = await client('Ana');
+    const bo = await client('Bo');
+    const room = await ana.enterNamedRoom('Salon de Ana', { maxPlayers: 4 });
+    expect(room.code).toBe('Salon de Ana');
+    expect(room.members.map((m) => m.name)).toEqual(['Ana']);
+    const joined = await bo.enterNamedRoom('Salon de Ana');
+    expect(joined.host).toBe(room.host);
+    expect(joined.members.map((m) => m.name)).toEqual(['Ana', 'Bo']);
+    ana.close();
+    bo.close();
+  });
+
+  it('starts another match in the same room once the host ended the first', async () => {
+    const host = await client('Ana');
+    const guest = await client('Bo');
+    const room = await host.createRoom();
+    await guest.joinRoom(room.code);
+    const isReady = () =>
+      next<unknown>((resolve) =>
+        host.events.on('room', (r) => r.members.every((m) => m.ready || m.id === r.host) && resolve(r)),
+      );
+    let ready = isReady();
+    guest.setReady();
+    await ready;
+    const first = await host.start('one');
+    expect(first.seed).toBe('one');
+    expect((await guest.match()).seed).toBe('one');
+
+    await expect(guest.endMatch()).rejects.toMatchObject({ code: 'not-host' });
+    const reset = next<unknown>((resolve) => guest.events.on('room', (r) => !r.started && resolve(r)));
+    const lobby = await host.endMatch();
+    expect(lobby.started).toBe(false);
+    expect(lobby.members.every((m) => !m.ready)).toBe(true);
+    await reset;
+
+    const waiting = guest.match();
+    ready = isReady();
+    guest.setReady();
+    await ready;
+    await host.start('two');
+    expect((await waiting).seed).toBe('two');
+    host.close();
+    guest.close();
+  });
+
   it('gives the room to another member when the host leaves before the start', async () => {
     const host = await client('Host');
     const guest = await client('Guest');
