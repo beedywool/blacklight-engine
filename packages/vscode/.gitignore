@@ -3,3 +3,4 @@ dist-test/
 schema/
 .vscode-test/
 *.vsix
+media/codicons/

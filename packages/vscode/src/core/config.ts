@@ -115,7 +115,7 @@ export const CONFIG_FIELDS: ConfigField[] = [
 ];
 
 /** The object literal passed to `defineConfig(...)` or exported as default. */
-function configObject(ts: Ts, file: TS.SourceFile): TS.ObjectLiteralExpression | undefined {
+export function configObject(ts: Ts, file: TS.SourceFile): TS.ObjectLiteralExpression | undefined {
   let found: TS.ObjectLiteralExpression | undefined;
   const visit = (node: TS.Node) => {
     if (found) return;
@@ -138,7 +138,7 @@ function configObject(ts: Ts, file: TS.SourceFile): TS.ObjectLiteralExpression |
   return found;
 }
 
-function propertyName(ts: Ts, property: TS.ObjectLiteralElementLike): string | undefined {
+export function propertyName(ts: Ts, property: TS.ObjectLiteralElementLike): string | undefined {
   if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property))
     return undefined;
   const name = property.name;
@@ -147,7 +147,7 @@ function propertyName(ts: Ts, property: TS.ObjectLiteralElementLike): string | u
   return undefined;
 }
 
-function findProperty(
+export function findProperty(
   ts: Ts,
   object: TS.ObjectLiteralExpression,
   key: string,

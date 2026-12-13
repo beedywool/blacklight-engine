@@ -122,6 +122,7 @@ export function pageHtml(
     <meta http-equiv="Content-Security-Policy" content="${csp}" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
+    <link rel="stylesheet" href="${media('media/codicons/codicon.css')}" />
     <link rel="stylesheet" href="${media('media/webview.css')}" />
   </head>
   <body data-page="${page}">
@@ -130,6 +131,9 @@ export function pageHtml(
   </body>
 </html>`;
 }
+
+/** Origins of a local dev server, which panels may show in a frame. */
+export const LOCAL_FRAMES = ['http://localhost:*', 'http://127.0.0.1:*', 'https://localhost:*'];
 
 /** Opens a webview panel for a controller. */
 export function openPanel(

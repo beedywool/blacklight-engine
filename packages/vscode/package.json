@@ -129,6 +129,48 @@
         "title": "Open Object Source",
         "category": "Blacklight",
         "icon": "$(go-to-file)"
+      },
+      {
+        "command": "blacklight.addModule",
+        "title": "Add Module…",
+        "category": "Blacklight",
+        "icon": "$(add)"
+      },
+      {
+        "command": "blacklight.refreshModules",
+        "title": "Refresh",
+        "category": "Blacklight",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "blacklight.removeModule",
+        "title": "Remove Module",
+        "category": "Blacklight",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "blacklight.enableModule",
+        "title": "Enable in game.config.ts",
+        "category": "Blacklight",
+        "icon": "$(check)"
+      },
+      {
+        "command": "blacklight.openModuleConfig",
+        "title": "Open Its Config",
+        "category": "Blacklight",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "blacklight.openModuleReadme",
+        "title": "Open README",
+        "category": "Blacklight",
+        "icon": "$(book)"
+      },
+      {
+        "command": "blacklight.revealModule",
+        "title": "Reveal Folder",
+        "category": "Blacklight",
+        "icon": "$(folder-opened)"
       }
     ],
     "menus": {
@@ -196,6 +238,16 @@
           "command": "blacklight.resumeGame",
           "when": "view == blacklight.objects",
           "group": "navigation@0"
+        },
+        {
+          "command": "blacklight.addModule",
+          "when": "view == blacklight.modules",
+          "group": "navigation@0"
+        },
+        {
+          "command": "blacklight.refreshModules",
+          "when": "view == blacklight.modules",
+          "group": "navigation@1"
         }
       ],
       "view/item/context": [
@@ -208,6 +260,46 @@
           "command": "blacklight.revealObject",
           "when": "view == blacklight.objects && viewItem == object",
           "group": "inline"
+        },
+        {
+          "command": "blacklight.openModuleConfig",
+          "when": "view == blacklight.modules && viewItem =~ /\\benabled\\b/",
+          "group": "inline@0"
+        },
+        {
+          "command": "blacklight.enableModule",
+          "when": "view == blacklight.modules && viewItem =~ /\\bdisabled\\b/",
+          "group": "inline@0"
+        },
+        {
+          "command": "blacklight.openModuleReadme",
+          "when": "view == blacklight.modules && viewItem =~ /\\bhasFolder\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "blacklight.openModuleConfig",
+          "when": "view == blacklight.modules && viewItem =~ /\\benabled\\b/",
+          "group": "1_module@0"
+        },
+        {
+          "command": "blacklight.enableModule",
+          "when": "view == blacklight.modules && viewItem =~ /\\bdisabled\\b/",
+          "group": "1_module@0"
+        },
+        {
+          "command": "blacklight.openModuleReadme",
+          "when": "view == blacklight.modules && viewItem =~ /\\bhasFolder\\b/",
+          "group": "1_module@1"
+        },
+        {
+          "command": "blacklight.revealModule",
+          "when": "view == blacklight.modules && viewItem =~ /\\bhasFolder\\b/",
+          "group": "1_module@2"
+        },
+        {
+          "command": "blacklight.removeModule",
+          "when": "view == blacklight.modules && viewItem =~ /^module/",
+          "group": "2_remove@0"
         }
       ],
       "commandPalette": [
@@ -217,6 +309,26 @@
         },
         {
           "command": "blacklight.revealObject",
+          "when": "false"
+        },
+        {
+          "command": "blacklight.removeModule",
+          "when": "false"
+        },
+        {
+          "command": "blacklight.enableModule",
+          "when": "false"
+        },
+        {
+          "command": "blacklight.openModuleConfig",
+          "when": "false"
+        },
+        {
+          "command": "blacklight.openModuleReadme",
+          "when": "false"
+        },
+        {
+          "command": "blacklight.revealModule",
           "when": "false"
         }
       ]
@@ -275,6 +387,11 @@
     "views": {
       "blacklight": [
         {
+          "id": "blacklight.modules",
+          "name": "Plugins",
+          "icon": "media/bulb.svg"
+        },
+        {
           "id": "blacklight.objects",
           "name": "Live Objects",
           "icon": "media/bulb.svg"
@@ -285,6 +402,10 @@
       {
         "view": "blacklight.objects",
         "contents": "Start the game with `blacklight dev` and open it in a browser: its objects and their variables show here.\n[Debug Game in Browser](command:blacklight.debugGame)"
+      },
+      {
+        "view": "blacklight.modules",
+        "contents": "Modules add services to the game: a database, HTTP, accounts, achievements, or your own plugin.\n[Add Module…](command:blacklight.addModule)"
       }
     ],
     "snippets": [
@@ -374,6 +495,7 @@
   "devDependencies": {
     "@types/node": "24.19.2",
     "@types/vscode": "1.125.0",
+    "@vscode/codicons": "0.0.46-24",
     "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "4.0.0",
     "happy-dom": "21.0.4",
