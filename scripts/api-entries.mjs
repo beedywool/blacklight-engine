@@ -11,6 +11,7 @@ export const ENTRY_POINTS = {
   '@blacklight/core/schema': 'packages/core/dist/schema.d.ts',
   '@blacklight/ui': 'packages/ui/dist/types/index.d.ts',
   '@blacklight/ui/inspector': 'packages/ui/dist/types/inspector.d.ts',
+  '@blacklight/ui/preview': 'packages/ui/dist/types/preview.d.ts',
   '@blacklight/three': 'packages/three/dist/index.d.ts',
   '@blacklight/three/ui': 'packages/three/dist/ui.d.ts',
   '@blacklight/physics': 'packages/physics/dist/index.d.ts',

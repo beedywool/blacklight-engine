@@ -2004,6 +2004,23 @@ interface InspectedComponent
 function inspectElement(element: Element | null): InspectedComponent | undefined
 function installInspector(game: Game, options?: { key?: string }): { destroy(): void; toggle(): void }
 
+## @blacklight/ui/preview
+
+interface ComponentPreview
+  show(variant?: string, options?: PreviewOptions): Promise<PreviewState>
+interface PreviewOptions
+  theme?: string
+interface PreviewState
+  hasPreviewFile: boolean
+  path: string
+  previewFile: string
+  theme: string
+  themes: string[]
+  variant: string
+  variants: string[]
+type PreviewProps = Record<string, unknown>
+function installPreview(game: Game, options: { path: string; previews?: Record<string, () => Promise<unknown>>; screens: Record<string, () => Promise<unknown>> }): Promise<ComponentPreview>
+
 ## @blacklight/three
 
 class Model3D extends GameObject
