@@ -740,6 +740,7 @@ interface CreateGameOptions
   plugins?: ((game: Game) => void | Promise<void>)[]
   release?: boolean
   scenes: Record<string, SceneLoader>
+  startScene?: boolean
 interface CspSources
   connect?: string[]
   font?: string[]
@@ -1459,6 +1460,16 @@ interface DebugEvent
   data?: unknown
   kind: "event"
   type: string
+interface DebugModuleSummary
+  api: string[]
+  config?: unknown
+  dependencies: string[]
+  name: string
+  platforms?: string[]
+  reason?: string
+  setupMs?: number
+  state: "ready" | "unavailable" | "failed"
+  version: string
 interface DebugObjectSummary
   id: number
   layer: string | undefined

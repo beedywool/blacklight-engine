@@ -156,7 +156,10 @@ describe('webview pages', () => {
       resolution: { width: 320, height: 180 },
       world: { width: 320, height: 180 },
       layers: ['back', 'main'],
-      palette: [{ name: 'Hero', folder: 'objects/hero' }, { name: 'Coin', folder: 'objects/coin' }],
+      palette: [
+        { name: 'Hero', folder: 'objects/hero' },
+        { name: 'Coin', folder: 'objects/coin' },
+      ],
       live: {
         status: 'ready',
         url: 'http://localhost:5371/?blacklight-client=scene-editor-1&blacklight-editor=arena',
@@ -164,7 +167,9 @@ describe('webview pages', () => {
       },
     });
     expect(app.textContent).toContain('Drawn by the game');
-    expect(app.querySelector('.scene-game iframe')?.getAttribute('src')).toContain('blacklight-editor=arena');
+    expect(app.querySelector('.scene-game iframe')?.getAttribute('src')).toContain(
+      'blacklight-editor=arena',
+    );
     // Hierarchy by layer, front layer first.
     const layers = [...app.querySelectorAll('.tree-row--layer')].map((r) => r.textContent);
     expect(layers[0]).toContain('main');
@@ -172,18 +177,30 @@ describe('webview pages', () => {
     click(app.querySelector('.tree-row[data-index="0"]'));
     expect(app.querySelector('.scene-inspector h2')?.textContent).toBe('Hero #0');
     change(app.querySelector('[data-key="x"]'), '64');
-    expect(posted.at(-1)).toEqual({ type: 'edits', edits: [{ op: 'update', index: 0, patch: { x: 64 } }] });
+    expect(posted.at(-1)).toEqual({
+      type: 'edits',
+      edits: [{ op: 'update', index: 0, patch: { x: 64 } }],
+    });
     // Typed props: a number stays a number, a string a string.
     change(app.querySelector('[data-key="prop:speed"]'), '7');
-    expect(posted.at(-1)).toMatchObject({ edits: [{ patch: { props: { speed: 7, name: 'Ann' } } }] });
+    expect(posted.at(-1)).toMatchObject({
+      edits: [{ patch: { props: { speed: 7, name: 'Ann' } } }],
+    });
     change(app.querySelector('[data-key="prop:name"]'), '12');
-    expect(posted.at(-1)).toMatchObject({ edits: [{ patch: { props: { speed: 5, name: '12' } } }] });
+    expect(posted.at(-1)).toMatchObject({
+      edits: [{ patch: { props: { speed: 5, name: '12' } } }],
+    });
+    click(app.querySelector('button[title^="Forward"]'));
+    expect(posted.at(-1)).toEqual({ type: 'edits', edits: [{ op: 'order', index: 0, to: 1 }] });
+    click(app.querySelector('.tree-row[data-index="0"]'));
     // Shift+click adds to the selection; Delete removes both in one edit (one undo step).
-    app.querySelector('.tree-row[data-index="1"]')!.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, shiftKey: true }),
-    );
+    app
+      .querySelector('.tree-row[data-index="1"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     expect(app.querySelector('.scene-inspector h2')?.textContent).toBe('2 objects');
-    app.querySelector('canvas')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    app
+      .querySelector('canvas')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
     expect(posted.at(-1)).toEqual({
       type: 'edits',
       edits: [

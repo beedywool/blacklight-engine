@@ -263,7 +263,11 @@ function builtins(game: Game, client: string): Record<string, DebugMethod> {
 function apiNames(api: unknown): string[] {
   if (!api || typeof api !== 'object') return [];
   const names = new Set<string>();
-  for (let o: object | null = api; o && o !== Object.prototype; o = Object.getPrototypeOf(o) as object | null) {
+  for (
+    let o: object | null = api;
+    o && o !== Object.prototype;
+    o = Object.getPrototypeOf(o) as object | null
+  ) {
     for (const key of Object.getOwnPropertyNames(o)) {
       if (key !== 'constructor' && !key.startsWith('_') && !key.startsWith('#')) names.add(key);
     }

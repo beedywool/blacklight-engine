@@ -102,7 +102,11 @@ describe('gameModules', () => {
       permissions: ['storage'],
       problems: [],
     });
-    expect(by.chat).toMatchObject({ source: 'git', engineOk: false, configText: "{ room: 'lobby' }" });
+    expect(by.chat).toMatchObject({
+      source: 'git',
+      engineOk: false,
+      configText: "{ room: 'lobby' }",
+    });
     expect(by.chat!.readme).toBe(join(root, 'node_modules/blacklight-module-chat/README.md'));
     expect(by.chat!.problems[0]).toMatch(/Needs engine \^2\.0\.0.*1\.4\.0/);
     expect(by.score).toMatchObject({ source: 'game', folder: join(root, 'modules/score') });

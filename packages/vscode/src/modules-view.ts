@@ -267,7 +267,11 @@ function configFile(root: string): string {
 }
 
 /** Sets or removes `modules.<name>` in game.config.ts as one undoable edit. */
-async function editModules(root: string, name: string, value: {} | undefined): Promise<void> {
+async function editModules(
+  root: string,
+  name: string,
+  value: Record<string, never> | undefined,
+): Promise<void> {
   const document = await vscode.workspace.openTextDocument(configFile(root));
   const text = setConfigValue(ts, document.getText(), `modules.${name}`, value as never);
   const edit = new vscode.WorkspaceEdit();

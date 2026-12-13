@@ -13,4 +13,5 @@ for (const file of readdirSync(from))
 const codicons = join(import.meta.dirname, '..', 'node_modules', '@vscode', 'codicons', 'dist');
 const icons = join(import.meta.dirname, '..', 'media', 'codicons');
 mkdirSync(icons, { recursive: true });
-for (const file of ['codicon.css', 'codicon.ttf']) copyFileSync(join(codicons, file), join(icons, file));
+for (const file of ['codicon.css', 'codicon.ttf'])
+  copyFileSync(join(codicons, file), join(icons, file));

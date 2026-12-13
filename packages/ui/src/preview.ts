@@ -132,7 +132,12 @@ export async function installPreview(
       const previous = handle;
       handle = undefined;
       previous?.close();
-      const options = { enter: 'none', leave: 'none', blockInput: false, closeOnBack: false } as const;
+      const options = {
+        enter: 'none',
+        leave: 'none',
+        blockInput: false,
+        closeOnBack: false,
+      } as const;
       const opened = runtime.global.open(
         frame(component, variants[current]!, previewLoader ? undefined : previewFile),
         {},
@@ -142,7 +147,11 @@ export async function installPreview(
       // A menu closes itself on Back or Start: say so instead of leaving an empty frame.
       void opened.result.then(() => {
         if (handle !== opened) return;
-        handle = runtime.global.open(closed(path, () => void preview.show()), {}, options);
+        handle = runtime.global.open(
+          closed(path, () => void preview.show()),
+          {},
+          options,
+        );
       });
       return {
         path,
@@ -181,7 +190,11 @@ function closed(path: string, again: () => void): Component {
               'position:absolute;inset:0;display:grid;place-content:center;gap:24px;text-align:center;pointer-events:auto;color:#ededed;font:32px/1.4 system-ui,sans-serif',
           },
           [
-            h('p', { style: 'margin:0' }, `${path} closed itself (it called close(), on Back or Start).`),
+            h(
+              'p',
+              { style: 'margin:0' },
+              `${path} closed itself (it called close(), on Back or Start).`,
+            ),
             h(
               'button',
               {

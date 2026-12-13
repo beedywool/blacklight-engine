@@ -22,6 +22,7 @@ code --install-extension packages/vscode/dist/blacklight.vsix
 | [Configuration form](#configuration-form)           | **Edit Game Configuration** in the title bar of `game.config.ts`                                |
 | [Asset browser](#asset-browser)                     | **Blacklight: Open Asset Browser**                                                              |
 | [Debugging](#debugging)                             | **Blacklight: Debug Game in Browser**, the **Live Objects** view in the Blacklight activity bar |
+| [Plugins](#plugins)                                 | The **Plugins** view in the Blacklight activity bar                                             |
 
 The editors use the BlackLight look: black surfaces, grey containers, white focus outlines.
 
@@ -131,13 +132,47 @@ export default class Level extends Scene {
 
 **Open Scene Editor** on a scene without a layout creates the file and adds the import and the `this.load(layout)` line to its `create()`.
 
-The editor shows the scene's objects (its own and the global ones) with their thumbnail (first frame of the default animation), the world (`static size`, else the design resolution, with the design area outlined) and an inspector. Pick an object in the palette and click to place it (Shift keeps placing); drag to move (snapped to the grid size, 8 px by default); arrows nudge by 1 px (10 with Shift); Delete removes. The inspector edits position, layer (from `static layers`), angle, scale, tags and fields; Duplicate, Forward and Back change the list order, which is the spawn and draw order within a layer.
+The editor opens on the scene of the active file (its `.scene.ts`, its layout or one of its objects) without asking. On the left, the **Objects** palette (the scene's own objects and the global ones) and the **Hierarchy**: the placed objects by layer, front layer first, each layer with buttons to hide it or lock it (hidden and locked objects cannot be selected). In the middle, the world (`static size`, else the design resolution; the design area is dashed). On the right, the inspector.
+
+With the dev server running (`blacklight dev`, or **Start dev server** in the toolbar), the editor runs the scene paused in a small frame (the **Game** view in the corner) and draws what the game draws: the world as the scene's code paints it (floors and objects spawned in `create()`), and each placed object as the game renders it, `Graphics` and text included. Every edit reaches the running games at once (the editor's frame and any open game tab on that scene), before you save. Without a dev server, objects are drawn from their sprite or first animation frame, and code-drawn ones as labelled boxes.
+
+| Action                          | How                                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------------------- |
+| Place                           | Pick an object in the palette, click the scene (Shift keeps placing, Escape stops)            |
+| Select                          | Click; Shift or Ctrl+click adds; drag on empty space selects an area; Ctrl+A selects all      |
+| Move                            | Drag (snapped to the grid, Alt for no snap); arrows move by the snap step (×10 with Shift)    |
+| Scale                           | Drag a corner handle (keeps proportions) or an edge handle (one axis); Shift: steps of 0.25   |
+| Rotate                          | Drag the round handle above the box; Shift: steps of 15°                                      |
+| Duplicate, copy, paste, delete  | Ctrl+D, Ctrl+C, Ctrl+V, Delete                                                                |
+| Zoom, pan                       | Wheel or pinch zooms around the pointer; Space+drag or middle drag pans; Shift+wheel scrolls  |
+| Fit, frame the selection, 100 % | 0, F, 1 (or the toolbar)                                                                      |
+| Undo, redo                      | Ctrl+Z, Ctrl+Shift+Z or the toolbar: each gesture (a drag of several objects too) is one step |
+| Open an object's code           | Double-click it, or **Open code** in the inspector                                            |
+
+The inspector edits the type, position, scale per axis, angle, layer (from `static layers`), tags and props. Props keep their type: `5` and `true` stay a number and a boolean, a field that held text stays text; new props are read as JSON (`"text"`, `[1, 2]`), else as text. **Back** and **Forward** change the list order, which is the spawn and draw order within a layer. A layout file with a JSON error shows the error and **Open as JSON** instead of an empty canvas.
 
 ## UI component preview
 
-Shows a screen in the running game with its focus states. The preview needs the dev server (`blacklight dev`): it loads the game in a frame, opens the `.vue` file's screen over the entry scene through the [debug channel](#debug-channel), and lists the screen's focusable elements. Click one to move the focus there, or **Cycle states** to focus each in turn every 1.2 s, to check every focused style, glyph and tooltip. Saving the `.vue` file updates the frame through Vue hot reload, keeping the screen open.
+Shows one `.vue` file alone in the running game: the dev server starts the game without a scene (`?blacklight-preview=<path>`) and shows only that component, with the engine, the theme, i18n and focus working as in the game. The frame renders at a screen size and is scaled to the panel: the game's design resolution, HD, Full HD, QHD, a handheld (1280 × 800), a tablet or a phone, in landscape or portrait, fitted or at 25, 50 or 100 %. The toolbar switches the UI theme (`blacklight`, `persona` or one you register) and opens the page in the browser.
 
-The preview runs the real game, theme and data. A screen that needs props or a scene state shows what it shows when pushed by name with no props.
+Props come from the component's `.preview.ts` file: each export is a set of props (a variant) picked in the toolbar. **Create preview file** writes one. A component that needs props and has none shows its render error in place, with the file to create.
+
+The side card lists the focusable elements of the top screen. Click one to move the focus there, or **Cycle states** to focus each in turn every 1.2 s, to check every focused style, glyph and tooltip. Saving the `.vue` or `.preview.ts` file updates the frame through hot reload, keeping the variant and theme. A component that closes itself (a menu on Back or Start) is replaced by a note with **Show it again**.
+
+Without a dev server the panel says so and offers **Start the dev server** (it runs `blacklight dev` in a terminal); a server started any other way is picked up too. A game that fails to start shows its error in the panel.
+
+## Plugins
+
+The **Plugins** view lists the game's [modules](./modules): the ones under `modules` in `game.config.ts`, the module packages installed but not enabled, and the game's own `modules/<name>/<name>.module.ts`. Each shows its version and where it comes from (official, registry, local folder, git, tarball, workspace or game module); expand it for its package, source, supported engine versions (checked against the installed `@blacklight/core`), platforms, permissions, its config from `game.config.ts` and, while the game runs, its status (set up in how many ms, unavailable on this platform, or failed with the error) and the API it adds to `game.modules`. A game that did not start shows why at the top.
+
+| Action          | How                                                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add Module…     | `+` in the view title: an official module, a folder, a `.tgz`, or any source `blacklight add` takes (`github:me/repo`, a package name); runs `blacklight add` in a terminal |
+| Open its config | The gear on the module, or click its **Config** line: opens `game.config.ts` at its entry                                                                                   |
+| Enable          | On an installed module that is not listed: adds `'<name>': {}` to `modules`                                                                                                 |
+| Open README     | The book on the module: its README, else its `package.json` or `.module.ts`                                                                                                 |
+| Reveal Folder   | Context menu: the package folder (in the file manager for `node_modules`, which the explorer hides)                                                                         |
+| Remove Module   | Context menu: removes its `game.config.ts` entry and uninstalls the package (`blacklight remove` when the CLI has it)                                                       |
 
 ## UI timeline editor
 
@@ -234,26 +269,32 @@ The live features talk to the game over the dev server's own WebSocket. In dev, 
 }
 ```
 
-| Method                    | Params                         | Result                                                    |
-| ------------------------- | ------------------------------ | --------------------------------------------------------- |
-| `hello`                   | —                              | Client id, URL, game name, scene                          |
-| `objects`                 | —                              | Scene, pause state, step, and every live object           |
-| `inspect`                 | `id`, `scene`                  | The object's snapshot (fields, behaviors, animation)      |
-| `set`                     | `id`, `scene`, `path`, `value` | Sets `hp`, `core.x`, `behaviors.0.speed`…; new snapshot   |
-| `pause`, `resume`, `step` | `count` for `step`             | New state                                                 |
-| `goto`                    | `scene`                        | Starts a scene                                            |
-| `ui.open`                 | `screen`, `props`              | Pushes a named screen                                     |
-| `ui.focusables`           | —                              | Focusable elements of the top screen and which is focused |
-| `ui.focus`                | `index`                        | Focuses one                                               |
-| `ui.timeline`             | `timeline`                     | Plays a timeline file's content                           |
+| Method                    | Params                         | Result                                                                         |
+| ------------------------- | ------------------------------ | ------------------------------------------------------------------------------ |
+| `hello`                   | —                              | Client id, URL, game name, scene                                               |
+| `objects`                 | —                              | Scene, pause state, step, and every live object                                |
+| `inspect`                 | `id`, `scene`                  | The object's snapshot (fields, behaviors, animation)                           |
+| `set`                     | `id`, `scene`, `path`, `value` | Sets `hp`, `core.x`, `behaviors.0.speed`…; new snapshot                        |
+| `pause`, `resume`, `step` | `count` for `step`             | New state                                                                      |
+| `goto`                    | `scene`                        | Starts a scene                                                                 |
+| `ui.open`                 | `screen`, `props`              | Pushes a named screen                                                          |
+| `ui.focusables`           | —                              | Focusable elements of the top screen and which is focused                      |
+| `ui.focus`                | `index`                        | Focuses one                                                                    |
+| `ui.timeline`             | `timeline`                     | Plays a timeline file's content                                                |
+| `modules`                 | —                              | Each module's state (`ready`, `unavailable`, `failed`), reason, config and API |
+| `preview.show`            | `variant`, `theme`             | Shows a variant of the previewed component                                     |
+| `editor.open`             | `scene`                        | Shows a scene paused and silent (the scene editor's frame)                     |
+| `editor.snapshot`         | `scene`, `world`, `maxSize`    | Pictures of the world without the layout's objects and of each layout object   |
+| `editor.layout`           | `scene`, `layout`              | Replaces the layout's objects in every running copy of the scene               |
 
-Games answer with `{ "kind": "response", "id", "client", "result" | "error" }` and announce themselves with `{ "kind": "event", "type": "hello" }` when they start. A request with `target` is answered only by the game whose client id matches (the page's `?blacklight-client=` parameter). `installDebugChannel` returns its method table, so engine packages can add methods (`channel.methods.name = (params) => result`); the generated entry adds `ui.timeline` this way.
+Games answer with `{ "kind": "response", "id", "client", "result" | "error" }` and announce themselves with `{ "kind": "event", "type": "hello" }` when they start; a game that fails to start sends `{ "kind": "event", "type": "error", "data": { "message" } }`. A request with `target` is answered only by the game whose client id matches (the page's `?blacklight-client=` parameter). `installDebugChannel` returns its method table, so engine packages can add methods (`channel.methods.name = (params) => result`); the generated entry adds `ui.timeline` this way.
 
 ## Limits
 
 - The live features (UI preview, Live Objects, Play in game, Debug Game) need `blacklight dev`; they do not attach to release builds, desktop or mobile builds.
 - Breakpoints need Chrome or Edge installed; Firefox is not supported by VS Code's JavaScript debugger.
-- The scene editor draws objects from their sprite image or first animation frame; shapes drawn in code (`Graphics`) and text show as grey boxes, and tilemaps are not drawn.
+- Without a dev server, the scene editor draws objects from their sprite image or first animation frame; shapes drawn in code (`Graphics`) and text show as labelled boxes, and the world drawn by the scene's code is not shown.
+- The scene editor's game pictures are taken with the scene paused after `create()`: animations show their first frame, and objects that move in `update()` show where they start.
 - The animation preview reads PNG sizes from the file header; JPEG and WebP sheets are listed but not previewed.
 - Completion and the asset browser read files with patterns, not a type checker: names built at runtime are not resolved, and a string that only looks like an asset key counts as a use.
 - The configuration form edits literal values only; fields computed in code stay read-only in the form. Fields other areas add to `GameConfig` appear in the form once listed in `CONFIG_FIELDS`.

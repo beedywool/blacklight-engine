@@ -630,6 +630,14 @@ function nudge(dx: number, dy: number): void {
   );
 }
 
+/** Moves an object one step in the list: the spawn and draw order within its layer. */
+function reorder(index: number, step: number): void {
+  const to = index + step;
+  if (to < 0 || to >= objects().length) return;
+  edits([{ op: 'order', index, to }]);
+  ui.selected = [to];
+}
+
 function removeSelected(): void {
   const indices = ui.selected.filter(selectable).sort((a, b) => b - a);
   edits(indices.map((index) => ({ op: 'remove', index })));
@@ -1328,6 +1336,17 @@ function buildInspector(): void {
           'Duplicate',
         ),
         h('button', { class: 'danger', onclick: removeSelected }, icon('trash'), 'Delete'),
+      ),
+      h(
+        'div',
+        { class: 'row', style: 'margin-top:8px' },
+        h('span', { class: 'muted grow' }, 'Spawn and draw order'),
+        iconButton('arrow-down', 'Back (spawned and drawn earlier)', () => reorder(index, -1), {
+          disabled: index === 0,
+        }),
+        iconButton('arrow-up', 'Forward (spawned and drawn later)', () => reorder(index, 1), {
+          disabled: index === objects().length - 1,
+        }),
       ),
     ];
   }

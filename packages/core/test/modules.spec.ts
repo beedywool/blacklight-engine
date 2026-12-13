@@ -149,7 +149,13 @@ describe('ModuleHost', () => {
     await host.install({ definitions: [top, base] });
     expect(host.apis.top).toEqual({ ok: true });
     expect(host.report).toMatchObject([
-      { name: 'base', version: '1.0.0', state: 'ready', dependencies: [], config: { greeting: 'hello' } },
+      {
+        name: 'base',
+        version: '1.0.0',
+        state: 'ready',
+        dependencies: [],
+        config: { greeting: 'hello' },
+      },
       { name: 'top', state: 'ready', dependencies: ['base'] },
     ]);
     expect(host.report[0]!.setupMs).toBeGreaterThanOrEqual(0);
@@ -200,8 +206,17 @@ describe('ModuleHost', () => {
     await host.install({ definitions: [tray, menu] });
     expect(host.apis).toEqual({});
     expect(host.report).toMatchObject([
-      { name: 'tray', state: 'unavailable', reason: 'not available on web', platforms: ['desktop'] },
-      { name: 'menu', state: 'unavailable', reason: 'its dependency "tray" is not available on web' },
+      {
+        name: 'tray',
+        state: 'unavailable',
+        reason: 'not available on web',
+        platforms: ['desktop'],
+      },
+      {
+        name: 'menu',
+        state: 'unavailable',
+        reason: 'its dependency "tray" is not available on web',
+      },
     ]);
   });
 
