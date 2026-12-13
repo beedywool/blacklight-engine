@@ -159,18 +159,21 @@ export function textInput(
 
 /** Loads an image once per URL. */
 const images = new Map<string, HTMLImageElement>();
-export function image(url: string, onLoad?: () => void): HTMLImageElement {
+export function image(url: string, onLoad?: (img: HTMLImageElement) => void): HTMLImageElement {
   let img = images.get(url);
   if (!img) {
     img = new Image();
     img.src = url;
     images.set(url, img);
   }
+  const loaded = img;
   if (onLoad) {
-    if (img.complete && img.naturalWidth) onLoad();
-    else img.addEventListener('load', onLoad, { once: true });
+    // Never synchronously: callers write `const img = image(url, () => use(img))`, and a cached
+    // image called back before `img` was assigned (a TDZ error that aborted every re-render).
+    if (loaded.complete && loaded.naturalWidth) queueMicrotask(() => onLoad(loaded));
+    else loaded.addEventListener('load', () => onLoad(loaded), { once: true });
   }
-  return img;
+  return loaded;
 }
 
 export function formatBytes(bytes: number): string {

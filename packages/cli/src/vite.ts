@@ -82,18 +82,44 @@ function fail(error: unknown): never {
   box.style.cssText = 'margin:0;padding:24px;color:#f2b8b5;background:#080808;font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;height:100%;box-sizing:border-box';
   box.textContent = error instanceof Error ? error.message : String(error);
   mount.replaceChildren(box);
+  // Tools (the VS Code extension's Plugins view) learn why the game did not start.
+  import.meta.hot?.send('blacklight:debug', {
+    kind: 'event',
+    client: new URLSearchParams(location.search).get('blacklight-client') ?? 'game',
+    type: 'error',
+    data: { message: box.textContent, name: error instanceof Error ? error.name : 'Error' },
+  });
   throw error;
 }
 
-try {
+// The VS Code extension's scene editor opens ?blacklight-editor=<scene>: it starts the scene itself.
+const editor = import.meta.env.DEV
+  ? new URLSearchParams(location.search).get('blacklight-editor')
+  : null;
+
+${
+  withUi
+    ? `// The VS Code extension's component preview opens ?blacklight-preview=<path of a .vue>: no scene,
+// that component alone.
+const preview = import.meta.env.DEV
+  ? new URLSearchParams(location.search).get('blacklight-preview')
+  : null;
+
+`
+    : ''
+}try {
   const scenes = scenesFromGlob(import.meta.glob('../scenes/*/*.scene.{ts,js}'));
   const objects = objectsFromGlob(
     import.meta.glob(['../objects/*/*.object.{ts,js}', '../scenes/*/objects/*/*.object.{ts,js}']),
   );
-  const plugins = [${
-    withUi ? "ui({ screens: import.meta.glob(['../ui/**/*.vue', '../scenes/*/ui/**/*.vue']) })" : ''
-  }];
-  const game = await createGame(config, { scenes, objects, assets, mount, plugins, modules, release: import.meta.env.PROD });
+${
+  withUi
+    ? "  const screens = import.meta.glob(['../ui/**/*.vue', '../scenes/*/ui/**/*.vue']);\n"
+    : ''
+}  const plugins = [${withUi ? 'ui({ screens })' : ''}];
+  const game = await createGame(config, { scenes, objects, assets, mount, plugins, modules, release: import.meta.env.PROD${
+    withUi ? ', startScene: !preview && !editor' : ', startScene: !editor'
+  } });
   if (import.meta.env.DEV) {
     // Console and test access in dev: the running game and the engine module itself.
     Object.assign(window, { blacklight: game, blacklightCore: await import('@blacklight/core') });
@@ -104,10 +130,38 @@ try {
         ? "\n    const { installInspector } = await import('@blacklight/ui/inspector');\n    installInspector(game);"
         : ''
     }
+${
+  withUi
+    ? `
+    // Shown before the debug channel opens: its hello makes the preview panel call preview.show at
+    // once, so the method must exist by then.
+    let component:
+      | { show(variant?: string, options?: { theme?: string }): Promise<unknown> }
+      | undefined;
+    if (preview) {
+      const { installPreview } = await import('@blacklight/ui/preview');
+      component = await installPreview(game, {
+        path: preview,
+        screens,
+        previews: import.meta.glob(['../ui/**/*.preview.{ts,js}', '../scenes/*/ui/**/*.preview.{ts,js}']),
+      });
+      await component.show();
+    }`
+    : ''
+}
     if (import.meta.hot) {
       const channel = debug.installDebugChannel(game, import.meta.hot);${
         withUi
-          ? "\n      channel.methods['ui.timeline'] = ({ timeline }) =>\n        applyTimeline(new Timeline(game), timeline as never).play();"
+          ? `
+      channel.methods['ui.timeline'] = ({ timeline }) =>
+        applyTimeline(new Timeline(game), timeline as never).play();
+      if (component) {
+        const shown = component;
+        channel.methods['preview.show'] = ({ variant, theme }) =>
+          shown.show(typeof variant === 'string' ? variant : undefined, {
+            ...(typeof theme === 'string' && { theme }),
+          });
+      }`
           : ''
       }
     }

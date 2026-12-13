@@ -8,6 +8,7 @@ import type { SceneEditorController } from '../../src/editors/scene';
 import type { SlicerController } from '../../src/editors/slicer';
 import type { TimelineController } from '../../src/editors/timeline';
 import type { LiveNode } from '../../src/live';
+import type { PluginNode } from '../../src/modules-view';
 import type { AssetsController, ConfigController, UiPreviewController } from '../../src/panels';
 import {
   api,
@@ -302,6 +303,24 @@ test('Visual scene editor: palette, placement saved as JSON, load() added to the
   );
   await editor.receive({ type: 'edit', edit: { op: 'remove', index: 3 } });
   await editor.receive({ type: 'save' });
+  // A gesture on several objects is one edit, so one undo step.
+  const before = editor.document.getText();
+  await editor.receive({
+    type: 'edits',
+    edits: [
+      { op: 'move', index: 0, x: 10, y: 10 },
+      { op: 'update', index: 1, patch: { angle: 45, scale: { x: 2, y: 1 } } },
+    ],
+  });
+  const batch = editor.state().layout!.objects;
+  equal([batch[0]!.x, batch[1]!.angle, batch[1]!.scale], [10, 45, { x: 2, y: 1 }], 'batch applied');
+  await editor.receive({ type: 'undo' });
+  await waitFor(() => editor.document.getText() === before, 'one undo reverts the whole gesture');
+  await editor.receive({ type: 'redo' });
+  await waitFor(() => editor.document.getText() !== before, 'redo');
+  await editor.receive({ type: 'undo' });
+  await editor.receive({ type: 'save' });
+  equal(editor.state().live.status, 'missing', 'no dev server yet: objects drawn from sprites');
   // A scene without a layout gets one, and its create() loads it.
   await vscode.commands.executeCommand('blacklight.openSceneEditor', 'boss-fight');
   await waitFor(
@@ -465,19 +484,26 @@ test('Live UI component preview with simulated focus states', async () => {
   const state = preview.state();
   assert(
     state.url?.includes(`:${info.port}`) &&
-      state.url.includes(`blacklight-client=${preview.clientId}`),
+      state.url.includes(`blacklight-client=${preview.clientId}`) &&
+      state.url.includes('blacklight-preview=ui%2FMenu.vue'),
     `frame URL ${state.url}`,
   );
   let focused = 0;
   const labels = ['Resume', 'Options', 'Quit'];
   const game = await fakeGame(preview.clientId, {
-    'ui.open': ({ screen }) => ({ screen }),
+    'preview.show': ({ variant }) => ({
+      previewFile: 'ui/Menu.preview.ts',
+      hasPreviewFile: true,
+      variant: variant ?? 'default',
+      variants: ['default', 'paused'],
+    }),
     'ui.focusables': () =>
       labels.map((label, index) => ({ index, label, focused: index === focused })),
     'ui.focus': ({ index }) => ((focused = Number(index)), { index }),
   });
   await waitFor(() => preview.state().ready, 'the screen to open in the frame game');
-  equal(game.calls[0], { method: 'ui.open', params: { screen: 'Menu' } }, 'screen opened by name');
+  equal(game.calls[0], { method: 'preview.show', params: {} }, 'component shown alone');
+  equal(preview.state().variants, ['default', 'paused'], 'prop variants listed');
   equal(
     preview.state().focusables.map((f) => f.label),
     labels,
@@ -489,6 +515,8 @@ test('Live UI component preview with simulated focus states', async () => {
     [false, false, true],
     'Quit focused',
   );
+  await preview.receive({ type: 'variant', variant: 'paused' });
+  equal(preview.state().variant, 'paused', 'variant switched');
   game.close();
   await closeAll();
 });
@@ -574,6 +602,107 @@ test('Debugging: launch configuration, live objects and variables, pause and ste
 });
 
 /** Entry point called by @vscode/test-electron. */
+// Last: it changes game.config.ts while the shared dev server runs.
+test('Plugins view: modules with their source, config and live status; enable, remove', async () => {
+  const { plugins } = await api();
+  const config = read('game.config.ts');
+  const document = await vscode.workspace.openTextDocument(file('game.config.ts'));
+  const setup = new vscode.WorkspaceEdit();
+  setup.replace(
+    document.uri,
+    new vscode.Range(0, 0, document.lineCount, 0),
+    config.replace(
+      '  pauseOnBlur: false,',
+      '  pauseOnBlur: false,\n  modules: { score: { best: 3 }, ghost: {} },',
+    ),
+  );
+  await vscode.workspace.applyEdit(setup);
+  await document.save();
+  mkdirSync(file('modules/score'), { recursive: true });
+  writeFileSync(file('modules/score/score.module.ts'), 'export default {};\n');
+  mkdirSync(file('modules/extra'), { recursive: true });
+  writeFileSync(file('modules/extra/extra.module.ts'), 'export default {};\n');
+  writeFileSync(file('modules/extra/README.md'), '# extra\n');
+  try {
+    const game = await fakeGame('game-modules', {
+      modules: () => [
+        {
+          name: 'score',
+          version: '1.0.0',
+          state: 'ready',
+          dependencies: [],
+          setupMs: 2,
+          api: ['best', 'submit'],
+        },
+      ],
+    });
+    const roots = (await waitFor<PluginNode[] | false>(async () => {
+      const nodes = await plugins.getChildren();
+      return nodes.some((n) => n.kind === 'module' && n.live) && nodes;
+    }, 'modules with their live status')) as PluginNode[];
+    const modules = roots.filter(
+      (n): n is Extract<PluginNode, { kind: 'module' }> => n.kind === 'module',
+    );
+    equal(
+      modules.map((n) => [n.module.name, n.module.source, n.module.enabled, n.live?.state]),
+      [
+        ['score', 'game', true, 'ready'],
+        ['ghost', 'missing', true, undefined],
+        ['extra', 'game', false, undefined],
+      ],
+      'modules',
+    );
+    const score = modules[0]!;
+    assert(String(plugins.getTreeItem(score).description).includes('ready'), 'status in the row');
+    const details = await plugins.getChildren(score);
+    const text = details.map((d) => (d.kind === 'detail' ? `${d.label}: ${d.value}` : ''));
+    assert(
+      text.some((t) => t === 'Config: { best: 3 }'),
+      `config shown: ${text.join(' | ')}`,
+    );
+    assert(
+      text.some((t) => t.includes('game.modules.score: best, submit')),
+      'API shown',
+    );
+    const ghost = (await plugins.getChildren(modules[1])).map((d) =>
+      d.kind === 'detail' ? d.value : '',
+    );
+    assert(
+      ghost.some((t) => t.includes('blacklight add ghost')),
+      'missing module says how to add it',
+    );
+    // Open its config: game.config.ts at its entry.
+    await vscode.commands.executeCommand('blacklight.openModuleConfig', score);
+    const editor = vscode.window.activeTextEditor!;
+    assert(editor.document.uri.fsPath.endsWith('game.config.ts'), 'config opened');
+    assert(
+      editor.document.lineAt(editor.selection.active.line).text.includes('modules:'),
+      'cursor on the modules entry',
+    );
+    // Enable the local module that is not listed, remove the missing one.
+    await vscode.commands.executeCommand('blacklight.enableModule', modules[2]);
+    await vscode.commands.executeCommand('blacklight.removeModule', modules[1], true);
+    const updated = read('game.config.ts');
+    assert(
+      /modules: \{ score: \{ best: 3 \}, extra: \{\} \}/.test(updated),
+      `config edited: ${updated}`,
+    );
+    equal(
+      await vscode.commands.executeCommand('blacklight.openModuleReadme', modules[2]),
+      file('modules/extra/README.md'),
+      'readme',
+    );
+    game.close();
+  } finally {
+    // Through the open document: writing the file behind it makes later saves fail.
+    const restore = new vscode.WorkspaceEdit();
+    restore.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), config);
+    await vscode.workspace.applyEdit(restore);
+    await document.save();
+    await closeAll();
+  }
+});
+
 export async function run(): Promise<void> {
   const failures: string[] = [];
   await api();

@@ -148,6 +148,17 @@ describe('ModuleHost', () => {
     const host = new ModuleHost(fakeGame({ base: { greeting: 'hello' }, top: {} }));
     await host.install({ definitions: [top, base] });
     expect(host.apis.top).toEqual({ ok: true });
+    expect(host.report).toMatchObject([
+      {
+        name: 'base',
+        version: '1.0.0',
+        state: 'ready',
+        dependencies: [],
+        config: { greeting: 'hello' },
+      },
+      { name: 'top', state: 'ready', dependencies: ['base'] },
+    ]);
+    expect(host.report[0]!.setupMs).toBeGreaterThanOrEqual(0);
     await host.dispose();
     expect(log).toEqual([
       'setup base hello',
@@ -194,6 +205,19 @@ describe('ModuleHost', () => {
     const host = new ModuleHost(fakeGame());
     await host.install({ definitions: [tray, menu] });
     expect(host.apis).toEqual({});
+    expect(host.report).toMatchObject([
+      {
+        name: 'tray',
+        state: 'unavailable',
+        reason: 'not available on web',
+        platforms: ['desktop'],
+      },
+      {
+        name: 'menu',
+        state: 'unavailable',
+        reason: 'its dependency "tray" is not available on web',
+      },
+    ]);
   });
 
   it('names the module whose setup failed', async () => {
@@ -204,9 +228,11 @@ describe('ModuleHost', () => {
         throw new Error('no database');
       },
     });
-    await expect(new ModuleHost(fakeGame()).install({ definitions: [broken] })).rejects.toThrow(
+    const host = new ModuleHost(fakeGame());
+    await expect(host.install({ definitions: [broken] })).rejects.toThrow(
       'Module "broken" failed to start: no database',
     );
+    expect(host.report).toMatchObject([{ name: 'broken', state: 'failed', reason: 'no database' }]);
   });
 
   it('gives each module its own storage and finds a compatible save system', async () => {

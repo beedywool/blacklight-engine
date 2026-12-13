@@ -392,5 +392,5 @@ Each phase in `CLAUDE.md` ends with an automated demo (a Playwright script or te
 
 ## 13. Still to fill in by the owner
 
-- Repository location: `~/Documents/Projects/blacklight-engine` (local). GitHub organization: not decided yet.
+- Repository location: `~/Documents/Projects/Games/blacklight-engine` (local). GitHub organization: not decided yet.
 - Start date: 2026-10-29.

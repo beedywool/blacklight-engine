@@ -6,7 +6,7 @@ export default defineConfig({
   build: {
     lib: {
       // The inspector is its own entry: games import it in dev builds only.
-      entry: { index: 'src/index.ts', inspector: 'src/inspector.ts' },
+      entry: { index: 'src/index.ts', inspector: 'src/inspector.ts', preview: 'src/preview.ts' },
       formats: ['es'],
       cssFileName: 'ui',
     },

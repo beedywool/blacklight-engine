@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, join, relative, sep } from 'node:path';
 import * as ts from 'typescript';
 import * as vscode from 'vscode';
 import { assetReport, type AssetReport } from './core/assets';
@@ -13,6 +13,8 @@ import {
   type ConfigValue,
 } from './core/config';
 import { readDevServer } from './core/debug-client';
+import { configResolution } from './core/layout';
+import { runDevServer, whenDevServer } from './dev-server';
 import { CONFIG_FILES, IMAGE_EXTENSIONS, extension, listScenes } from './core/project';
 import { gameRoot } from './game';
 import type { LiveGame } from './live';
@@ -26,16 +28,39 @@ export interface UiPreviewState {
   /** Page the preview frame shows: the dev server with this preview's client id. */
   url?: string;
   clientId: string;
-  /** The game in the frame said hello and opened the screen. */
+  /** The game in the frame said hello and shows the component. */
   ready: boolean;
   focusables: { index: number; label: string; focused: boolean }[];
+  /** Prop sets exported by the component's `.preview.ts` file (`default` without one). */
+  variants: string[];
+  variant?: string;
+  /** Project path of the `.preview.ts` file, and whether it exists. */
+  previewFile?: string;
+  hasPreviewFile: boolean;
+  /** UI theme shown, and the game's themes. */
+  theme?: string;
+  themes: string[];
+  /** Design resolution of game.config.ts, for the device sizes. */
+  resolution: { width: number; height: number };
+  /** No dev server runs (`starting`: the panel started one and waits for it). */
+  devServer: 'running' | 'missing' | 'starting';
   error?: string;
 }
 
+/** What the game's `preview.show` debug method answers (`installPreview` of `@blacklight/ui`). */
+interface PreviewShown {
+  previewFile: string;
+  hasPreviewFile: boolean;
+  variant: string;
+  variants: string[];
+  theme?: string;
+  themes?: string[];
+}
+
 /**
- * Live preview of a Vue screen: the running game (dev server) in a frame, the screen opened over
- * it through the debug channel, and its focus states listed so each can be shown. Saving the
- * `.vue` file updates the frame through Vue hot reload.
+ * Live preview of one Vue component: the dev server in a frame, started without a scene and showing
+ * only that component (`?blacklight-preview=`), with props from its `.preview.ts` file and its focus
+ * states listed so each can be shown. Saving the `.vue` file updates the frame (Vue hot reload).
  */
 export class UiPreviewController extends Controller<UiPreviewState> {
   readonly kind = 'ui-preview';
@@ -44,7 +69,11 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   url: string | undefined;
   ready = false;
   focusables: UiPreviewState['focusables'] = [];
+  shown: PreviewShown | undefined;
   error: string | undefined;
+  devServer: UiPreviewState['devServer'] = 'running';
+  private waiting: vscode.Disposable | undefined;
+  private readonly root: string;
 
   constructor(
     readonly file: vscode.Uri,
@@ -52,46 +81,89 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   ) {
     super();
     this.screen = basename(file.fsPath, '.vue');
+    this.root = gameRoot(file);
   }
 
   /** Connects to the dev server and waits for the frame's game. */
   async start(): Promise<void> {
-    const root = gameRoot(this.file);
+    const root = this.root;
     const info = readDevServer(root);
     if (!info) {
-      this.error =
-        'Start the dev server (`blacklight dev`) to preview screens: the preview runs the real game.';
+      if (this.devServer !== 'starting') this.devServer = 'missing';
       await this.push();
+      // A server started anywhere (a terminal, a task, the Start button) shows the preview.
+      if (!this.waiting) {
+        this.waiting = whenDevServer(root, () => {
+          this.waiting = undefined;
+          if (!this.disposed) void this.start();
+        });
+        this.disposables.push(this.waiting);
+      }
       return;
     }
+    this.devServer = 'running';
+    this.error = undefined;
     const external = await vscode.env.asExternalUri(vscode.Uri.parse(info.url));
     const page = new URL(external.toString(true));
     page.searchParams.set('blacklight-client', this.clientId);
+    page.searchParams.set(
+      'blacklight-preview',
+      relative(root, this.file.fsPath).split(sep).join('/'),
+    );
     this.url = page.toString();
     const client = await this.live.connect(this.file);
     this.disposables.push({
       dispose: client.onEvent((event) => {
-        if (event.client === this.clientId && event.type === 'hello') void this.open();
+        if (event.client !== this.clientId) return;
+        // The frame reloaded (a saved .preview.ts, a restarted server): show the same variant again.
+        if (event.type === 'hello') void this.open(this.shown?.variant, this.shown?.theme);
+        if (event.type === 'error') {
+          this.ready = false;
+          this.error = `The game did not start: ${String((event.data as { message?: string })?.message ?? '')}`;
+          void this.push();
+        }
       }),
     });
     await this.push();
   }
 
-  /** Opens the screen in the frame's game and lists its focusable elements. */
-  async open(): Promise<void> {
+  /** Shows the component (a variant of its props) in the frame and lists its focusable elements. */
+  async open(variant?: string, theme?: string): Promise<void> {
     try {
       const client = await this.live.connect(this.file);
-      await client.request('ui.open', { screen: this.screen }, { target: this.clientId });
-      // Let the screen mount and its enter transition start before reading the focus targets.
+      this.shown = await client.request<PreviewShown>(
+        'preview.show',
+        { ...(variant && { variant }), ...(theme && { theme }) },
+        { target: this.clientId, timeout: 10000 },
+      );
+      // Let the component mount before reading the focus targets.
       await new Promise((resolve) => setTimeout(resolve, 300));
       await this.refreshFocus();
       this.ready = true;
       this.error = undefined;
-      await this.push();
     } catch (error) {
-      this.error = (error as Error).message;
-      await this.push();
+      const message = (error as Error).message;
+      this.error = /Unknown debug method "preview\.show"/.test(message)
+        ? 'The running dev server predates the component preview: restart `blacklight dev` (update @blacklight/cli and @blacklight/ui first).'
+        : message;
     }
+    await this.push();
+  }
+
+  /** Writes `<Component>.preview.ts` next to the component (if missing) and opens it. */
+  private async createPreviewFile(): Promise<string> {
+    const target = vscode.Uri.file(this.file.fsPath.replace(/\.vue$/, '.preview.ts'));
+    if (!existsSync(target.fsPath)) {
+      const text = [
+        `// Props of ${this.screen} in the component preview. Each export is a variant: an object of`,
+        '// props, picked in the preview panel. Only the dev preview reads this file.',
+        'export default {};',
+        '',
+      ].join('\n');
+      await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(text));
+    }
+    await vscode.window.showTextDocument(target, { viewColumn: vscode.ViewColumn.One });
+    return vscode.workspace.asRelativePath(target);
   }
 
   private async refreshFocus(): Promise<void> {
@@ -107,11 +179,52 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       clientId: this.clientId,
       ready: this.ready,
       focusables: this.focusables,
+      variants: this.shown?.variants ?? [],
+      ...(this.shown && { variant: this.shown.variant, previewFile: this.shown.previewFile }),
+      hasPreviewFile: this.shown?.hasPreviewFile ?? false,
+      ...(this.shown?.theme && { theme: this.shown.theme }),
+      themes: this.shown?.themes ?? [],
+      resolution: this.resolution(),
+      devServer: this.devServer,
       ...(this.error && { error: this.error }),
     };
   }
 
+  private resolution(): { width: number; height: number } {
+    const config = CONFIG_FILES.map((f) => join(this.root, f)).find(existsSync);
+    return (
+      (config && configResolution(readFileSync(config, 'utf8'))) || { width: 1920, height: 1080 }
+    );
+  }
+
+  /** Runs `blacklight dev` in a terminal and connects once its server answers (up to 90 s). */
+  private async startDevServer(): Promise<boolean> {
+    this.devServer = 'starting';
+    this.error = undefined;
+    await this.push();
+    runDevServer(this.root);
+    for (let i = 0; i < 90 && !this.disposed; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      if ((this.devServer as string) === 'running') return true;
+      if (readDevServer(this.root)) {
+        await this.start();
+        return true;
+      }
+    }
+    this.devServer = 'missing';
+    this.error = 'The dev server did not start in 90 s: see the "Blacklight dev" terminal.';
+    await this.push();
+    return false;
+  }
+
   protected async handle(message: WebviewMessage): Promise<unknown> {
+    switch (message.type) {
+      case 'startDevServer':
+        return this.startDevServer();
+      case 'openInBrowser':
+        if (!this.url) throw new Error('The preview has no page yet: start the dev server.');
+        return vscode.env.openExternal(vscode.Uri.parse(this.url));
+    }
     const client = await this.live.connect(this.file);
     switch (message.type) {
       case 'focus': {
@@ -127,8 +240,16 @@ export class UiPreviewController extends Controller<UiPreviewState> {
         await this.refreshFocus();
         return this.focusables.length;
       case 'reopen':
-        await this.open();
+        await this.open(this.shown?.variant, this.shown?.theme);
         return this.ready;
+      case 'variant':
+        await this.open(String(message.variant), this.shown?.theme);
+        return this.shown?.variant;
+      case 'theme':
+        await this.open(this.shown?.variant, String(message.theme));
+        return this.shown?.theme;
+      case 'createPreviewFile':
+        return this.createPreviewFile();
       default:
         throw new Error(`Unknown message ${message.type}`);
     }

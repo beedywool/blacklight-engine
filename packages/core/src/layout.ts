@@ -39,6 +39,23 @@ export interface SceneLayout {
   objects: LayoutObject[];
 }
 
+// Index in its layout of each object a layout spawned: the scene editor finds them by it.
+const placements = new WeakMap<GameObject, number>();
+
+/**
+ * Index in its `.layout.json` of an object spawned by {@link loadLayout}, `undefined` for objects
+ * spawned in code.
+ *
+ * @example
+ * ```ts
+ * const index = layoutIndex(object); // 2: the third entry of the layout
+ * ```
+ * @internal
+ */
+export function layoutIndex(object: GameObject): number | undefined {
+  return placements.get(object);
+}
+
 /**
  * Spawns the objects of a layout in order and returns them; `scene.load(layout)` calls it. Use it
  * directly to add a layout to a scene at run time (a room of a procedurally assembled level).
@@ -83,6 +100,7 @@ export function loadLayout(scene: Scene<never>, layout: SceneLayout): GameObject
     // `spawn` types props per class; a layout is data, checked by its schema instead.
     const object = scene.spawn(placed.type as ObjectName, props as never);
     for (const tag of placed.tags ?? []) object.tags.add(tag);
+    placements.set(object, index);
     return object;
   });
 }

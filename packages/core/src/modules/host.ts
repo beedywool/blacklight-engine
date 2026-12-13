@@ -117,6 +117,26 @@ function order(definitions: AnyModuleDefinition[]): AnyModuleDefinition[] {
   return sorted;
 }
 
+/** How one module of the game started, for the dev tools (the `modules` debug method). */
+export interface ModuleReport {
+  /** Name under `game.modules`. */
+  name: string;
+  /** Its version, from its definition. */
+  version: string;
+  /** `ready`: set up; `unavailable`: not on this platform (or a dependency is not); `failed`: its setup threw. */
+  state: 'ready' | 'unavailable' | 'failed';
+  /** Why it is unavailable or failed. */
+  reason?: string;
+  /** Names of the modules it needs. */
+  dependencies: string[];
+  /** Platforms it runs on, `undefined` for every platform. */
+  platforms?: string[];
+  /** Its checked configuration from `game.config.ts`. */
+  config?: unknown;
+  /** Time its `setup` took, in ms. */
+  setupMs?: number;
+}
+
 /**
  * The modules of a running game: sets them up in dependency order with their checked
  * configuration and disposes them in reverse order on shutdown.
@@ -129,6 +149,8 @@ export class ModuleHost {
   readonly apis: Record<string, unknown> = {};
   readonly events = new EventBus<ModuleEvents>();
   readonly network: Network;
+  /** How each module started, in setup order. */
+  readonly report: ModuleReport[] = [];
   private readonly disposers: (() => void | Promise<void>)[] = [];
   private disposed: Promise<void> | undefined;
 
@@ -199,7 +221,18 @@ export class ModuleHost {
     for (const definition of order(list.definitions)) {
       const log = logger(definition.name, dev);
       const skippedDependency = (definition.dependencies ?? []).find((d) => unsupported.has(d));
+      const entry: ModuleReport = {
+        name: definition.name,
+        version: definition.version,
+        state: 'ready',
+        dependencies: [...(definition.dependencies ?? [])],
+        ...(definition.platforms && { platforms: [...definition.platforms] }),
+        ...(checked.has(definition.name) && { config: checked.get(definition.name) }),
+      };
+      this.report.push(entry);
       if (definition.platforms && !definition.platforms.includes(platform.name)) {
+        entry.state = 'unavailable';
+        entry.reason = `not available on ${platform.name}`;
         unsupported.add(definition.name);
         log.debug(
           `not available on ${platform.name}; game.modules.${definition.name} is undefined`,
@@ -207,6 +240,8 @@ export class ModuleHost {
         continue;
       }
       if (skippedDependency) {
+        entry.state = 'unavailable';
+        entry.reason = `its dependency "${skippedDependency}" is not available on ${platform.name}`;
         unsupported.add(definition.name);
         log.debug(
           `skipped: its dependency "${skippedDependency}" is not available on ${platform.name}`,
@@ -232,10 +267,14 @@ export class ModuleHost {
         onDispose: (dispose) => void own.push(dispose),
       };
       let api: unknown;
+      const start = performance.now();
       try {
         api = await definition.setup(context);
+        entry.setupMs = Math.round((performance.now() - start) * 10) / 10;
       } catch (error) {
         const reason = error instanceof SchemaError ? error.issues.join('; ') : String(error);
+        entry.state = 'failed';
+        entry.reason = error instanceof Error ? error.message : reason;
         throw new ModuleError(
           `Module "${definition.name}" failed to start: ${error instanceof Error ? error.message : reason}`,
         );

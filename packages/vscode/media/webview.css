@@ -62,6 +62,11 @@ textarea {
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
+[hidden] {
+  /* Classes that set display (.layout, .row) must not show hidden parts of a page. */
+  display: none !important;
+}
+
 .layout {
   display: grid;
   gap: 16px;
@@ -69,7 +74,8 @@ textarea {
   align-items: start;
 }
 .layout--three {
-  grid-template-columns: 200px 1fr 260px;
+  /* minmax(0, …): a wide canvas scrolls inside its card instead of widening the column. */
+  grid-template-columns: 200px minmax(0, 1fr) 260px;
 }
 
 .card {
@@ -336,4 +342,382 @@ iframe {
 }
 .row > .field .field__hint {
   grid-column: 1 / -1;
+}
+
+/* Toolbars with codicon buttons (preview and scene editor). */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+.toolbar__label {
+  color: var(--bl-on-surface-variant);
+  font-size: 12px;
+  margin-left: 6px;
+}
+.toolbar__sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--bl-outline-variant);
+  margin: 2px 4px;
+}
+.icon-button {
+  padding: 4px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: transparent;
+  border-color: transparent;
+}
+.icon-button:hover {
+  background: var(--bl-surface-highest);
+}
+.icon-button.on {
+  background: var(--bl-surface-highest);
+  border-color: var(--bl-outline);
+}
+.icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button .codicon {
+  vertical-align: text-bottom;
+}
+
+/* Component preview: the frame renders at a device size, scaled to the stage. */
+.preview-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 12px;
+  container-type: inline-size;
+}
+@media (max-width: 720px) {
+  .preview-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.preview-main {
+  min-width: 0;
+}
+.preview-stage {
+  position: relative;
+  height: min(calc(100vh - 170px), 70vw);
+  min-height: 240px;
+  border: 1px solid var(--bl-outline-variant);
+  border-radius: var(--bl-radius);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.preview-stage--scroll {
+  overflow: auto;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+.preview-device {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+}
+.preview-device iframe {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+.preview-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 8, 8, 0.72);
+}
+.preview-overlay[hidden] {
+  display: none;
+}
+.preview-message {
+  text-align: center;
+  max-width: 360px;
+  padding: 16px;
+}
+.preview-message > .codicon {
+  font-size: 32px;
+  color: var(--bl-on-surface-variant);
+}
+.preview-status {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.preview-side {
+  align-self: start;
+}
+
+/* Buttons with a codicon and a label. */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--bl-on-surface-variant);
+  padding: 2px 10px;
+  border: 1px solid var(--bl-outline-variant);
+  border-radius: 999px;
+}
+.chip--warn {
+  color: var(--bl-error);
+}
+.toolbar__value {
+  min-width: 48px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scene editor: palette and hierarchy | canvas | inspector; stacked in narrow editors. */
+.scene-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(220px, 280px);
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .scene-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+  }
+  .scene-left {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .scene-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scene-left {
+    grid-template-columns: 1fr;
+  }
+}
+.scene-left > .card + .card {
+  margin-top: 12px;
+}
+@media (max-width: 900px) {
+  .scene-left > .card + .card {
+    margin-top: 0;
+  }
+}
+.scene-center {
+  min-width: 0;
+}
+.scene-stage {
+  position: relative;
+  height: max(320px, calc(100vh - 170px));
+  border: 1px solid var(--bl-outline-variant);
+  border-radius: var(--bl-radius);
+  overflow: hidden;
+  background: #060606;
+}
+.scene-canvas {
+  display: block;
+  image-rendering: auto;
+  outline: none;
+  touch-action: none;
+}
+.scene-canvas:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--bl-outline);
+}
+.scene-empty {
+  position: absolute;
+  inset: auto 0 24px 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  color: var(--bl-on-surface-variant);
+}
+.scene-empty[hidden] {
+  display: none;
+}
+.scene-empty p {
+  margin: 0;
+  background: rgba(8, 8, 8, 0.8);
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+.scene-game {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  overflow: hidden;
+  border: 1px solid var(--bl-outline-variant);
+  border-radius: 6px;
+  pointer-events: none;
+  background: #000;
+}
+.scene-game[hidden] {
+  display: none;
+}
+/* Off-screen rather than removed: a removed frame reloads the game. */
+.scene-game--off {
+  right: -10000px;
+}
+.scene-game iframe {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+.scene-game__label {
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  font-size: 11px;
+  color: #ededed;
+  text-shadow: 0 1px 2px #000;
+}
+.scene-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.scene-status {
+  font-variant-numeric: tabular-nums;
+}
+.scene-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.scene-error[hidden] {
+  display: none;
+}
+.scene-error p {
+  margin: 0;
+  flex: 1;
+}
+.scene-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  overflow: hidden;
+}
+.scene-palette .list__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.scene-tree {
+  max-height: 50vh;
+  overflow: auto;
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tree-row .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-row:hover {
+  background: var(--bl-surface-high);
+}
+.tree-row.selected {
+  background: var(--bl-surface-highest);
+  outline: 1px solid var(--bl-outline);
+}
+.tree-row--layer {
+  cursor: default;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.tree-row--layer .icon-button {
+  width: 22px;
+  height: 22px;
+}
+.tree-row--off {
+  opacity: 0.45;
+}
+.tree-layer > .tree-row:not(.tree-row--layer) {
+  padding-left: 22px;
+}
+.prop {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.prop input,
+.prop select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.prop__label {
+  font-size: 12px;
+  color: var(--bl-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prop-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.prop-pair .prop {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.prop--custom {
+  grid-template-columns: 64px minmax(0, 1fr) auto auto;
+}
+form.prop--custom {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+}
+.keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  font-size: 12px;
+  margin: 0;
+}
+.keys dt {
+  color: var(--bl-on-surface);
+}
+.keys dd {
+  margin: 0;
+  color: var(--bl-on-surface-variant);
 }

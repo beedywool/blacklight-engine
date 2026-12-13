@@ -1,6 +1,8 @@
 import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { installDebugChannel, type DebugMessage } from '../src/debug/channel';
+import { editorMethods } from '../src/debug/editor';
+import { layoutIndex } from '../src/layout';
 import { hotReplaceObject, hotReplaceScene, patchClass } from '../src/debug/hot';
 import { EventBus } from '../src/events';
 import type { Game } from '../src/game';
@@ -69,6 +71,40 @@ class Coin extends GameObject {
   value = 1;
 }
 
+describe('scene editor methods', () => {
+  it('replace the layout objects of the running scene and leave the rest', async () => {
+    const { game } = testGame({ Coin });
+    class Level extends Scene {}
+    const scene = await game.start('level', Level);
+    scene.load({ objects: [{ type: 'Coin', x: 1, y: 2 }] });
+    const own = scene.spawn(Coin, { x: 5, y: 5, value: 9 });
+    const methods = editorMethods(game as unknown as Game);
+    const result = await methods['editor.layout']!({
+      scene: 'level',
+      layout: {
+        objects: [
+          { type: 'Coin', x: 10, y: 20, props: { value: 3 } },
+          { type: 'Coin', x: 30, y: 40 },
+        ],
+      },
+    });
+    expect(result).toEqual({ scene: 'level', objects: 2 });
+    const alive = scene.objects.filter((o) => o.alive) as Coin[];
+    expect(alive.map((o) => [o.x, o.y, o.value, layoutIndex(o)])).toEqual([
+      [5, 5, 9, undefined],
+      [10, 20, 3, 0],
+      [30, 40, 1, 1],
+    ]);
+    expect(own.alive).toBe(true);
+    // Another scene's name changes nothing.
+    expect(await methods['editor.layout']!({ scene: 'other', layout: { objects: [] } })).toEqual({
+      scene: 'other',
+      objects: 0,
+    });
+    await expect(methods['editor.snapshot']!({ scene: 'other' })).rejects.toThrow(/not running/);
+  });
+});
+
 describe('scene.load', () => {
   it('spawns layout objects with their props, tags and layers', async () => {
     const { game } = testGame({ Coin });
@@ -99,6 +135,9 @@ describe('scene.load', () => {
     expect(objects[1]!.parent).toBe(scene.layer('back'));
     expect(objects[1]!.angle).toBe(90);
     expect(objects[1]!.scale.x).toBe(2);
+    // The scene editor finds layout objects by their index; objects spawned in code have none.
+    expect(objects.map((o) => layoutIndex(o))).toEqual([0, 1]);
+    expect(layoutIndex(scene.spawn(Coin, { x: 0, y: 0 }))).toBeUndefined();
     expect(() => scene.load({} as never)).toThrow(/\.layout\.json/);
     expect(() => scene.load({ objects: [{ type: 'Coin' } as never] })).toThrow(/needs "type"/);
   });
@@ -265,6 +304,15 @@ describe('debug channel', () => {
       error: expect.stringMatching(/Unknown debug method/),
     });
     expect(await call('objects', {}, 'someone-else')).toBeUndefined();
+    (game as unknown as { moduleReport: unknown }).moduleReport = [
+      { name: 'scores', version: '2.0.0', state: 'ready', dependencies: [] },
+    ];
+    (game as unknown as { modules: unknown }).modules = {
+      scores: Object.assign(Object.create({ submit() {} }), { best: 3, _cache: [] }),
+    };
+    expect(await call('modules')).toMatchObject({
+      result: [{ name: 'scores', version: '2.0.0', state: 'ready', api: ['best', 'submit'] }],
+    });
     channel.methods.custom = () => 42;
     expect(await call('custom')).toMatchObject({ result: 42 });
     channel.dispose();

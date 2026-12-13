@@ -131,11 +131,102 @@ describe('webview pages', () => {
       world: { width: 320, height: 180 },
       layers: ['main'],
       palette: [{ name: 'Hero', folder: 'objects/hero' }],
+      live: { status: 'missing', objects: [] },
     });
     expect(app.textContent).toContain('Scene arena');
     expect(app.textContent).toContain('1 objects');
+    expect(app.querySelector('.tree-row[data-index="0"]')?.textContent).toContain('Hero');
     click([...app.querySelectorAll('.list__item')].find((e) => e.textContent?.includes('Hero')));
     expect(document.getElementById('app')!.textContent).toContain('Click the scene to place Hero');
+    // Without a dev server the editor still works, and offers to start one.
+    click(button(app, 'Start dev server'));
+    expect(posted.at(-1)).toEqual({ type: 'startDevServer' });
+  });
+
+  it('scene editor: hierarchy selection, typed inspector, batch delete, undo', async () => {
+    const app = await page('scene', {
+      file: 'scenes/arena/arena.layout.json',
+      scene: 'arena',
+      layout: {
+        objects: [
+          { type: 'Hero', x: 10, y: 20, props: { speed: 5, name: 'Ann' } },
+          { type: 'Coin', x: 40, y: 20, layer: 'back' },
+        ],
+      },
+      resolution: { width: 320, height: 180 },
+      world: { width: 320, height: 180 },
+      layers: ['back', 'main'],
+      palette: [
+        { name: 'Hero', folder: 'objects/hero' },
+        { name: 'Coin', folder: 'objects/coin' },
+      ],
+      live: {
+        status: 'ready',
+        url: 'http://localhost:5371/?blacklight-client=scene-editor-1&blacklight-editor=arena',
+        objects: [{ index: 0, type: 'Hero', bounds: { x: -8, y: -16, width: 16, height: 32 } }],
+      },
+    });
+    expect(app.textContent).toContain('Drawn by the game');
+    expect(app.querySelector('.scene-game iframe')?.getAttribute('src')).toContain(
+      'blacklight-editor=arena',
+    );
+    // Hierarchy by layer, front layer first.
+    const layers = [...app.querySelectorAll('.tree-row--layer')].map((r) => r.textContent);
+    expect(layers[0]).toContain('main');
+    expect(layers[1]).toContain('back');
+    click(app.querySelector('.tree-row[data-index="0"]'));
+    expect(app.querySelector('.scene-inspector h2')?.textContent).toBe('Hero #0');
+    change(app.querySelector('[data-key="x"]'), '64');
+    expect(posted.at(-1)).toEqual({
+      type: 'edits',
+      edits: [{ op: 'update', index: 0, patch: { x: 64 } }],
+    });
+    // Typed props: a number stays a number, a string a string.
+    change(app.querySelector('[data-key="prop:speed"]'), '7');
+    expect(posted.at(-1)).toMatchObject({
+      edits: [{ patch: { props: { speed: 7, name: 'Ann' } } }],
+    });
+    change(app.querySelector('[data-key="prop:name"]'), '12');
+    expect(posted.at(-1)).toMatchObject({
+      edits: [{ patch: { props: { speed: 5, name: '12' } } }],
+    });
+    click(app.querySelector('button[title^="Forward"]'));
+    expect(posted.at(-1)).toEqual({ type: 'edits', edits: [{ op: 'order', index: 0, to: 1 }] });
+    click(app.querySelector('.tree-row[data-index="0"]'));
+    // Shift+click adds to the selection; Delete removes both in one edit (one undo step).
+    app
+      .querySelector('.tree-row[data-index="1"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    expect(app.querySelector('.scene-inspector h2')?.textContent).toBe('2 objects');
+    app
+      .querySelector('canvas')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    expect(posted.at(-1)).toEqual({
+      type: 'edits',
+      edits: [
+        { op: 'remove', index: 1 },
+        { op: 'remove', index: 0 },
+      ],
+    });
+    click(app.querySelector('button[title^="Undo"]'));
+    expect(posted.at(-1)).toEqual({ type: 'undo' });
+  });
+
+  it('scene editor says what is wrong with a broken layout', async () => {
+    const app = await page('scene', {
+      file: 'scenes/arena/arena.layout.json',
+      scene: 'arena',
+      layout: undefined,
+      error: 'Unexpected token } in JSON at position 12',
+      resolution: { width: 320, height: 180 },
+      world: { width: 320, height: 180 },
+      layers: ['main'],
+      palette: [],
+      live: { status: 'missing', objects: [] },
+    });
+    expect(app.textContent).toContain('is not a valid layout: Unexpected token');
+    click(button(app, 'Open as JSON'));
+    expect(posted.at(-1)).toEqual({ type: 'openText' });
   });
 
   it('timeline editor', async () => {
@@ -174,12 +265,107 @@ describe('webview pages', () => {
         { index: 0, label: 'Resume', focused: true },
         { index: 1, label: 'Quit', focused: false },
       ],
+      variants: ['default', 'paused'],
+      variant: 'default',
+      previewFile: 'ui/Menu.preview.ts',
+      hasPreviewFile: true,
+      theme: 'blacklight',
+      themes: ['blacklight', 'persona'],
+      resolution: { width: 1280, height: 720 },
+      devServer: 'running',
     });
     expect(app.querySelector('iframe')?.getAttribute('src')).toBe(
       'http://localhost:5371/?blacklight-client=preview-1',
     );
     click([...app.querySelectorAll('.list__item')].find((e) => e.textContent?.includes('Quit')));
     expect(posted.at(-1)).toEqual({ type: 'focus', index: 1 });
+    change(app.querySelector('[data-key="variant"]'), 'paused');
+    expect(posted.at(-1)).toEqual({ type: 'variant', variant: 'paused' });
+    change(app.querySelector('[data-key="theme"]'), 'persona');
+    expect(posted.at(-1)).toEqual({ type: 'theme', theme: 'persona' });
+    // The frame renders at the device size, scaled to the stage.
+    change(app.querySelector('[data-key="device"]'), 'phone');
+    expect(app.querySelector('iframe')!.style.width).toBe('844px');
+    expect(app.querySelector('iframe')!.style.height).toBe('390px');
+  });
+
+  it('UI preview without a dev server offers to start one instead of a blank panel', async () => {
+    const app = await page('ui-preview', {
+      file: 'ui/Menu.vue',
+      screen: 'Menu',
+      clientId: 'preview-4',
+      ready: false,
+      focusables: [],
+      variants: [],
+      hasPreviewFile: false,
+      themes: [],
+      resolution: { width: 1280, height: 720 },
+      devServer: 'missing',
+    });
+    expect(app.querySelector('iframe')).toBeNull();
+    expect(app.textContent).toContain('no dev server runs for this game');
+    click(button(app, 'Start the dev server'));
+    expect(posted.at(-1)).toEqual({ type: 'startDevServer' });
+  });
+
+  it('UI preview offers to create the preview file of a component without one', async () => {
+    const app = await page('ui-preview', {
+      file: 'ui/components/FramePlayer.vue',
+      screen: 'FramePlayer',
+      url: 'http://localhost:5371/?blacklight-client=preview-3',
+      clientId: 'preview-3',
+      ready: true,
+      focusables: [],
+      variants: ['default'],
+      variant: 'default',
+      previewFile: 'ui/components/FramePlayer.preview.ts',
+      hasPreviewFile: false,
+      themes: [],
+      resolution: { width: 1280, height: 720 },
+      devServer: 'running',
+    });
+    expect(app.textContent).toContain('No ui/components/FramePlayer.preview.ts');
+    click(button(app, 'Create preview file'));
+    expect(posted.at(-1)).toEqual({ type: 'createPreviewFile' });
+  });
+
+  it('UI preview keeps its frame attached across states (a detached iframe reloads the game)', async () => {
+    const state = {
+      file: 'scenes/lobby/ui/LobbyScreen.vue',
+      screen: 'LobbyScreen',
+      url: 'http://localhost:5371/?blacklight-client=preview-2',
+      clientId: 'preview-2',
+      ready: false,
+      focusables: [],
+      variants: [],
+      hasPreviewFile: false,
+      themes: [],
+      resolution: { width: 1280, height: 720 },
+      devServer: 'running',
+    };
+    const app = await page('ui-preview', state);
+    const frame = app.querySelector('iframe')!;
+    const removed: Node[] = [];
+    new MutationObserver((records) =>
+      records.forEach((r) => removed.push(...r.removedNodes)),
+    ).observe(app, { childList: true, subtree: true });
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'state',
+          state: {
+            ...state,
+            ready: true,
+            focusables: [{ index: 0, label: 'Back', focused: true }],
+          },
+        },
+      }),
+    );
+    await Promise.resolve();
+    expect(app.querySelector('iframe')).toBe(frame);
+    expect(removed.some((node) => node === frame || node.contains(frame))).toBe(false);
+    expect(app.textContent).toContain('Back');
+    expect(app.textContent).toContain('updates the preview');
   });
 
   it('config form', async () => {
@@ -234,5 +420,33 @@ describe('webview pages', () => {
     expect(posted.at(-1)).toEqual({ type: 'open', path: 'assets/a.png' });
     click(button(app, 'Weight per scene'));
     expect(document.getElementById('app')!.textContent).toContain('2.0 KB');
+  });
+});
+
+describe('image()', () => {
+  it('calls back after returning, also for an image already loaded', async () => {
+    const original = globalThis.Image;
+    // A cached image: complete with a size from the start.
+    globalThis.Image = class {
+      complete = true;
+      naturalWidth = 4;
+      naturalHeight = 4;
+      src = '';
+      addEventListener(): void {}
+    } as unknown as typeof Image;
+    try {
+      const { image } = await import('../../webview/common');
+      const seen: number[] = [];
+      // The pattern the pages use: the callback reads the returned variable.
+      const img = image('cached.png', () => seen.push(img.naturalWidth));
+      expect(seen).toEqual([]);
+      await Promise.resolve();
+      expect(seen).toEqual([4]);
+      image('cached.png', (loaded) => seen.push(loaded.naturalHeight));
+      await Promise.resolve();
+      expect(seen).toEqual([4, 4]);
+    } finally {
+      globalThis.Image = original;
+    }
   });
 });

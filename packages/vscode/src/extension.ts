@@ -8,7 +8,8 @@ import { TimelineEditorProvider } from './editors/timeline';
 import { listScenes } from './core/project';
 import { gameRoot, guarded } from './game';
 import { LiveGame, registerLive, type LaunchProvider, type ObjectsTree } from './live';
-import { openPanel, registry, type ControllerRegistry } from './panel';
+import { registerPlugins, type PluginsTree } from './modules-view';
+import { LOCAL_FRAMES, openPanel, registry, type ControllerRegistry } from './panel';
 import { AssetsController, ConfigController, configDocument, UiPreviewController } from './panels';
 
 /** What `activate` returns: used by the integration tests and by other extensions. */
@@ -16,11 +17,10 @@ export interface BlacklightApi {
   controllers: ControllerRegistry;
   live: LiveGame;
   objects: ObjectsTree;
+  plugins: PluginsTree;
   launch: LaunchProvider;
   completionData: typeof completionData;
 }
-
-const LOCAL_FRAMES = ['http://localhost:*', 'http://127.0.0.1:*', 'https://localhost:*'];
 
 export function activate(context: vscode.ExtensionContext): BlacklightApi {
   const extension = context.extensionUri;
@@ -28,6 +28,7 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
   registerFileCommands(context);
   registerCompletion(context);
   const { tree: objects, launch } = registerLive(context, live);
+  const plugins = registerPlugins(context, live);
   const editor = { webviewOptions: { retainContextWhenHidden: true } };
 
   context.subscriptions.push(
@@ -38,7 +39,7 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
     ),
     vscode.window.registerCustomEditorProvider(
       'blacklight.sceneEditor',
-      new SceneEditorProvider(extension),
+      new SceneEditorProvider(extension, live),
       editor,
     ),
     vscode.window.registerCustomEditorProvider(
@@ -80,7 +81,10 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
       'blacklight.openSceneEditor',
       guarded(async (target?: vscode.Uri | string) => {
         const root = gameRoot(target instanceof vscode.Uri ? target : undefined);
-        let scene = target;
+        // The scene of the active file (its .scene.ts, its layout, one of its objects) needs no question.
+        const active = vscode.window.activeTextEditor?.document.uri.fsPath;
+        let scene =
+          target ?? (active && /[\\/]scenes[\\/]([^\\/]+)[\\/]/.exec(active)?.[1]) ?? undefined;
         if (!scene) {
           scene = await vscode.window.showQuickPick(listScenes(root), {
             placeHolder: 'Scene to edit',
@@ -125,7 +129,7 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
     ),
   );
 
-  return { controllers: registry, live, objects, launch, completionData };
+  return { controllers: registry, live, objects, plugins, launch, completionData };
 }
 
 export function deactivate(): void {}

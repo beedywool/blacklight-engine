@@ -18,6 +18,11 @@
       "import": "./dist/inspector.js",
       "default": "./dist/inspector.js"
     },
+    "./preview": {
+      "types": "./dist/types/preview.d.ts",
+      "import": "./dist/preview.js",
+      "default": "./dist/preview.js"
+    },
     "./style.css": "./dist/ui.css"
   },
   "files": [

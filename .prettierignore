@@ -11,6 +11,7 @@ packages/core/src/input/gamecontrollerdb.ts
 packages/vscode/dist-webview/
 packages/vscode/dist-test/
 packages/vscode/schema/
+packages/vscode/media/codicons/
 packages/vscode/.vscode-test/
 docs/public/runner/
 docs/api/
