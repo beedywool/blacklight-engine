@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import * as ts from 'typescript';
 import * as vscode from 'vscode';
 import { setConfigValue } from './core/config';
-import { gameModules, type ModuleEntry, type ModuleSource } from './core/modules';
+import { cliCommand, gameModules, type ModuleEntry, type ModuleSource } from './core/modules';
+
+export { cliCommand };
 import { CONFIG_FILES } from './core/project';
 import { gameRoot, guarded } from './game';
 import type { LiveGame } from './live';
@@ -45,19 +47,6 @@ const SOURCE_LABEL: Record<ModuleSource, string> = {
   game: 'game module',
   missing: 'not installed',
 };
-
-/** Command that runs the CLI in the game folder with its package manager (`pnpm exec blacklight`). */
-export function cliCommand(root: string, args: string[]): string {
-  const quote = (a: string) => (/^[\w@./:#=+-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
-  const exec = existsSync(join(root, 'pnpm-lock.yaml'))
-    ? 'pnpm exec blacklight'
-    : existsSync(join(root, 'yarn.lock'))
-      ? 'yarn blacklight'
-      : existsSync(join(root, 'bun.lock')) || existsSync(join(root, 'bun.lockb'))
-        ? 'bunx blacklight'
-        : 'npx blacklight';
-  return [exec, ...args.map(quote)].join(' ');
-}
 
 /** Whether the game's installed CLI has `blacklight remove`. */
 function cliCanRemove(root: string): boolean {

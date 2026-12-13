@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { configModules, gameModules, satisfies, sourceOf } from '../../src/core/modules';
+import {
+  cliCommand,
+  configModules,
+  gameModules,
+  satisfies,
+  sourceOf,
+} from '../../src/core/modules';
 
 describe('module sources', () => {
   it('tells official, registry, folder, git, tarball and workspace modules apart', () => {
@@ -84,13 +90,22 @@ describe('gameModules', () => {
     write('node_modules/blacklight-module-chat/README.md', '# chat');
     pkg('blacklight-module-hello', { version: '0.3.0', blacklight: { module: 'hello' } });
     write('modules/score/score.module.ts', 'export default {};');
+    write('modules/extra/extra.module.ts', 'export default {};');
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   it('lists enabled and installed modules with their source, engine check and problems', () => {
     const modules = gameModules(ts, root);
     const by = Object.fromEntries(modules.map((m) => [m.name, m]));
-    expect(modules.map((m) => m.name)).toEqual(['sqlite', 'chat', 'score', 'ghost', 'hello']);
+    expect(modules.map((m) => m.name)).toEqual([
+      'sqlite',
+      'chat',
+      'score',
+      'ghost',
+      'hello',
+      'extra',
+    ]);
+    expect(by.extra).toMatchObject({ source: 'game', enabled: false });
     expect(by.sqlite).toMatchObject({
       package: '@blacklight/module-sqlite',
       version: '1.1.0',
@@ -114,5 +129,23 @@ describe('gameModules', () => {
     expect(by.ghost!.problems[0]).toMatch(/blacklight add ghost/);
     expect(by.hello).toMatchObject({ source: 'folder', enabled: false });
     expect(by.hello!.problems[0]).toMatch(/not listed under `modules`/);
+  });
+});
+
+describe('cliCommand', () => {
+  it("runs the CLI with the game's package manager and quotes odd arguments", () => {
+    const root = mkdtempSync(join(tmpdir(), 'bl-cli-'));
+    try {
+      expect(cliCommand(root, ['add', 'sqlite'])).toBe('npx blacklight add sqlite');
+      writeFileSync(join(root, 'pnpm-lock.yaml'), '');
+      expect(cliCommand(root, ['add', 'github:me/chat#v2'])).toBe(
+        'pnpm exec blacklight add github:me/chat#v2',
+      );
+      expect(cliCommand(root, ['add', "/home/me/My Module's"])).toBe(
+        "pnpm exec blacklight add '/home/me/My Module'\\''s'",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

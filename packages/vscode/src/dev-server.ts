@@ -1,7 +1,7 @@
 // Starting the game's dev server from a panel, and noticing when one starts.
 import * as vscode from 'vscode';
 import { readDevServer, type DevServerInfo } from './core/debug-client';
-import { cliCommand } from './modules-view';
+import { cliCommand } from './core/modules';
 
 /** Runs `blacklight dev` in the "Blacklight dev" terminal of the game folder. */
 export function runDevServer(root: string): void {

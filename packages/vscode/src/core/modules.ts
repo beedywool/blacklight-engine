@@ -177,7 +177,14 @@ export function gameModules(ts: Ts, root: string): ModuleEntry[] {
     if (json && module) packages.set(module, { name: dep, json, folder });
   }
 
-  const names = [...new Set([...listed.map((l) => l.name), ...packages.keys()])];
+  // The game's own modules: modules/<name>/<name>.module.ts.
+  const modulesDir = join(root, 'modules');
+  const local = existsSync(modulesDir)
+    ? readdirSync(modulesDir).filter((name) =>
+        ['ts', 'js'].some((e) => existsSync(join(modulesDir, name, `${name}.module.${e}`))),
+      )
+    : [];
+  const names = [...new Set([...listed.map((l) => l.name), ...packages.keys(), ...local])];
   return names.map((name) => {
     const entry = listed.find((l) => l.name === name);
     const problems: string[] = [];
@@ -235,4 +242,17 @@ export function gameModules(ts: Ts, root: string): ModuleEntry[] {
       );
     return result;
   });
+}
+
+/** Command that runs the game's CLI with its package manager (`pnpm exec blacklight add sqlite`). */
+export function cliCommand(root: string, args: string[]): string {
+  const quote = (a: string) => (/^[\w@./:#=+-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
+  const exec = existsSync(join(root, 'pnpm-lock.yaml'))
+    ? 'pnpm exec blacklight'
+    : existsSync(join(root, 'yarn.lock'))
+      ? 'yarn blacklight'
+      : existsSync(join(root, 'bun.lock')) || existsSync(join(root, 'bun.lockb'))
+        ? 'bunx blacklight'
+        : 'npx blacklight';
+  return [exec, ...args.map(quote)].join(' ');
 }
