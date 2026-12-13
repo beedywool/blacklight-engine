@@ -47,19 +47,19 @@ The address accepts `host`, `host:port` or a full `ws://` / `wss://` URL; withou
 | `players`           | `1`     | Local players on this machine (two people on one console joining together).  |
 | `data`              | `{}`    | Free JSON for the other members: mode, map, the two settings of a mini-game. |
 
-| `RelayClient` member   | What it does                                                                           |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| `joinRoom(code, opts)` | Enters a room. `{ spectator: true }` watches; it is the only way into a started room.  |
-| `enterNamedRoom(name)` | Enters the room with this name, creating it when nobody has: players only type the same name. |
-| `setRoomData(data)`   | Host only. Replaces the room's free data; every member gets it in its next `room` event: the chosen mode, settings. |
+| `RelayClient` member   | What it does                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `joinRoom(code, opts)` | Enters a room. `{ spectator: true }` watches; it is the only way into a started room.                                                                        |
+| `enterNamedRoom(name)` | Enters the room with this name, creating it when nobody has: players only type the same name.                                                                |
+| `setRoomData(data)`    | Host only. Replaces the room's free data; every member gets it in its next `room` event: the chosen mode, settings.                                          |
 | `endMatch(data?)`      | Host only. The match is over: the room goes back to not started, nobody ready, and can start again. `data` replaces the room's data, to say what comes next. |
-| `setReady(ready)`      | Marks this machine ready. The host starts once every other player is ready.            |
-| `start(seed?)`         | Host only. Numbers the players in join order and starts the match for everyone.        |
-| `match()`              | Resolves with the `OnlineMatch` when the match starts (at once if it already started). |
-| `leave()`, `close()`   | Leaves the room; closes the connection.                                                |
-| `room`, `member`       | Current room state and this machine's member id.                                       |
-| `ping`                 | Last round trip to the relay in ms, measured every 5 s.                                |
-| `events`               | `room` (any change), `start`, `leftRoom`, `close`.                                     |
+| `setReady(ready)`      | Marks this machine ready. The host starts once every other player is ready.                                                                                  |
+| `start(seed?)`         | Host only. Numbers the players in join order and starts the match for everyone.                                                                              |
+| `match()`              | Resolves with the `OnlineMatch` when the match starts (at once if it already started).                                                                       |
+| `leave()`, `close()`   | Leaves the room; closes the connection.                                                                                                                      |
+| `room`, `member`       | Current room state and this machine's member id.                                                                                                             |
+| `ping`                 | Last round trip to the relay in ms, measured every 5 s.                                                                                                      |
+| `events`               | `room` (any change), `start`, `leftRoom`, `close`.                                                                                                           |
 
 Refusals reject with a `RelayError` whose `code` says why: `room-not-found`, `room-taken`, `room-full`, `started` (join as a spectator), `not-host`, `not-ready` (the message names who), `version` (relay and game use different protocol versions), `server-full`. When the host leaves before the start, the room goes to the next player; an empty room closes.
 

@@ -484,6 +484,7 @@ abstract class Scene<P = void>
   load(layout: SceneLayout): GameObject[]
   query(shape: WorldShape, filter?: (object: GameObject) => boolean): GameObject[]
   raycast(from: Point, to: Point, filter?: (object: GameObject) => boolean): RaycastHit | undefined
+  refreshTextResolution(): void
   removeCamera(camera: Camera): void
   render(_alpha: number): void
   restore(snapshot: SceneSnapshot): void
@@ -2203,6 +2204,7 @@ class InputCodec
   constructor(layout: InputLayout)
   readonly analog: readonly string[]
   readonly buttons: readonly string[]
+  readonly precise: readonly string[]
   readonly size: number
   decode(input: Uint8Array): Record<string, number>
   encode(values: Partial<Record<ActionName, number | boolean>>): Uint8Array
@@ -2229,11 +2231,14 @@ class RelayClient
   close(): void
   static connect(address: string, options: ConnectOptions): Promise<RelayClient>
   createRoom(options?: CreateRoomOptions): Promise<RoomState>
+  endMatch(data?: { [key: string]: JsonValue }): Promise<RoomState>
+  enterNamedRoom(name: string, options?: CreateRoomOptions): Promise<RoomState>
   joinRoom(code: string, options?: JoinRoomOptions): Promise<RoomState>
   leave(): void
   listRooms(): Promise<RoomSummary[]>
   match(): Promise<OnlineMatch>
   setReady(ready?: boolean): void
+  setRoomData(data: { [key: string]: JsonValue }): Promise<RoomState>
   start(seed?: string): Promise<OnlineMatch>
 class RelayError extends Error
   constructor(code: RelayErrorCode | "closed" | "timeout", message: string)
@@ -2292,6 +2297,7 @@ interface DesyncReport extends DesyncEvent
 interface InputLayout
   analog?: readonly string[]
   buttons?: readonly string[]
+  precise?: readonly string[]
 interface JoinRoomOptions
   players?: number
   spectator?: boolean
@@ -2413,9 +2419,9 @@ interface StartInfo
   players: MatchPlayerInfo[]
   seed: string
   spectators: number[]
-type ClientMessage = { game: string; name: string; t: "hello"; version: number } | { data?: { [key: string]: JsonValue }; id: number; maxPlayers?: number; maxSpectators?: number; players?: number; public?: boolean; t: "create" } | { code: string; id: number; players?: number; spectator?: boolean; t: "join" } | { id: number; t: "list" } | { t: "leave" } | { ready: boolean; t: "ready" } | { id: number; seed?: string; t: "start" } | { id: number; t: "ping" }
+type ClientMessage = { game: string; name: string; t: "hello"; version: number } | { data?: { [key: string]: JsonValue }; id: number; maxPlayers?: number; maxSpectators?: number; name?: string; players?: number; public?: boolean; t: "create" } | { code: string; id: number; players?: number; spectator?: boolean; t: "join" } | { data: { [key: string]: JsonValue }; id: number; t: "data" } | { data?: { [key: string]: JsonValue }; id: number; t: "end" } | { id: number; t: "list" } | { t: "leave" } | { ready: boolean; t: "ready" } | { id: number; seed?: string; t: "start" } | { id: number; t: "ping" }
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
-type RelayErrorCode = "bad-request" | "version" | "no-name" | "in-room" | "not-in-room" | "room-not-found" | "room-full" | "started" | "not-host" | "not-ready" | "server-full"
+type RelayErrorCode = "bad-request" | "version" | "no-name" | "in-room" | "not-in-room" | "room-not-found" | "room-taken" | "room-full" | "started" | "not-host" | "not-ready" | "server-full"
 type ServerMessage = { server: string; t: "welcome"; version: number } | { re?: number; room: RoomState; t: "room"; you: number } | { re: number; rooms: RoomSummary[]; t: "rooms" } | { t: "left-room" } | { re?: number; start: StartInfo; t: "start" } | { member: number; t: "left" } | { code: RelayErrorCode; message: string; re?: number; t: "error" } | { re: number; t: "pong" }
 const DEFAULT_RELAY_PORT: 5360
 const MAX_MESSAGE_BYTES: number
