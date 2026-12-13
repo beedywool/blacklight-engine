@@ -115,6 +115,33 @@ An invalid option stops the game with every problem listed, for example `` `modu
 
 `blacklight dev`, `build` and `types` write `.blacklight/types.d.ts`, which types `game.modules` from the modules listed in `game.config.ts`, and types each entry of `modules` from the module's schema, so a misspelt option is an editor error before it is a startup error. A module that is not listed does not exist on `game.modules`.
 
+## Your own module package
+
+A module used by several games lives in a package of its own. `blacklight create-module` writes one that builds, tests and installs as it is:
+
+```sh
+pnpm blacklight create-module chat     # ./blacklight-module-chat
+cd blacklight-module-chat
+pnpm install                           # also builds dist/
+pnpm dev                               # rebuilds on every change
+```
+
+From a game, add it from its folder while you write it; the game links it, so each rebuild reaches the dev server:
+
+```sh
+pnpm blacklight add ../blacklight-module-chat
+```
+
+A module does not need the registry or npm. To share it with other games or other people, pick one:
+
+| Where                | Add it with                                                         | Notes                                                                                                                |
+| -------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| A git repository     | `blacklight add github:me/blacklight-module-chat#v1.0.0`            | Private repositories work through your own git access (SSH keys, credential helper); the module builds on install.   |
+| A packed file        | `blacklight add ./blacklight-module-chat-1.0.0.tgz` or an https URL | `pnpm pack` in the module writes the `.tgz`; keep it next to the game or on a server the game's builds can reach.    |
+| npm and the registry | `blacklight add chat`                                               | `blacklight publish` puts it on npm and prints the registry entry to submit ([Module registry](./modules-registry)). |
+
+`blacklight remove chat` takes it out of a game again. Every source and what `add` checks is in [Module registry](./modules-registry#modules-outside-the-registry).
+
 ## Context
 
 `setup(context)` receives:
@@ -252,3 +279,5 @@ Node code belongs in the native part of a module, which runs in the Electron mai
 - `context.saves` needs the save system (`game.save`); `cloud-save` only syncs slots the save system lists.
 - On the web, SQLite writes reach storage up to 100 ms after the statement; closing the tab inside that window loses the last change. OPFS needs a secure context (HTTPS or localhost).
 - Offline queues retry until delivered by default; a server that keeps answering 5xx keeps the items forever (set `maxAttempts`).
+- `blacklight add <git source>` reads the repository with `git clone` before the package manager installs it; when git cannot reach it (no git, no access), the install still runs and pnpm then refuses to build the module until its `'<package>@<source>': true` line is in `allowBuilds`. A sub-folder of a repository (`&path:/…`) is a pnpm feature; npm, yarn and bun install the repository root.
+- A game linked to an engine checkout (`create-blacklight --link`) shows pnpm's "unmet peer @blacklight/core" warning for a module from `create-module`: pnpm cannot compare a `link:` dependency with the module's version range. Games installed from a release have a version and no warning.

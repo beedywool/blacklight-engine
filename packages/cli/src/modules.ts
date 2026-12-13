@@ -70,9 +70,10 @@ export function resolveModules(root: string, names: string[]): ResolvedModule[] 
       });
       continue;
     }
-    const pkg = modulePackageCandidates(name, installed).find((candidate) =>
-      installed.includes(candidate),
-    );
+    const pkg =
+      modulePackageCandidates(name, installed).find((candidate) => installed.includes(candidate)) ??
+      // Any other package whose manifest declares the module (added from a folder, git or a tarball).
+      installed.find((dependency) => declaredModule(root, dependency) === name);
     if (pkg) found.push({ name, source: pkg, label: pkg, local: false });
     else missing.push(name);
   }
@@ -87,6 +88,18 @@ export function resolveModules(root: string, names: string[]): ResolvedModule[] 
     );
   }
   return found;
+}
+
+/** The `blacklight.module` field of an installed package, if it has one. */
+function declaredModule(root: string, dependency: string): string | undefined {
+  try {
+    const manifest = JSON.parse(
+      readFileSync(join(root, 'node_modules', ...dependency.split('/'), 'package.json'), 'utf8'),
+    ) as { blacklight?: { module?: unknown } };
+    return typeof manifest.blacklight?.module === 'string' ? manifest.blacklight.module : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function moduleNames(root: string): Promise<string[]> {

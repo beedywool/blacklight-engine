@@ -5,10 +5,13 @@ The registry is the list of modules that `blacklight add` and `blacklight search
 ## Commands
 
 ```sh
-blacklight search save           # modules whose name, description or keywords contain "save"
-blacklight add sqlite            # install a module and list it in game.config.ts
-blacklight add @blacklight/ui    # install an engine package from the game's release
-blacklight publish --dry-run     # check a module package before publishing it
+blacklight search save                       # modules whose name, description or keywords contain "save"
+blacklight add sqlite                        # install a module and list it in game.config.ts
+blacklight add ../blacklight-module-chat     # a module from a folder, a .tgz, git or npm (below)
+blacklight add @blacklight/ui                # install an engine package from the game's release
+blacklight remove sqlite                     # take a module out of the game
+blacklight create-module chat                # start a module package of your own
+blacklight publish --dry-run                 # check a module package before publishing it
 ```
 
 ### `blacklight add <module>`
@@ -34,6 +37,55 @@ Some modules need configuration fields that have no default; the type check of `
 `blacklight add @blacklight/<package>` installs an engine package instead of a module (`ui`, `three`, `physics`, `net`, `native`, `mobile`, `relay`): from the same release as the game's `@blacklight/core`, or from the same checkout with `--link`. It does not touch `game.config.ts`.
 
 When `game.config.ts` is written in an unusual way (no `defineConfig({ ... })` or `export default { ... }`), the file is left untouched and the command prints the line to add.
+
+#### Modules outside the registry
+
+`<module>` may also be where a module package is, for a module of your own, a private one, or one the registry does not list yet:
+
+```sh
+blacklight add ../blacklight-module-chat                      # a folder on this machine
+blacklight add ./blacklight-module-chat-0.3.0.tgz             # a packed module, file or https URL
+blacklight add github:me/blacklight-module-chat#v0.3.0        # a git repository, a tag or a branch
+blacklight add github:me/monorepo#main&path:/packages/chat    # a sub-folder (pnpm)
+blacklight add git+ssh://git@git.example.com/me/chat.git      # any git server
+blacklight add @me/blacklight-module-chat@0.3.0               # an npm package, with a scope or a version
+```
+
+What decides the kind: a path (`./`, `../`, `/`, `~/`, `C:\`) is a folder, a name ending in `.tgz` or `.tar.gz` a tarball, `github:`, `gitlab:`, `bitbucket:`, `git+…` and other URLs a git repository, a scoped name or one with `@<version>` an npm package. A bare name (`chat`, `blacklight-module-chat`) is looked up in the registry first, as above; a full package name the registry does not list is then installed from npm.
+
+The package manager installs the package, and the command reads the `blacklight` field of its `package.json`: the module name comes from there, not from the package name, so a package called anything can be added. The engine range is checked, the modules of its `dependencies` are added from the registry, and the module is listed in `game.config.ts` with the types regenerated. A package that is no module (no `"blacklight": { "module": … }`), that would give the game a second module of a name it already has (a folder in `modules/`, another package, an official module's name), or that needs another engine (without `--force`) is removed again, with the reason.
+
+- A folder is read before anything is installed: it must be a module and be built (the files of its `exports` must exist, `pnpm build` in its folder). pnpm and yarn link it (`link:`), npm and bun copy it (`file:`), with a path relative to the game; while you work on the module, its `pnpm dev` rebuilds and the game's dev server picks the change up.
+- A git repository is read first with a shallow `git clone` through your own git setup (SSH keys, credential helper), so private repositories work like any repository you can clone; nothing asks for a token. The package manager builds the module with its `prepare` script; pnpm only runs it for git packages listed in `allowBuilds`, so the command adds `'<package>@<source>': true` there (`pnpm-workspace.yaml`) and `remove` takes the entry out again. `#<ref>` picks a tag, branch or commit and `&path:/<folder>` a folder of the repository (pnpm only).
+- A tarball or npm package is installed first; its manifest is read from `node_modules`.
+
+`--no-install` works with folders, git repositories and npm packages, whose name is known before the install.
+
+### `blacklight remove <module>`
+
+Takes the module's entry out of `modules` in `game.config.ts`, uninstalls its package with the game's package manager and regenerates the types. `<module>` is the module name or the package name. A game-local module (`modules/<name>/<name>.module.ts`) is only taken out of the configuration; its folder stays. `--no-install` edits `game.config.ts` without running the package manager.
+
+### `blacklight create-module <name> [dir]`
+
+Writes a module package ready to build, test and add (default folder `blacklight-module-<name>`):
+
+| File                                                                                | What it holds                                                                                                                                                                              |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `package.json`                                                                      | name `blacklight-module-<name>`, the `blacklight` manifest (engine range from this CLI's version to the next major, every platform, no permissions), `@blacklight/core` as a peer, scripts |
+| `src/index.ts`                                                                      | `defineModule` with an option schema built with `t` and one example method                                                                                                                 |
+| `test/index.spec.ts`                                                                | a Vitest test of the options and the method                                                                                                                                                |
+| `tsconfig.json`, `tsup.config.ts`, `pnpm-workspace.yaml`, `.gitignore`, `README.md` | TypeScript, the build to `dist/`, pnpm settings, ignored files, how to develop and add it                                                                                                  |
+
+`@blacklight/core` comes from the engine release of the CLI (`--engine-version 1.2.0` picks another), or from a checkout with `--link <checkout>`. `--force` writes into a folder that is not empty.
+
+```sh
+pnpm blacklight create-module chat
+cd blacklight-module-chat
+pnpm install            # also builds dist/ (the prepare script)
+pnpm test
+cd ../my-game
+pnpm blacklight add ../blacklight-module-chat
+```
 
 ### `blacklight search [query]`
 

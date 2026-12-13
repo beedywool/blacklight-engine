@@ -27,6 +27,13 @@ Sections are grouped by device:
 1. `pnpm dlx https://github.com/beedywool/blacklight-engine/releases/latest/download/create-blacklight.tgz my-game && cd my-game && pnpm install && pnpm dev`, open the printed URL. Expected: black page, white dot pulsing, "My Game" and the edit hint centered.
 2. Resize the window to very wide, then very tall. Expected: the content stays centered and fully visible, never stretched.
 
+### Your own module from a private repository
+
+1. `pnpm blacklight create-module chat`, `cd blacklight-module-chat && pnpm install`, push it to a private GitHub repository you reach over SSH, tag it `v0.1.0` and push the tag.
+2. In a game made from a release: `pnpm blacklight add github:<you>/blacklight-module-chat#v0.1.0`. Expected: no password or token asked; `pnpm-workspace.yaml` gets the `allowBuilds` line of the module; `node_modules/blacklight-module-chat/dist/index.js` exists; `game.config.ts` lists `chat: {}`; no peer warning.
+3. Call `this.game.modules.chat.greet('Ada')` in a scene, `pnpm dev`. Expected: the type check passes and the scene shows "Hello, Ada!".
+4. `pnpm blacklight remove chat`. Expected: the entry, the dependency and the `allowBuilds` line are gone; `pnpm dev` still starts.
+
 ### Older browser versions (NF-05)
 
 CI runs one build of each engine (Playwright's Chromium, Firefox and WebKit). NF-05 asks for the last two versions of Chrome, Firefox and Safari.

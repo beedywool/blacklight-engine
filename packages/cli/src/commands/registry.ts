@@ -16,6 +16,23 @@ import type { CAC } from 'cac';
 import { releaseAssetName } from 'create-blacklight';
 import semver from 'semver';
 import { generateTypes } from '../vite';
+import {
+  allowGitBuild,
+  changedDependency,
+  folderSpec,
+  gameDependencies,
+  installedPackage,
+  moduleManifest,
+  moduleSource,
+  packagesProviding,
+  peekGitPackage,
+  readModuleFolder,
+  removeFromConfig,
+  saveConfig,
+  sourceFolder,
+  type ModuleSource,
+} from './sources';
+import { createModule } from './create-module';
 
 /**
  * Registry used when neither `--registry` nor `BLACKLIGHT_REGISTRY` is set: the engine's GitHub
@@ -56,6 +73,8 @@ export function registryUrl(option?: string): string {
 }
 
 class RegistryUnreachable extends Error {}
+/** The registry answered, and has no module of that name. */
+class NotInRegistry extends Error {}
 
 async function getJson<T>(
   url: string,
@@ -145,12 +164,14 @@ export function gameRelease(root: string): { base: string; version: string } | u
 }
 
 /** Package manager of a game, from its lock file. */
-export function packageManager(root: string): { command: string; add: string[] } {
-  if (existsSync(join(root, 'pnpm-lock.yaml'))) return { command: 'pnpm', add: ['add'] };
-  if (existsSync(join(root, 'yarn.lock'))) return { command: 'yarn', add: ['add'] };
+export function packageManager(root: string): { command: string; add: string[]; remove: string[] } {
+  if (existsSync(join(root, 'pnpm-lock.yaml')))
+    return { command: 'pnpm', add: ['add'], remove: ['remove'] };
+  if (existsSync(join(root, 'yarn.lock')))
+    return { command: 'yarn', add: ['add'], remove: ['remove'] };
   if (existsSync(join(root, 'bun.lock')) || existsSync(join(root, 'bun.lockb')))
-    return { command: 'bun', add: ['add'] };
-  return { command: 'npm', add: ['install'] };
+    return { command: 'bun', add: ['add'], remove: ['remove'] };
+  return { command: 'npm', add: ['install'], remove: ['uninstall'] };
 }
 
 function defaultRun(command: string, args: string[], cwd: string): void {
@@ -190,7 +211,7 @@ async function lookup(name: string, options: AddOptions, root: string): Promise<
         name,
         new Set([...(index?.modules.map((m) => m.name) ?? []), ...Object.keys(OFFICIAL_MODULES)]),
       );
-      throw new Error(
+      throw new NotInRegistry(
         `There is no module named "${name}" in the registry.${close.length ? ` Did you mean ${close.map((c) => `"${c}"`).join(' or ')}?` : ''} Run \`blacklight search\` to list modules.`,
       );
     }
@@ -443,6 +464,317 @@ export async function addModule(options: AddOptions): Promise<AddResult> {
   return result;
 }
 
+/** Options of {@link addModuleFrom}. */
+export interface AddSourceOptions extends Omit<AddOptions, 'name'> {
+  /** Where the module comes from: a folder, a `.tgz` file or URL, a git source or an npm spec. */
+  source: string;
+  /** Reads a git source's `package.json` before installing it; replaceable for tests. */
+  readGit?: (spec: string) => PackageJson | undefined;
+}
+
+/**
+ * `blacklight add <source>` for a module that is not taken from the registry: a folder on this
+ * machine (`../my-module`, linked so a rebuild is picked up), a packed `.tgz` (file or URL), a git
+ * repository (`github:me/repo#v1.0.0`, `git+ssh://…`; private ones through your own git access), or
+ * an npm package spec. The package manager installs it; then its `blacklight` manifest gives the
+ * module name, the engine range is checked, the modules it depends on are added from the registry,
+ * and the module is listed in `game.config.ts` with the types regenerated. A package that turns out
+ * not to be a module, to clash with a module the game already has, or to need another engine is
+ * removed again.
+ *
+ * @throws Error when the source is not a module, its name is taken, its engine range excludes the
+ * game's engine (without `force`) or the install fails.
+ *
+ * @example
+ * ```ts
+ * await addModuleFrom({ root: process.cwd(), source: '../blacklight-module-mii' });
+ * await addModuleFrom({ root: process.cwd(), source: 'github:me/blacklight-module-chat#v1.0.0' });
+ * ```
+ */
+export async function addModuleFrom(options: AddSourceOptions): Promise<AddResult> {
+  const root = resolve(options.root);
+  const log = options.log ?? (() => {});
+  const run = options.run ?? defaultRun;
+  const file = configFile(root);
+  const source = moduleSource(options.source) ?? {
+    kind: 'npm' as const,
+    spec: options.source,
+    package: options.source,
+  };
+  const pm = packageManager(root);
+  const before = gameDependencies(root);
+
+  // A folder is read first: a folder that is no module is refused before anything is installed.
+  let known: { package: string; spec: string } | undefined;
+  if (source.kind === 'folder') {
+    const folder = sourceFolder(root, source.path);
+    const read = readModuleFolder(folder);
+    known = { package: read.package, spec: folderSpec(pm.command, root, folder) };
+    clash(root, read.manifest.module, read.package);
+  } else if (source.kind === 'npm') {
+    known = { package: source.package, spec: source.spec };
+  } else if (source.kind === 'git') {
+    // Read before installing: refuses a repository that is no module, and gives pnpm the name it
+    // needs to let the package build itself.
+    const peeked = (options.readGit ?? peekGitPackage)(source.spec);
+    if (peeked?.name) {
+      const manifest = moduleManifest(peeked, source.spec);
+      clash(root, manifest.module, peeked.name);
+      known = { package: peeked.name, spec: source.spec };
+      const scripts = peeked.scripts as Record<string, string> | undefined;
+      if (pm.command === 'pnpm' && scripts?.prepare && options.install !== false) {
+        if (allowGitBuild(root, peeked.name, source.spec)) {
+          log(`Allowed ${peeked.name} to build on install (allowBuilds in pnpm-workspace.yaml).`);
+        }
+      }
+    } else {
+      log(`Could not read ${source.spec} with git before installing it; ${pm.command} will try.`);
+    }
+  }
+
+  const args = [...pm.add, installArgument(source, known)];
+  const result: AddResult = { modules: [], configured: [] };
+  if (options.install === false && !known) {
+    throw new Error(
+      `--no-install needs a folder or an npm package: the name of a module from ${describe(source)} is only known once it is installed.`,
+    );
+  }
+  if (options.install !== false) {
+    result.command = [pm.command, ...args];
+    run(pm.command, args, root);
+  }
+
+  const after = gameDependencies(root);
+  const packageName =
+    known?.package ??
+    changedDependency(before, after) ??
+    Object.keys(after).find((dependency) => after[dependency] === options.source);
+  if (!packageName) {
+    throw new Error(
+      `${pm.command} installed ${options.source}, but package.json shows no new or changed dependency, so the module behind it is unknown. If the game already has this package, run \`blacklight add <its package name>\`; otherwise check the output of ${pm.command} above.`,
+    );
+  }
+  const remove = (why: string): never => {
+    if (options.install !== false && !(packageName in before)) {
+      run(pm.command, [...pm.remove, packageName], root);
+    }
+    throw new Error(why);
+  };
+  const installed =
+    installedPackage(root, packageName) ??
+    (options.install === false && source.kind === 'folder'
+      ? JSON.parse(readFileSync(join(sourceFolder(root, source.path), 'package.json'), 'utf8'))
+      : undefined);
+  if (!installed) {
+    return remove(
+      `${packageName} is not in node_modules after the install: run \`${pm.command} install\` and add it again.`,
+    );
+  }
+  let manifest;
+  try {
+    manifest = moduleManifest(installed, packageName);
+  } catch (error) {
+    return remove(`${(error as Error).message} It was removed again.`);
+  }
+  try {
+    clash(root, manifest.module, packageName);
+  } catch (error) {
+    return remove((error as Error).message);
+  }
+  const module: PlannedModule = {
+    name: manifest.module,
+    package: packageName,
+    spec: known?.spec ?? options.source,
+    manifest,
+    ...(installed.version ? { version: installed.version } : {}),
+  };
+  try {
+    checkEngine(module, root, { ...options, name: module.name, log });
+  } catch (error) {
+    return remove((error as Error).message);
+  }
+  log(
+    `${module.name} (${packageName}${module.version ? ` ${module.version}` : ''}, from ${describe(source)}) - platforms: ${manifest.platforms.join(', ')}; permissions: ${manifest.permissions.length ? manifest.permissions.join(', ') : 'none'}`,
+  );
+
+  // The modules it needs come from the registry, as with `blacklight add <name>`.
+  for (const dependency of manifest.dependencies ?? []) {
+    const configured = readFileSync(file, 'utf8');
+    if (addToConfig(configured, dependency) === configured) continue;
+    const added = await addModule({ ...options, name: dependency, root, log });
+    result.modules.push(...added.modules);
+    result.configured.push(...added.configured);
+  }
+
+  result.modules.push(module);
+  const current = readFileSync(file, 'utf8');
+  const next = addToConfig(current, module.name);
+  if (next === undefined) {
+    log(
+      `Could not edit ${file} safely. Add this to defineConfig({ ... }):\n  modules: { ${propertyKey(module.name)}: {} },`,
+    );
+    return result;
+  }
+  if (next !== current) result.configured.push(module.name);
+  await saveConfig(root, file, next, log);
+  if (next !== current) log(`Added ${module.name} to ${file}.`);
+  return result;
+}
+
+/** What the package manager receives for a source. */
+function installArgument(
+  source: ModuleSource,
+  known: { package: string; spec: string } | undefined,
+): string {
+  return source.kind === 'folder' ? `${known!.package}@${known!.spec}` : source.spec;
+}
+
+function describe(source: ModuleSource): string {
+  switch (source.kind) {
+    case 'folder':
+      return source.path;
+    case 'npm':
+      return `npm ${source.spec}`;
+    default:
+      return source.spec;
+  }
+}
+
+/**
+ * Refuses a module whose name the game already uses: a game-local `modules/<name>/`, another
+ * installed package declaring the same module, or an official module of that name.
+ */
+function clash(root: string, name: string, packageName: string): void {
+  const local = ['ts', 'js'].find((ext) =>
+    existsSync(join(root, 'modules', name, `${name}.module.${ext}`)),
+  );
+  if (local) {
+    throw new Error(
+      `The game already has a module named "${name}" (modules/${name}/${name}.module.${local}), so ${packageName} cannot be added: rename one of them.`,
+    );
+  }
+  const others = packagesProviding(root, name).filter((p) => p !== packageName);
+  if (others.length > 0) {
+    throw new Error(
+      `${others.join(', ')} already provides the module "${name}", so ${packageName} cannot be added too: remove it first (\`blacklight remove ${name}\`).`,
+    );
+  }
+  if (OFFICIAL_MODULES[name] && packageName !== `@blacklight/module-${name}`) {
+    throw new Error(
+      `"${name}" is an official module name, so ${packageName} cannot use it: rename the module (its "blacklight.module" field and defineModule's name).`,
+    );
+  }
+}
+
+/** Takes the `allowBuilds` entries `blacklight add` wrote for a git module out of pnpm-workspace.yaml. */
+function forgetGitBuild(root: string, packageName: string): void {
+  const file = join(root, 'pnpm-workspace.yaml');
+  if (!existsSync(file)) return;
+  const source = readFileSync(file, 'utf8');
+  const quoted = packageName.replaceAll("'", "''");
+  const next = source
+    .split('\n')
+    .filter(
+      (line) =>
+        !line.startsWith(`  '${quoted}@`) &&
+        line !== `  # ${packageName} from git: its prepare script builds it (blacklight add)`,
+    )
+    .join('\n');
+  if (next !== source) writeFileSync(file, next);
+}
+
+/** Options of {@link removeModule}. */
+export interface RemoveOptions {
+  /** Game folder (holds `game.config.ts`). */
+  root: string;
+  /** Module name (`sqlite`) or package name. */
+  name: string;
+  /** Run the package manager. @defaultValue `true` */
+  install?: boolean;
+  /** Runs a command; replaceable for tests. */
+  run?: (command: string, args: string[], cwd: string) => void;
+  log?: (line: string) => void;
+}
+
+/**
+ * `blacklight remove <module>`: removes a module's entry from `game.config.ts`, uninstalls its
+ * package and regenerates the types. A game-local module (`modules/<name>/`) is only taken out of
+ * the configuration; its folder stays.
+ *
+ * @throws Error when the game neither lists nor installs the module.
+ *
+ * @example
+ * ```ts
+ * await removeModule({ root: process.cwd(), name: 'sqlite' });
+ * ```
+ */
+export async function removeModule(
+  options: RemoveOptions,
+): Promise<{ package?: string; command?: string[] }> {
+  const root = resolve(options.root);
+  const log = options.log ?? (() => {});
+  const file = configFile(root);
+  const deps = gameDependencies(root);
+  const name = moduleNameOf(options.name) ?? options.name;
+  const packageName =
+    (options.name in deps ? options.name : undefined) ??
+    [`@blacklight/module-${name}`, `blacklight-module-${name}`].find((p) => p in deps) ??
+    packagesProviding(root, name)[0] ??
+    Object.keys(deps).find((p) => p.endsWith(`/blacklight-module-${name}`));
+  const source = readFileSync(file, 'utf8');
+  const next = removeFromConfig(source, name);
+  if (next === source && !packageName) {
+    throw new Error(
+      `This game has no module "${name}": neither game.config.ts nor package.json lists it.`,
+    );
+  }
+  const result: { package?: string; command?: string[] } = {};
+  if (packageName && options.install !== false) {
+    const pm = packageManager(root);
+    result.package = packageName;
+    result.command = [pm.command, ...pm.remove, packageName];
+    (options.run ?? defaultRun)(pm.command, [...pm.remove, packageName], root);
+  }
+  if (packageName) forgetGitBuild(root, packageName);
+  if (next === undefined) {
+    log(`Could not edit ${file} safely: remove \`${name}\` from its modules yourself.`);
+  } else {
+    await saveConfig(root, file, next, log);
+    if (next !== source) log(`Removed ${name} from ${file}.`);
+  }
+  if (!packageName && existsSync(join(root, 'modules', name))) {
+    log(`modules/${name}/ is a module of the game itself: its folder was left in place.`);
+  }
+  return result;
+}
+
+/**
+ * What `blacklight add <module>` runs: a folder, tarball, git source or versioned npm spec goes to
+ * {@link addModuleFrom}; a name goes to the registry ({@link addModule}). A full package name the
+ * registry does not list (`blacklight-module-chat`, `@me/blacklight-module-chat`) is then installed
+ * from npm.
+ *
+ * @example
+ * ```ts
+ * await addAnyModule({ root: process.cwd(), source: 'sqlite' });
+ * await addAnyModule({ root: process.cwd(), source: '../blacklight-module-mii' });
+ * ```
+ */
+export async function addAnyModule(options: AddSourceOptions): Promise<AddResult> {
+  if (moduleSource(options.source)) return addModuleFrom(options);
+  const name = moduleNameOf(options.source);
+  try {
+    return await addModule({ ...options, name: name ?? options.source });
+  } catch (error) {
+    const fullName = name !== undefined && !options.source.startsWith('@blacklight/');
+    if (fullName && (error instanceof NotInRegistry || error instanceof RegistryUnreachable)) {
+      options.log?.(`${error.message}\nInstalling ${options.source} from npm.`);
+      return addModuleFrom(options);
+    }
+    throw error;
+  }
+}
+
 /**
  * `blacklight search [query]`: modules of the registry whose name, description or keywords
  * contain `query` (case-insensitive); every module without a query.
@@ -615,14 +947,14 @@ export function addEnginePackage(
   return result;
 }
 
-/** add, search, publish (MOD-05). */
+/** add, remove, create-module, search, publish (MOD-05). */
 export function registerRegistryCommands(cli: CAC): void {
   const print = (line: string) => console.log(line);
 
   cli
     .command(
       'add <module>',
-      'Install a module from the registry and list it in game.config.ts, or an engine package (@blacklight/ui) from the release of the game',
+      'Install a module (a registry name, a folder, a .tgz, a git repository or an npm package) and list it in game.config.ts, or an engine package (@blacklight/ui) from the release of the game',
     )
     .option(
       '--registry <url>',
@@ -636,14 +968,48 @@ export function registerRegistryCommands(cli: CAC): void {
           addEnginePackage({ root: process.cwd(), name, install: options.install, log: print });
           return;
         }
-        await addModule({
+        await addAnyModule({
           root: process.cwd(),
-          name: moduleNameOf(name) ?? name,
+          source: name,
           registry: options.registry,
           install: options.install,
           force: options.force,
           log: print,
         });
+      },
+    );
+
+  cli
+    .command('remove <module>', 'Take a module out of game.config.ts and uninstall its package')
+    .option('--no-install', 'Edit game.config.ts without running the package manager')
+    .action(async (name: string, options: { install?: boolean }) => {
+      await removeModule({ root: process.cwd(), name, install: options.install, log: print });
+    });
+
+  cli
+    .command(
+      'create-module <name> [dir]',
+      'Create a module package ready to build and add to a game',
+    )
+    .option('--link <checkout>', 'Build against an engine checkout instead of a release')
+    .option('--engine-version <version>', "Engine release to build against (default: this CLI's)")
+    .option('--force', 'Write into a folder that is not empty')
+    .action(
+      (
+        name: string,
+        dir: string | undefined,
+        options: { link?: string; engineVersion?: string; force?: boolean },
+      ) => {
+        const target = createModule({
+          name,
+          ...(dir ? { dir } : {}),
+          ...(options.link ? { link: options.link } : {}),
+          ...(options.engineVersion ? { engineVersion: String(options.engineVersion) } : {}),
+          ...(options.force ? { force: true } : {}),
+        });
+        print(
+          `Created ${target}.\n\n  cd ${target}\n  pnpm install      # also builds dist/\n  pnpm test\n\nThen, from a game: pnpm blacklight add ${target}`,
+        );
       },
     );
 
