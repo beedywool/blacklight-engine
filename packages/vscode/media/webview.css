@@ -62,6 +62,11 @@ textarea {
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
+[hidden] {
+  /* Classes that set display (.layout, .row) must not show hidden parts of a page. */
+  display: none !important;
+}
+
 .layout {
   display: grid;
   gap: 16px;
@@ -69,7 +74,8 @@ textarea {
   align-items: start;
 }
 .layout--three {
-  grid-template-columns: 200px 1fr 260px;
+  /* minmax(0, …): a wide canvas scrolls inside its card instead of widening the column. */
+  grid-template-columns: 200px minmax(0, 1fr) 260px;
 }
 
 .card {

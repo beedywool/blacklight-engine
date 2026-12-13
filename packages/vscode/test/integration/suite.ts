@@ -465,19 +465,26 @@ test('Live UI component preview with simulated focus states', async () => {
   const state = preview.state();
   assert(
     state.url?.includes(`:${info.port}`) &&
-      state.url.includes(`blacklight-client=${preview.clientId}`),
+      state.url.includes(`blacklight-client=${preview.clientId}`) &&
+      state.url.includes('blacklight-preview=ui%2FMenu.vue'),
     `frame URL ${state.url}`,
   );
   let focused = 0;
   const labels = ['Resume', 'Options', 'Quit'];
   const game = await fakeGame(preview.clientId, {
-    'ui.open': ({ screen }) => ({ screen }),
+    'preview.show': ({ variant }) => ({
+      previewFile: 'ui/Menu.preview.ts',
+      hasPreviewFile: true,
+      variant: variant ?? 'default',
+      variants: ['default', 'paused'],
+    }),
     'ui.focusables': () =>
       labels.map((label, index) => ({ index, label, focused: index === focused })),
     'ui.focus': ({ index }) => ((focused = Number(index)), { index }),
   });
   await waitFor(() => preview.state().ready, 'the screen to open in the frame game');
-  equal(game.calls[0], { method: 'ui.open', params: { screen: 'Menu' } }, 'screen opened by name');
+  equal(game.calls[0], { method: 'preview.show', params: {} }, 'component shown alone');
+  equal(preview.state().variants, ['default', 'paused'], 'prop variants listed');
   equal(
     preview.state().focusables.map((f) => f.label),
     labels,
@@ -489,6 +496,8 @@ test('Live UI component preview with simulated focus states', async () => {
     [false, false, true],
     'Quit focused',
   );
+  await preview.receive({ type: 'variant', variant: 'paused' });
+  equal(preview.state().variant, 'paused', 'variant switched');
   game.close();
   await closeAll();
 });

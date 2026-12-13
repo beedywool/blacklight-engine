@@ -44,6 +44,12 @@ export interface CreateGameOptions {
   release?: boolean;
   /** Modules from `game.config.ts`, set up after the plugins (the CLI generates the list). */
   modules?: ModuleList;
+  /**
+   * `false` starts no scene: the engine, its plugins and modules run, the world stays empty. The
+   * component preview of the dev tools uses it to show one Vue component alone.
+   * @defaultValue `true` (the entry scene of `game.config.ts` starts)
+   */
+  startScene?: boolean;
 }
 
 /**
@@ -301,6 +307,7 @@ export class Game {
   readonly mount: HTMLElement;
   private readonly plugins: ((game: Game) => void | Promise<void>)[];
   private readonly moduleList: ModuleList | undefined;
+  private readonly startScene: boolean;
   private moduleHost: ModuleHost | undefined;
   private readonly steps: FixedStep;
   private blurred = false;
@@ -317,6 +324,7 @@ export class Game {
     this.mount = options.mount;
     this.plugins = options.plugins ?? [];
     this.moduleList = options.modules;
+    this.startScene = options.startScene ?? true;
     this.platform = new WebPlatform(config.id);
     this.steps = new FixedStep(config.tickRate);
     this.settings = new Settings(`blacklight:${config.id}:settings`);
@@ -407,7 +415,7 @@ export class Game {
     this.moduleHost = new ModuleHost(this);
     await this.moduleHost.install(this.moduleList ?? { definitions: [] });
     this.mount.dataset.blacklightState = 'loading';
-    await this.goto(this.config.entry as SceneName);
+    if (this.startScene) await this.goto(this.config.entry as SceneName);
     this.mount.dataset.blacklightState = 'running';
     // NF-02: a user timing mark once the entry scene's first frame is rendered (after Pixi's
     // render, which runs at LOW priority). Cold-start measurements read it from a trace, since a

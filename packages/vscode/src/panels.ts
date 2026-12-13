@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import * as ts from 'typescript';
 import * as vscode from 'vscode';
 import { assetReport, type AssetReport } from './core/assets';
@@ -26,16 +26,30 @@ export interface UiPreviewState {
   /** Page the preview frame shows: the dev server with this preview's client id. */
   url?: string;
   clientId: string;
-  /** The game in the frame said hello and opened the screen. */
+  /** The game in the frame said hello and shows the component. */
   ready: boolean;
   focusables: { index: number; label: string; focused: boolean }[];
+  /** Prop sets exported by the component's `.preview.ts` file (`default` without one). */
+  variants: string[];
+  variant?: string;
+  /** Project path of the `.preview.ts` file, and whether it exists. */
+  previewFile?: string;
+  hasPreviewFile: boolean;
   error?: string;
 }
 
+/** What the game's `preview.show` debug method answers (`installPreview` of `@blacklight/ui`). */
+interface PreviewShown {
+  previewFile: string;
+  hasPreviewFile: boolean;
+  variant: string;
+  variants: string[];
+}
+
 /**
- * Live preview of a Vue screen: the running game (dev server) in a frame, the screen opened over
- * it through the debug channel, and its focus states listed so each can be shown. Saving the
- * `.vue` file updates the frame through Vue hot reload.
+ * Live preview of one Vue component: the dev server in a frame, started without a scene and showing
+ * only that component (`?blacklight-preview=`), with props from its `.preview.ts` file and its focus
+ * states listed so each can be shown. Saving the `.vue` file updates the frame (Vue hot reload).
  */
 export class UiPreviewController extends Controller<UiPreviewState> {
   readonly kind = 'ui-preview';
@@ -44,6 +58,7 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   url: string | undefined;
   ready = false;
   focusables: UiPreviewState['focusables'] = [];
+  shown: PreviewShown | undefined;
   error: string | undefined;
 
   constructor(
@@ -67,6 +82,10 @@ export class UiPreviewController extends Controller<UiPreviewState> {
     const external = await vscode.env.asExternalUri(vscode.Uri.parse(info.url));
     const page = new URL(external.toString(true));
     page.searchParams.set('blacklight-client', this.clientId);
+    page.searchParams.set(
+      'blacklight-preview',
+      relative(root, this.file.fsPath).split(sep).join('/'),
+    );
     this.url = page.toString();
     const client = await this.live.connect(this.file);
     this.disposables.push({
@@ -77,21 +96,41 @@ export class UiPreviewController extends Controller<UiPreviewState> {
     await this.push();
   }
 
-  /** Opens the screen in the frame's game and lists its focusable elements. */
-  async open(): Promise<void> {
+  /** Shows the component (a variant of its props) in the frame and lists its focusable elements. */
+  async open(variant?: string): Promise<void> {
     try {
       const client = await this.live.connect(this.file);
-      await client.request('ui.open', { screen: this.screen }, { target: this.clientId });
-      // Let the screen mount and its enter transition start before reading the focus targets.
+      this.shown = await client.request<PreviewShown>('preview.show', variant ? { variant } : {}, {
+        target: this.clientId,
+      });
+      // Let the component mount before reading the focus targets.
       await new Promise((resolve) => setTimeout(resolve, 300));
       await this.refreshFocus();
       this.ready = true;
       this.error = undefined;
-      await this.push();
     } catch (error) {
-      this.error = (error as Error).message;
-      await this.push();
+      const message = (error as Error).message;
+      this.error = /Unknown debug method "preview\.show"/.test(message)
+        ? 'The running dev server predates the component preview: restart `blacklight dev` (update @blacklight/cli and @blacklight/ui first).'
+        : message;
     }
+    await this.push();
+  }
+
+  /** Writes `<Component>.preview.ts` next to the component (if missing) and opens it. */
+  private async createPreviewFile(): Promise<string> {
+    const target = vscode.Uri.file(this.file.fsPath.replace(/\.vue$/, '.preview.ts'));
+    if (!existsSync(target.fsPath)) {
+      const text = [
+        `// Props of ${this.screen} in the component preview. Each export is a variant: an object of`,
+        '// props, picked in the preview panel. Only the dev preview reads this file.',
+        'export default {};',
+        '',
+      ].join('\n');
+      await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(text));
+    }
+    await vscode.window.showTextDocument(target, { viewColumn: vscode.ViewColumn.One });
+    return vscode.workspace.asRelativePath(target);
   }
 
   private async refreshFocus(): Promise<void> {
@@ -107,6 +146,9 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       clientId: this.clientId,
       ready: this.ready,
       focusables: this.focusables,
+      variants: this.shown?.variants ?? [],
+      ...(this.shown && { variant: this.shown.variant, previewFile: this.shown.previewFile }),
+      hasPreviewFile: this.shown?.hasPreviewFile ?? false,
       ...(this.error && { error: this.error }),
     };
   }
@@ -129,6 +171,11 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       case 'reopen':
         await this.open();
         return this.ready;
+      case 'variant':
+        await this.open(String(message.variant));
+        return this.shown?.variant;
+      case 'createPreviewFile':
+        return this.createPreviewFile();
       default:
         throw new Error(`Unknown message ${message.type}`);
     }

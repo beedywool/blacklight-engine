@@ -174,12 +174,72 @@ describe('webview pages', () => {
         { index: 0, label: 'Resume', focused: true },
         { index: 1, label: 'Quit', focused: false },
       ],
+      variants: ['default', 'paused'],
+      variant: 'default',
+      previewFile: 'ui/Menu.preview.ts',
+      hasPreviewFile: true,
     });
     expect(app.querySelector('iframe')?.getAttribute('src')).toBe(
       'http://localhost:5371/?blacklight-client=preview-1',
     );
     click([...app.querySelectorAll('.list__item')].find((e) => e.textContent?.includes('Quit')));
     expect(posted.at(-1)).toEqual({ type: 'focus', index: 1 });
+    change(app.querySelector('[data-key="variant"]'), 'paused');
+    expect(posted.at(-1)).toEqual({ type: 'variant', variant: 'paused' });
+  });
+
+  it('UI preview offers to create the preview file of a component without one', async () => {
+    const app = await page('ui-preview', {
+      file: 'ui/components/FramePlayer.vue',
+      screen: 'FramePlayer',
+      url: 'http://localhost:5371/?blacklight-client=preview-3',
+      clientId: 'preview-3',
+      ready: true,
+      focusables: [],
+      variants: ['default'],
+      variant: 'default',
+      previewFile: 'ui/components/FramePlayer.preview.ts',
+      hasPreviewFile: false,
+    });
+    expect(app.textContent).toContain('No ui/components/FramePlayer.preview.ts');
+    click(button(app, 'Create preview file'));
+    expect(posted.at(-1)).toEqual({ type: 'createPreviewFile' });
+  });
+
+  it('UI preview keeps its frame attached across states (a detached iframe reloads the game)', async () => {
+    const state = {
+      file: 'scenes/lobby/ui/LobbyScreen.vue',
+      screen: 'LobbyScreen',
+      url: 'http://localhost:5371/?blacklight-client=preview-2',
+      clientId: 'preview-2',
+      ready: false,
+      focusables: [],
+      variants: [],
+      hasPreviewFile: false,
+    };
+    const app = await page('ui-preview', state);
+    const frame = app.querySelector('iframe')!;
+    const removed: Node[] = [];
+    new MutationObserver((records) =>
+      records.forEach((r) => removed.push(...r.removedNodes)),
+    ).observe(app, { childList: true, subtree: true });
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'state',
+          state: {
+            ...state,
+            ready: true,
+            focusables: [{ index: 0, label: 'Back', focused: true }],
+          },
+        },
+      }),
+    );
+    await Promise.resolve();
+    expect(app.querySelector('iframe')).toBe(frame);
+    expect(removed.some((node) => node === frame || node.contains(frame))).toBe(false);
+    expect(app.textContent).toContain('Back');
+    expect(app.textContent).toContain('updates the preview');
   });
 
   it('config form', async () => {
@@ -234,5 +294,33 @@ describe('webview pages', () => {
     expect(posted.at(-1)).toEqual({ type: 'open', path: 'assets/a.png' });
     click(button(app, 'Weight per scene'));
     expect(document.getElementById('app')!.textContent).toContain('2.0 KB');
+  });
+});
+
+describe('image()', () => {
+  it('calls back after returning, also for an image already loaded', async () => {
+    const original = globalThis.Image;
+    // A cached image: complete with a size from the start.
+    globalThis.Image = class {
+      complete = true;
+      naturalWidth = 4;
+      naturalHeight = 4;
+      src = '';
+      addEventListener(): void {}
+    } as unknown as typeof Image;
+    try {
+      const { image } = await import('../../webview/common');
+      const seen: number[] = [];
+      // The pattern the pages use: the callback reads the returned variable.
+      const img = image('cached.png', () => seen.push(img.naturalWidth));
+      expect(seen).toEqual([]);
+      await Promise.resolve();
+      expect(seen).toEqual([4]);
+      image('cached.png', (loaded) => seen.push(loaded.naturalHeight));
+      await Promise.resolve();
+      expect(seen).toEqual([4, 4]);
+    } finally {
+      globalThis.Image = original;
+    }
   });
 });

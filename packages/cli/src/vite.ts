@@ -85,15 +85,29 @@ function fail(error: unknown): never {
   throw error;
 }
 
-try {
+${
+  withUi
+    ? `// The VS Code extension's component preview opens ?blacklight-preview=<path of a .vue>: no scene,
+// that component alone.
+const preview = import.meta.env.DEV
+  ? new URLSearchParams(location.search).get('blacklight-preview')
+  : null;
+
+`
+    : ''
+}try {
   const scenes = scenesFromGlob(import.meta.glob('../scenes/*/*.scene.{ts,js}'));
   const objects = objectsFromGlob(
     import.meta.glob(['../objects/*/*.object.{ts,js}', '../scenes/*/objects/*/*.object.{ts,js}']),
   );
-  const plugins = [${
-    withUi ? "ui({ screens: import.meta.glob(['../ui/**/*.vue', '../scenes/*/ui/**/*.vue']) })" : ''
-  }];
-  const game = await createGame(config, { scenes, objects, assets, mount, plugins, modules, release: import.meta.env.PROD });
+${
+  withUi
+    ? "  const screens = import.meta.glob(['../ui/**/*.vue', '../scenes/*/ui/**/*.vue']);\n"
+    : ''
+}  const plugins = [${withUi ? 'ui({ screens })' : ''}];
+  const game = await createGame(config, { scenes, objects, assets, mount, plugins, modules, release: import.meta.env.PROD${
+    withUi ? ', startScene: !preview' : ''
+  } });
   if (import.meta.env.DEV) {
     // Console and test access in dev: the running game and the engine module itself.
     Object.assign(window, { blacklight: game, blacklightCore: await import('@blacklight/core') });
@@ -104,10 +118,34 @@ try {
         ? "\n    const { installInspector } = await import('@blacklight/ui/inspector');\n    installInspector(game);"
         : ''
     }
+${
+  withUi
+    ? `
+    // Shown before the debug channel opens: its hello makes the preview panel call preview.show at
+    // once, so the method must exist by then.
+    let component: { show(variant?: string): Promise<unknown> } | undefined;
+    if (preview) {
+      const { installPreview } = await import('@blacklight/ui/preview');
+      component = await installPreview(game, {
+        path: preview,
+        screens,
+        previews: import.meta.glob(['../ui/**/*.preview.{ts,js}', '../scenes/*/ui/**/*.preview.{ts,js}']),
+      });
+      await component.show();
+    }`
+    : ''
+}
     if (import.meta.hot) {
       const channel = debug.installDebugChannel(game, import.meta.hot);${
         withUi
-          ? "\n      channel.methods['ui.timeline'] = ({ timeline }) =>\n        applyTimeline(new Timeline(game), timeline as never).play();"
+          ? `
+      channel.methods['ui.timeline'] = ({ timeline }) =>
+        applyTimeline(new Timeline(game), timeline as never).play();
+      if (component) {
+        const shown = component;
+        channel.methods['preview.show'] = ({ variant }) =>
+          shown.show(typeof variant === 'string' ? variant : undefined);
+      }`
           : ''
       }
     }

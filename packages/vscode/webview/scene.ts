@@ -8,13 +8,41 @@ const ui = memory({ selected: -1, tool: '', snap: 8, zoom: 0 });
 let state: SceneEditorState | undefined;
 let drag: { index: number; dx: number; dy: number; x: number; y: number } | undefined;
 
+/** Width of the canvas card's content, measured after layout (0 until the panel has a size). */
+let available = 0;
+/** World area the canvas shows: the world, grown to include objects placed outside it. */
+let area = { x: 0, y: 0, width: 1, height: 1 };
+
 const edit = (change: LayoutEdit) => send('edit', { edit: change });
 
 function scale(): number {
   if (!state) return 1;
   if (ui.zoom > 0) return ui.zoom;
-  const width = Math.max(320, (document.getElementById('app')?.clientWidth ?? 900) - 520);
-  return Math.min(4, width / state.world.width);
+  // Before the first measure the webview may still be 0 px wide: fall back to a usable size,
+  // the ResizeObserver below redraws at the real width as soon as it is known.
+  const width = available > 0 ? available : 900;
+  return Math.min(4, Math.max(0.05, width / area.width));
+}
+
+/** The world plus every placed object, with a small margin, so nothing is drawn off-canvas. */
+function bounds(): { x: number; y: number; width: number; height: number } {
+  const world = state!.world;
+  let [x0, y0, x1, y1] = [0, 0, world.width, world.height];
+  for (const p of state!.layout?.objects ?? []) {
+    const { width, height } = sizeOf(p.type);
+    const k = Math.abs(typeof p.scale === 'number' ? p.scale : (p.scale?.x ?? 1));
+    const r = (Math.max(width, height) * k) / 2;
+    x0 = Math.min(x0, p.x - r);
+    y0 = Math.min(y0, p.y - r);
+    x1 = Math.max(x1, p.x + r);
+    y1 = Math.max(y1, p.y + r);
+  }
+  const margin = x0 < 0 || y0 < 0 || x1 > world.width || y1 > world.height ? 16 : 0;
+  x0 = Math.floor(x0 - (x0 < 0 ? margin : 0));
+  y0 = Math.floor(y0 - (y0 < 0 ? margin : 0));
+  x1 = Math.ceil(x1 + (x1 > world.width ? margin : 0));
+  y1 = Math.ceil(y1 + (y1 > world.height ? margin : 0));
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
 function snap(value: number): number {
@@ -33,14 +61,26 @@ function sizeOf(type: string): { width: number; height: number } {
 function drawWorld(canvas: HTMLCanvasElement): void {
   if (!state?.layout) return;
   const s = scale();
-  canvas.width = Math.round(state.world.width * s);
-  canvas.height = Math.round(state.world.height * s);
+  const v = area;
+  const pixelsX = Math.round(v.width * s);
+  const pixelsY = Math.round(v.height * s);
+  // Backing store at the screen's pixel density, so sprites stay sharp on HiDPI displays.
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(pixelsX * dpr);
+  canvas.height = Math.round(pixelsY * dpr);
+  canvas.style.width = `${pixelsX}px`;
+  canvas.style.height = `${pixelsY}px`;
   const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = false;
+  // Outside the world (objects placed off it), then the world, then the design area.
+  ctx.fillStyle = '#060606';
+  ctx.fillRect(0, 0, pixelsX, pixelsY);
+  ctx.translate(-v.x * s, -v.y * s);
   ctx.fillStyle = '#101010';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  // Design area (the camera's first view) over the world.
+  ctx.fillRect(0, 0, state.world.width * s, state.world.height * s);
   ctx.strokeStyle = '#3a3a3a';
+  ctx.lineWidth = 1;
   ctx.strokeRect(0.5, 0.5, state.resolution.width * s - 1, state.resolution.height * s - 1);
   const layerOrder = (p: Placement) =>
     state!.layers.indexOf(p.layer ?? (state!.layers.includes('main') ? 'main' : state!.layers[0]!));
@@ -96,7 +136,10 @@ function canvas(): HTMLCanvasElement {
   const c = h('canvas', { tabindex: 0, style: 'cursor:default;max-width:none' });
   const point = (event: MouseEvent) => {
     const rect = c.getBoundingClientRect();
-    return { x: (event.clientX - rect.left) / scale(), y: (event.clientY - rect.top) / scale() };
+    return {
+      x: (event.clientX - rect.left) / scale() + area.x,
+      y: (event.clientY - rect.top) / scale() + area.y,
+    };
   };
   c.addEventListener('mousedown', (event) => {
     const { x, y } = point(event);
@@ -259,6 +302,7 @@ function inspector(): HTMLElement {
 
 function view(): void {
   if (!state) return;
+  area = bounds();
   render(
     h(
       'div',
@@ -312,12 +356,12 @@ function view(): void {
       ),
       h(
         'div',
-        { class: 'card', style: 'overflow:auto' },
+        { class: 'card', id: 'stage', style: 'overflow:auto' },
         canvas(),
         h(
           'p',
           { class: 'muted' },
-          `${state.layout?.objects.length ?? 0} objects · world ${state.world.width} × ${state.world.height} · arrows nudge, Delete removes`,
+          `${state.layout?.objects.length ?? 0} objects · world ${state.world.width} × ${state.world.height}${area.x < 0 || area.y < 0 || area.width > state.world.width || area.height > state.world.height ? ' (darker: outside the world)' : ''} · arrows nudge, Delete removes`,
         ),
       ),
       inspector(),
@@ -330,7 +374,7 @@ function thumb(entry: SceneEditorState['palette'][number]): HTMLCanvasElement {
   c.width = 28;
   c.height = 28;
   if (entry.imageUrl) {
-    const img = image(entry.imageUrl, () => {
+    image(entry.imageUrl, (img) => {
       const f = entry.frame ?? { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
       const k = Math.min(28 / f.width, 28 / f.height);
       const ctx = c.getContext('2d')!;
@@ -354,5 +398,23 @@ function thumb(entry: SceneEditorState['palette'][number]): HTMLCanvasElement {
 connect<SceneEditorState>((next) => {
   state = next;
   view();
+  measure();
 });
-window.addEventListener('resize', () => view());
+
+/** Reads the stage card's content width; redraws when it changed (the panel was resized). */
+function measure(): void {
+  const stage = document.getElementById('stage');
+  if (!stage) return;
+  const style = getComputedStyle(stage);
+  const width = Math.floor(
+    stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+  );
+  if (width > 0 && Math.abs(width - available) > 1) {
+    available = width;
+    view();
+  }
+}
+
+// The panel's width is only known after layout, and a webview gets no window resize when its
+// editor group is resized: measure after each render and whenever the page changes size.
+new ResizeObserver(measure).observe(document.getElementById('app')!);
