@@ -67,6 +67,8 @@ export interface ConnectOptions {
 
 /** Options of {@link RelayClient.createRoom}. */
 export interface CreateRoomOptions {
+  /** A name players type to enter, used as the room's code; the relay makes a code without it. */
+  name?: string;
   /** Player slots (1–8). @defaultValue `8` */
   maxPlayers?: number;
   /** Spectator places. @defaultValue `8` */
