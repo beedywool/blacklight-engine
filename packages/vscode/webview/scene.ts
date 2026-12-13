@@ -7,7 +7,7 @@
 // element itself stays, so it keeps the keyboard focus (arrow nudges, Delete) across edits.
 import type { DrawnObject, SceneEditorState } from '../src/editors/scene';
 import type { LayoutEdit, Placement } from '../src/core/layout';
-import { connect, h, image, memory, send } from './common';
+import { connect, h, memory, send } from './common';
 import {
   aabb,
   angleTo,
@@ -60,6 +60,28 @@ type Drag =
 let drag: Drag | undefined;
 
 const nodes = (...items: (Node | null)[]): Node[] => items.filter((n): n is Node => n !== null);
+// Pictures by URL (sprites, and the game's data URLs). Each redraws the canvas once decoded; a
+// data URL can be complete before a load listener is added, so decode() is awaited instead.
+const pictures = new Map<string, HTMLImageElement>();
+function image(url: string, onReady?: () => void): HTMLImageElement {
+  let img = pictures.get(url);
+  if (!img) {
+    img = new Image();
+    img.src = url;
+    pictures.set(url, img);
+    void img.decode().then(
+      () => onReady?.(),
+      () => undefined,
+    );
+  }
+  return img;
+}
+/** Forgets pictures the state no longer uses (the game's pictures change with every edit). */
+function forgetPictures(keep: Set<string>): void {
+  for (const url of pictures.keys())
+    if (url.startsWith('data:') && !keep.has(url)) pictures.delete(url);
+}
+
 const objects = (): Placement[] => state?.layout?.objects ?? [];
 const placement = (i: number): Placement | undefined => preview?.get(i) ?? objects()[i];
 const edits = (list: LayoutEdit[]) => list.length && send('edits', { edits: list });
@@ -358,8 +380,21 @@ function drawSelection(ctx: CanvasRenderingContext2D, v: View): void {
 }
 
 /** Handle positions on screen; the rotate handle floats `LIFT` screen px above the box. */
+/**
+ * The box the handles sit on: the object's box, grown around its center to at least 32 screen px
+ * per side, so a small object keeps its body free for moving.
+ */
+function handleBounds(i: number, p: Placement, v: View): Rect {
+  const b = look(i, p).bounds;
+  const s = scaleOf(p);
+  const min = 32 / v.zoom;
+  const w = Math.max(b.width, min / Math.max(Math.abs(s.x), 0.01));
+  const hgt = Math.max(b.height, min / Math.max(Math.abs(s.y), 0.01));
+  return { x: b.x + b.width / 2 - w / 2, y: b.y + b.height / 2 - hgt / 2, width: w, height: hgt };
+}
+
 function screenHandles(i: number, p: Placement, v: View): Record<HandleName, Point> {
-  const bounds = look(i, p).bounds;
+  const bounds = handleBounds(i, p, v);
   const s = scaleOf(p);
   const lift = LIFT / v.zoom / Math.max(Math.abs(s.y), 0.01);
   const local = handles(bounds, lift);
@@ -483,6 +518,7 @@ canvas.addEventListener('pointermove', (event) => {
   }
   switch (drag.kind) {
     case 'pan':
+      touched = true;
       ui.view = {
         ...drag.view,
         x: drag.view.x - (screen.x - drag.start.x) / v.zoom,
@@ -505,7 +541,7 @@ canvas.addEventListener('pointermove', (event) => {
       break;
     }
     case 'scale': {
-      const bounds = look(drag.index, drag.origin).bounds;
+      const bounds = handleBounds(drag.index, drag.origin, v);
       let s = scaleFromHandle(drag.origin, bounds, drag.handle, world);
       if (event.shiftKey) {
         // Shift: steps of 0.25.
@@ -569,8 +605,10 @@ canvas.addEventListener(
     if (event.ctrlKey || event.metaKey || !event.shiftKey) {
       // Wheel and pinch zoom around the pointer; Shift+wheel pans.
       const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015));
+      touched = true;
       ui.view = zoomAt(v, pointer(event), factor);
     } else {
+      touched = true;
       ui.view = { ...v, x: v.x + event.deltaY / v.zoom, y: v.y };
     }
     toolbarZoom();
@@ -583,14 +621,12 @@ canvas.addEventListener(
 
 function nudge(dx: number, dy: number): void {
   edits(
-    ui.selected
-      .filter(selectable)
-      .map((index) => ({
-        op: 'move',
-        index,
-        x: objects()[index]!.x + dx,
-        y: objects()[index]!.y + dy,
-      })),
+    ui.selected.filter(selectable).map((index) => ({
+      op: 'move',
+      index,
+      x: objects()[index]!.x + dx,
+      y: objects()[index]!.y + dy,
+    })),
   );
 }
 
@@ -652,7 +688,11 @@ canvas.addEventListener('keyup', (event) => {
 
 // ——— View commands ———
 
-function fit(): void {
+/** Whether the user moved the view; until then it follows the panel's size. */
+let touched = false;
+
+function fit(user = true): void {
+  if (user) touched = false;
   ui.view = fitView(sceneRect(), size.width, size.height);
   toolbarZoom();
   redraw();
@@ -663,6 +703,7 @@ function frameSelection(): void {
   if (!boxes.length) return fit();
   const r = aabb(boxes.flatMap((b) => [b, { x: b.x + b.width, y: b.y + b.height }]));
   const pad = Math.max(r.width, r.height, 64) * 0.5;
+  touched = true;
   ui.view = fitView(
     { x: r.x - pad, y: r.y - pad, width: r.width + pad * 2, height: r.height + pad * 2 },
     size.width,
@@ -674,6 +715,7 @@ function frameSelection(): void {
 
 function setZoom(zoom: number): void {
   const v = view();
+  touched = true;
   ui.view = zoomAt(v, { x: size.width / 2, y: size.height / 2 }, zoom / v.zoom);
   toolbarZoom();
   redraw();
@@ -688,7 +730,7 @@ new ResizeObserver(() => {
   };
   canvas.style.width = `${size.width}px`;
   canvas.style.height = `${size.height}px`;
-  if (first && state && !ui.view) fit();
+  if ((first || !touched) && state) fit(false);
   redraw();
 }).observe(stage);
 
@@ -901,7 +943,8 @@ function thumb(type: string): HTMLElement {
   }
   const c = h('canvas', { width: 28, height: 28 });
   box.append(c);
-  image(url, (img) => {
+  const img = image(url, () => paint());
+  const paint = () => {
     const ctx = c.getContext('2d');
     if (!ctx) return;
     const f = live
@@ -920,7 +963,8 @@ function thumb(type: string): HTMLElement {
       f.width * k,
       f.height * k,
     );
-  });
+  };
+  if (img.complete && img.naturalWidth) paint();
   return box;
 }
 
@@ -1296,6 +1340,11 @@ function buildInspector(): void {
 function update(next: SceneEditorState): void {
   const first = !state;
   state = next;
+  forgetPictures(
+    new Set(
+      [next.live.image ?? '', ...next.live.objects.map((o) => o.image ?? '')].filter(Boolean),
+    ),
+  );
   preview = undefined;
   title.textContent = `Scene ${next.scene}`;
   file.textContent = next.file;

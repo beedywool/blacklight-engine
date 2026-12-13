@@ -189,7 +189,7 @@ function cover(current: UiPreviewState): void {
         'button',
         { class: 'primary', onclick: () => send('startDevServer') },
         icon('play'),
-        ' Start the dev server',
+        'Start the dev server',
       ),
       h('p', { class: 'muted' }, 'Or run `blacklight dev` in the game folder.'),
     );
@@ -197,7 +197,7 @@ function cover(current: UiPreviewState): void {
     message(
       'error',
       'The component could not be shown.',
-      h('button', { onclick: () => send('reopen') }, icon('refresh'), ' Try again'),
+      h('button', { onclick: () => send('reopen') }, icon('refresh'), 'Try again'),
     );
   else if (!current.ready) message('loading', 'Loading the component…');
   else overlay.hidden = true;
@@ -262,7 +262,7 @@ function sidebar(current: UiPreviewState): void {
           onclick: () => (cycle(!ui.cycle), sidebar(current)),
         },
         icon(ui.cycle ? 'debug-stop' : 'play'),
-        ui.cycle ? ' Stop cycling' : ' Cycle states',
+        ui.cycle ? 'Stop cycling' : 'Cycle states',
       ),
       iconButton('refresh', 'Read the focus states again', () => send('refresh')),
     ),
@@ -283,7 +283,7 @@ function props(current: UiPreviewState): HTMLElement[] {
         'button',
         { onclick: () => send('createPreviewFile') },
         icon('new-file'),
-        ' Create preview file',
+        'Create preview file',
       ),
     ];
   }
