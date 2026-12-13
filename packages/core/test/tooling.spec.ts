@@ -265,6 +265,15 @@ describe('debug channel', () => {
       error: expect.stringMatching(/Unknown debug method/),
     });
     expect(await call('objects', {}, 'someone-else')).toBeUndefined();
+    (game as unknown as { moduleReport: unknown }).moduleReport = [
+      { name: 'scores', version: '2.0.0', state: 'ready', dependencies: [] },
+    ];
+    (game as unknown as { modules: unknown }).modules = {
+      scores: Object.assign(Object.create({ submit() {} }), { best: 3, _cache: [] }),
+    };
+    expect(await call('modules')).toMatchObject({
+      result: [{ name: 'scores', version: '2.0.0', state: 'ready', api: ['best', 'submit'] }],
+    });
     channel.methods.custom = () => 42;
     expect(await call('custom')).toMatchObject({ result: 42 });
     channel.dispose();

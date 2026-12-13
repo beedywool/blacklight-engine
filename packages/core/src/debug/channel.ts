@@ -1,6 +1,7 @@
 // Dev-only channel between the running game and tools (the VS Code extension): object list,
 // variables, pause/step, UI preview. Messages travel over the dev server's WebSocket
 // (`import.meta.hot`), which the CLI relays to every connected client.
+import { editorMethods } from './editor';
 import type { Game } from '../game';
 import type { GameObject } from '../objects/game-object';
 import type { ObjectSnapshot, Scene } from '../scene';
@@ -57,6 +58,28 @@ export interface HotChannel {
   on(event: string, listener: (data: unknown) => void): void;
   /** Sends a custom event to the dev server, which relays it to the tools. */
   send(event: string, data?: unknown): void;
+}
+
+/** One module of the game, as the `modules` method lists it. */
+export interface DebugModuleSummary {
+  /** Name under `game.modules`. */
+  name: string;
+  /** Its version, from its definition. */
+  version: string;
+  /** `ready`: set up; `unavailable`: not on this platform (or a dependency is not); `failed`: its setup threw. */
+  state: 'ready' | 'unavailable' | 'failed';
+  /** Why it is unavailable or failed. */
+  reason?: string;
+  /** Names of the modules it needs. */
+  dependencies: string[];
+  /** Platforms it runs on; absent when it runs on every platform. */
+  platforms?: string[];
+  /** Its checked configuration from `game.config.ts`. */
+  config?: unknown;
+  /** Time its `setup` took, in ms. */
+  setupMs?: number;
+  /** Names of the functions and fields its API offers (`game.modules.<name>.…`). */
+  api: string[];
 }
 
 /** A method tools can call; `params` comes from the request. */
@@ -198,6 +221,12 @@ function builtins(game: Game, client: string): Record<string, DebugMethod> {
       setValue(object, String(path), value);
       return inspect(object);
     },
+    ...editorMethods(game),
+    modules: () =>
+      game.moduleReport.map<DebugModuleSummary>((report) => ({
+        ...report,
+        api: apiNames((game.modules as Record<string, unknown>)[report.name]),
+      })),
     pause: () => (game.pause(), { paused: true }),
     resume: () => (game.resume(), { paused: false }),
     step: ({ count }) => (game.step(Number(count ?? 1)), { step: game.time.step }),
@@ -228,6 +257,18 @@ function builtins(game: Game, client: string): Record<string, DebugMethod> {
       return { index, label: label(element) };
     },
   };
+}
+
+/** Own and prototype member names of a module API, without Object's and private-looking ones. */
+function apiNames(api: unknown): string[] {
+  if (!api || typeof api !== 'object') return [];
+  const names = new Set<string>();
+  for (let o: object | null = api; o && o !== Object.prototype; o = Object.getPrototypeOf(o) as object | null) {
+    for (const key of Object.getOwnPropertyNames(o)) {
+      if (key !== 'constructor' && !key.startsWith('_') && !key.startsWith('#')) names.add(key);
+    }
+  }
+  return [...names].sort();
 }
 
 /**

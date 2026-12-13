@@ -4,6 +4,7 @@
 import type { Game } from '@blacklight/core';
 import { defineComponent, h, markRaw, onErrorCaptured, ref, type Component } from 'vue';
 import { UiRuntime, type ScreenHandle } from './runtime';
+import { themeNames } from './theme';
 
 /** Props of one preview variant, by prop name. */
 export type PreviewProps = Record<string, unknown>;
@@ -20,12 +21,22 @@ export interface PreviewState {
   variant: string;
   /** Variant names, `default` first when present. */
   variants: string[];
+  /** UI theme the component is shown in. */
+  theme: string;
+  /** Registered UI themes. */
+  themes: string[];
+}
+
+/** What {@link ComponentPreview.show} may change besides the variant. */
+export interface PreviewOptions {
+  /** UI theme to show the component in (one of `themes`). */
+  theme?: string;
 }
 
 /** The component on screen; {@link installPreview} returns it. */
 export interface ComponentPreview {
-  /** Shows a variant (the current one when omitted) and reports the state. */
-  show(variant?: string): Promise<PreviewState>;
+  /** Shows a variant (the current one when omitted), optionally in another theme, and reports the state. */
+  show(variant?: string, options?: PreviewOptions): Promise<PreviewState>;
 }
 
 const NO_FILE = 'default';
@@ -108,8 +119,9 @@ export async function installPreview(
     return variants;
   };
 
-  return {
-    async show(variant) {
+  const preview: ComponentPreview = {
+    async show(variant, show = {}) {
+      if (show.theme && show.theme !== runtime.theme) runtime.theme = show.theme;
       const variants = await variantsOf();
       const names = Object.keys(variants).sort((a, b) =>
         a === 'default' ? -1 : b === 'default' ? 1 : 0,
@@ -117,21 +129,33 @@ export async function installPreview(
       const name = variant ?? current;
       current = variants[name] ? name : names[0]!;
       const component = ((await loader()) as { default: Component }).default;
-      handle?.close();
-      handle = runtime.global.open(
+      const previous = handle;
+      handle = undefined;
+      previous?.close();
+      const options = { enter: 'none', leave: 'none', blockInput: false, closeOnBack: false } as const;
+      const opened = runtime.global.open(
         frame(component, variants[current]!, previewLoader ? undefined : previewFile),
         {},
-        { enter: 'none', leave: 'none', blockInput: false, closeOnBack: false },
+        options,
       );
+      handle = opened;
+      // A menu closes itself on Back or Start: say so instead of leaving an empty frame.
+      void opened.result.then(() => {
+        if (handle !== opened) return;
+        handle = runtime.global.open(closed(path, () => void preview.show()), {}, options);
+      });
       return {
         path,
         previewFile,
         hasPreviewFile: !!previewLoader,
         variant: current,
         variants: names,
+        theme: runtime.theme,
+        themes: themeNames(),
       };
     },
   };
+  return preview;
 }
 
 /** Loader whose glob key ends with the project path (keys are relative to the entry: `../ui/…`). */
@@ -141,6 +165,36 @@ function find<T>(loaders: Record<string, T>, path: string): T | undefined {
     if (normalized === path || normalized.endsWith(`/${path}`)) return value;
   }
   return undefined;
+}
+
+/** What replaces a component that closed itself, with a button to show it again. */
+function closed(path: string, again: () => void): Component {
+  return markRaw(
+    defineComponent({
+      name: 'BlacklightPreviewClosed',
+      setup: () => () =>
+        h(
+          'div',
+          {
+            class: 'bl-preview-closed',
+            style:
+              'position:absolute;inset:0;display:grid;place-content:center;gap:24px;text-align:center;pointer-events:auto;color:#ededed;font:32px/1.4 system-ui,sans-serif',
+          },
+          [
+            h('p', { style: 'margin:0' }, `${path} closed itself (it called close(), on Back or Start).`),
+            h(
+              'button',
+              {
+                style:
+                  'justify-self:center;font:inherit;font-weight:600;padding:12px 32px;border-radius:999px;border:0;background:#ededed;color:#080808;cursor:pointer',
+                onClick: again,
+              },
+              'Show it again',
+            ),
+          ],
+        ),
+    }),
+  );
 }
 
 /** The component centered, its render errors shown in place instead of a blank page. */

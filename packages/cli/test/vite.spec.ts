@@ -24,6 +24,12 @@ describe('prepareProject', () => {
     );
   });
 
+  it('tells the dev tools why the game did not start', () => {
+    const main = readFileSync(join(prepareProject(game()), 'main.ts'), 'utf8');
+    expect(main).toMatch(/import\.meta\.hot\?\.send\('blacklight:debug'/);
+    expect(main).toContain("type: 'error'");
+  });
+
   it('explains what to do outside a game folder', () => {
     dir = mkdtempSync(join(tmpdir(), 'blacklight-cli-'));
     expect(() => prepareProject(dir)).toThrow(/create-blacklight\.tgz my-game/);

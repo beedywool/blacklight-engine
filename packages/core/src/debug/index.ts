@@ -20,6 +20,7 @@ export {
   type DebugEvent,
   type DebugMessage,
   type DebugMethod,
+  type DebugModuleSummary,
   type DebugObjectSummary,
   type DebugRequest,
   type DebugResponse,

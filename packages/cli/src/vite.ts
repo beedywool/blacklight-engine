@@ -82,8 +82,20 @@ function fail(error: unknown): never {
   box.style.cssText = 'margin:0;padding:24px;color:#f2b8b5;background:#080808;font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;height:100%;box-sizing:border-box';
   box.textContent = error instanceof Error ? error.message : String(error);
   mount.replaceChildren(box);
+  // Tools (the VS Code extension's Plugins view) learn why the game did not start.
+  import.meta.hot?.send('blacklight:debug', {
+    kind: 'event',
+    client: new URLSearchParams(location.search).get('blacklight-client') ?? 'game',
+    type: 'error',
+    data: { message: box.textContent, name: error instanceof Error ? error.name : 'Error' },
+  });
   throw error;
 }
+
+// The VS Code extension's scene editor opens ?blacklight-editor=<scene>: it starts the scene itself.
+const editor = import.meta.env.DEV
+  ? new URLSearchParams(location.search).get('blacklight-editor')
+  : null;
 
 ${
   withUi
@@ -106,7 +118,7 @@ ${
     : ''
 }  const plugins = [${withUi ? 'ui({ screens })' : ''}];
   const game = await createGame(config, { scenes, objects, assets, mount, plugins, modules, release: import.meta.env.PROD${
-    withUi ? ', startScene: !preview' : ''
+    withUi ? ', startScene: !preview && !editor' : ', startScene: !editor'
   } });
   if (import.meta.env.DEV) {
     // Console and test access in dev: the running game and the engine module itself.
@@ -123,7 +135,9 @@ ${
     ? `
     // Shown before the debug channel opens: its hello makes the preview panel call preview.show at
     // once, so the method must exist by then.
-    let component: { show(variant?: string): Promise<unknown> } | undefined;
+    let component:
+      | { show(variant?: string, options?: { theme?: string }): Promise<unknown> }
+      | undefined;
     if (preview) {
       const { installPreview } = await import('@blacklight/ui/preview');
       component = await installPreview(game, {
@@ -143,8 +157,10 @@ ${
         applyTimeline(new Timeline(game), timeline as never).play();
       if (component) {
         const shown = component;
-        channel.methods['preview.show'] = ({ variant }) =>
-          shown.show(typeof variant === 'string' ? variant : undefined);
+        channel.methods['preview.show'] = ({ variant, theme }) =>
+          shown.show(typeof variant === 'string' ? variant : undefined, {
+            ...(typeof theme === 'string' && { theme }),
+          });
       }`
           : ''
       }

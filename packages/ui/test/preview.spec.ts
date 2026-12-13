@@ -32,6 +32,8 @@ describe('installPreview', () => {
       hasPreviewFile: true,
       variant: 'default',
       variants: ['default', 'big'],
+      theme: 'blacklight',
+      themes: expect.arrayContaining(['blacklight']),
     });
     expect(runtime.element.querySelector('.badge')?.textContent).toBe('HI×1');
     expect(game.app.canvas.style.visibility).toBe('hidden');
@@ -42,6 +44,12 @@ describe('installPreview', () => {
     expect(runtime.element.querySelector('.badge')?.textContent).toBe('BIG×3');
     // Without a variant, the current one stays.
     expect((await preview.show()).variant).toBe('big');
+
+    const other = shown.themes.find((t) => t !== 'blacklight');
+    if (other) {
+      expect((await preview.show(undefined, { theme: other })).theme).toBe(other);
+      expect(runtime.theme).toBe(other);
+    }
   });
 
   it('shows a render error in place, pointing at the preview file, when props are missing', async () => {
@@ -54,6 +62,29 @@ describe('installPreview', () => {
     const text = runtime.element.textContent ?? '';
     expect(text).toContain('toUpperCase');
     expect(text).toContain('ui/components/Badge.preview.ts');
+  });
+
+  it('says the component closed itself instead of leaving an empty frame, and shows it again', async () => {
+    const { game, runtime } = installUi();
+    const preview = await installPreview(game, {
+      path: 'ui/components/Badge.vue',
+      screens,
+      previews: { '../ui/components/Badge.preview.ts': async () => ({ default: { label: 'hi' } }) },
+    });
+    await preview.show();
+    await settle();
+    // The component closes its own screen, like a menu on Back.
+    runtime.close(runtime.entries.at(-1)!);
+    await settle();
+    await settle();
+    expect(runtime.element.querySelector('.badge')).toBeNull();
+    const notice = runtime.element.querySelector<HTMLElement>('.bl-preview-closed');
+    expect(notice?.textContent).toContain('ui/components/Badge.vue closed itself');
+    notice!.querySelector('button')!.click();
+    await settle();
+    await settle();
+    expect(runtime.element.querySelector('.badge')?.textContent).toBe('HI×1');
+    expect(runtime.element.querySelector('.bl-preview-closed')).toBeNull();
   });
 
   it('says which file is missing', async () => {

@@ -24,6 +24,7 @@ import { resolveSecurity, type TamperEvent } from './security/config';
 import { SecurityRuntime } from './security/runtime';
 import { Settings } from './settings';
 import { ModuleHost, type GameModules, type ModuleList } from './modules/index';
+import type { ModuleReport } from './modules/host';
 import { didYouMean } from './suggest';
 import type { Point, Rect } from './math';
 import { computeViewport, type Viewport } from './viewport';
@@ -282,6 +283,13 @@ export class Game {
   /** APIs of the modules listed in `game.config.ts`, by name (`game.modules.sqlite`). */
   get modules(): GameModules {
     return (this.moduleHost?.apis ?? {}) as GameModules;
+  }
+  /**
+   * How each module started (ready, unavailable on this platform, failed), for the dev tools.
+   * @internal
+   */
+  get moduleReport(): readonly ModuleReport[] {
+    return this.moduleHost?.report ?? [];
   }
   /** Scene transitions by name, usable as `goto(name, params, { transition: 'fade' })`. */
   readonly transitions = new Map<string, Transition>([['fade', FADE]]);
