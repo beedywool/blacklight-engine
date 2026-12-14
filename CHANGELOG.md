@@ -3,6 +3,16 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.3.0 (2026-12-14)
+
+### ui, vscode, cli
+
+- component preview background picker and mobile view (e22ee88)
+
+### ui, vscode, core
+
+- component preview gives placeholders for missing props and takes slots; save thumbnails rendered small (813a41b)
+
 ## 1.2.0 (2026-12-14)
 
 ### api
@@ -49,14 +59,6 @@ Versions follow [semantic versioning](https://semver.org) as described in `CONTR
 ### ui, vscode
 
 - component preview shows one .vue alone with prop variants from its .preview.ts (d5312e5)
-
-### ui, vscode, cli
-
-- component preview background picker and mobile view (e22ee88)
-
-### ui, vscode, core
-
-- component preview gives placeholders for missing props and takes slots; save thumbnails rendered small (813a41b)
 
 ### vscode
 
