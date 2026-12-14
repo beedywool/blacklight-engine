@@ -3,6 +3,71 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.2.0 (2026-12-14)
+
+### api
+
+- @blacklight/ui/preview listed with the published entry points (d698ca5)
+
+### cli
+
+- add modules from a folder, a tarball, git or npm; remove and create-module (12079ef)
+- obfuscate after Vite reads the chunks, so lazy screens keep their stylesheets in release builds (702c7fa)
+
+### cli, eslint, ui, vscode
+
+- screens split in .vue/.html/.css, preview opens a scene screen in its scene (cd78752)
+
+### core
+
+- the audio context keeps trying to unlock on every gesture, as Firefox refuses pointerdown (1cf09ee)
+- texts are drawn at the size the camera zoom shows them (f5b5ab2)
+
+### core, cli, ui
+
+- module report, scene editor debug methods, preview themes (80e8a75)
+
+### docs, api
+
+- networking guide formatted, api report with the relay's named rooms and match ends (7408717)
+
+### net
+
+- createRoom takes the room's name, as enterNamedRoom passes it (401a379)
+- precise input actions, two bytes per axis, for a pointer position (de5e150)
+
+### net, relay
+
+- rooms by name, and ending a match so the same room can start another (9a1d9e5)
+
+### relay
+
+- formatting (455a2b7)
+- the host can change the room's data while the room waits (6907c9f)
+- the host says what comes next when ending a match (da45692)
+
+### ui, vscode
+
+- component preview shows one .vue alone with prop variants from its .preview.ts (d5312e5)
+
+### ui, vscode, cli
+
+- component preview background picker and mobile view (e22ee88)
+
+### ui, vscode, core
+
+- component preview gives placeholders for missing props and takes slots; save thumbnails rendered small (813a41b)
+
+### vscode
+
+- plugins view lists the game's own modules, integration tests for it and for one-step scene gestures (8390413)
+- scene editor draws the game's pictures as soon as they decode, handles stay clear of small objects (4ba034a)
+- plugins view, working ui preview, scene editor rewrite (wip) (80073ca)
+
+### vscode, docs
+
+- scene editor order buttons, guide for the plugins view, preview and scene editor (b9c3d72)
+
 ## 1.1.0 (2026-11-03)
 
 ### api
