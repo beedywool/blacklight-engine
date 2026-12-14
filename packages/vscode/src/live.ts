@@ -575,9 +575,10 @@ export function registerLive(
     vscode.commands.registerCommand('blacklight.resumeGame', call('resume')),
     vscode.commands.registerCommand('blacklight.stepGame', call('step', { count: 1 })),
     vscode.commands.registerCommand('blacklight.restartScene', call('restart')),
-    vscode.commands.registerCommand('blacklight.filterObjects', async (text?: string) => {
+    vscode.commands.registerCommand('blacklight.filterObjects', async (text?: unknown) => {
+      // A view title button passes its own argument: only a string is a filter.
       const next =
-        text ??
+        (typeof text === 'string' ? text : undefined) ??
         (await vscode.window.showInputBox({
           prompt: 'Show the objects whose type, tag or #id contains these words',
           placeHolder: 'Coin · enemy · #12',
@@ -630,8 +631,8 @@ export function registerLive(
     ),
     vscode.commands.registerCommand(
       'blacklight.debugGame',
-      guarded(async (uri?: vscode.Uri) => {
-        const root = gameRoot(uri);
+      guarded(async (uri?: unknown) => {
+        const root = gameRoot(uri instanceof vscode.Uri ? uri : undefined);
         const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(root));
         return vscode.debug.startDebugging(folder, {
           type: 'blacklight',

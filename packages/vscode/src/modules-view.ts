@@ -396,9 +396,11 @@ export function registerPlugins(context: vscode.ExtensionContext, live: LiveGame
     vscode.commands.registerCommand('blacklight.refreshModules', refresh),
     vscode.commands.registerCommand(
       'blacklight.addModule',
-      guarded(async (source?: string) => {
+      guarded(async (source?: unknown) => {
         const root = gameRoot();
-        const value = source ?? (await pickModuleSource());
+        // The view title button passes its own argument: only a string names a source.
+        const value =
+          (typeof source === 'string' ? source : undefined) ?? (await pickModuleSource());
         if (!value) return undefined;
         const command = cliCommand(root, ['add', value.trim()]);
         runInTerminal(root, command);
