@@ -34,6 +34,8 @@ describe('installPreview', () => {
       variants: ['default', 'big'],
       theme: 'blacklight',
       themes: expect.arrayContaining(['blacklight']),
+      mode: 'alone',
+      fromScene: false,
     });
     expect(runtime.element.querySelector('.badge')?.textContent).toBe('HI×1');
     expect(game.app.canvas.style.visibility).toBe('hidden');
@@ -49,6 +51,58 @@ describe('installPreview', () => {
     if (other) {
       expect((await preview.show(undefined, { theme: other })).theme).toBe(other);
       expect(runtime.theme).toBe(other);
+    }
+  });
+
+  it("shows a scene's screen in its scene, opened by the scene with the scene's props", async () => {
+    const { game, runtime } = installUi();
+    const gone: string[] = [];
+    Object.assign(game, {
+      sceneNames: ['battle'],
+      goto: async (name: string) => {
+        gone.push(name);
+        runtime.global.open(Badge, { label: 'scene' });
+      },
+    });
+    const preview = await installPreview(game, {
+      path: 'scenes/battle/ui/Badge.vue',
+      screens: { '../scenes/battle/ui/Badge.vue': async () => ({ default: Badge }) },
+      previews: {
+        '../scenes/battle/ui/Badge.preview.ts': async () => ({ default: { label: 'variant' } }),
+      },
+    });
+    const shown = await preview.show();
+    await settle();
+    expect(shown).toMatchObject({ mode: 'scene', scene: 'battle', fromScene: true });
+    expect(gone).toEqual(['battle']);
+    expect(game.app.canvas.style.visibility).not.toBe('hidden');
+    expect([...runtime.element.querySelectorAll('.badge')].map((e) => e.textContent)).toEqual([
+      'SCENE×1',
+    ]);
+    // Shown again (a reloaded frame, another variant): the scene is not started twice.
+    await preview.show();
+    expect(gone).toEqual(['battle']);
+  });
+
+  it("shows a scene's screen alone on request, and alone when the game has no such scene", async () => {
+    for (const [mode, sceneNames] of [
+      ['alone', ['battle']],
+      [undefined, []],
+    ] as const) {
+      const { game, runtime } = installUi();
+      Object.assign(game, { sceneNames, goto: async () => expect.fail('no scene starts') });
+      const preview = await installPreview(game, {
+        path: 'scenes/battle/ui/Badge.vue',
+        screens: { '../scenes/battle/ui/Badge.vue': async () => ({ default: Badge }) },
+        previews: {
+          '../scenes/battle/ui/Badge.preview.ts': async () => ({ default: { label: 'variant' } }),
+        },
+        ...(mode && { mode }),
+      });
+      const shown = await preview.show();
+      await settle();
+      expect(shown).toMatchObject({ mode: 'alone', fromScene: false });
+      expect(runtime.element.querySelector('.badge')?.textContent).toBe('VARIANT×1');
     }
   });
 

@@ -1,5 +1,5 @@
-// Component preview: one .vue file alone in a frame (the dev server started without a scene), its
-// prop variants from the .preview.ts file, its focus states (each focusable element in turn), and
+// Component preview: one .vue file in a frame, a scene's screen in its scene or any component alone,
+// its prop variants from the .preview.ts file, its focus states (each focusable element in turn), and
 // the screen sizes it must fit. The frame renders at the device's size and is scaled to the panel.
 import type { UiPreviewState } from '../src/panels';
 import { connect, h, memory, send } from './common';
@@ -107,7 +107,7 @@ function fit(): void {
   device.dataset.scale = scale.toFixed(3);
   status.textContent = `${Math.round(width)} × ${Math.round(height)} at ${Math.round(scale * 100)} % · ${
     state?.ready
-      ? 'saving the .vue or .preview.ts file updates the preview'
+      ? "saving the component's files or its .preview.ts updates the preview"
       : 'waiting for the component…'
   }`;
 }
@@ -134,7 +134,21 @@ function toolbar(current: UiPreviewState): void {
     }),
     select('zoom', 'Zoom', zooms, ui.zoom, (value) => ((ui.zoom = value), fit())),
   ];
-  if (current.ready && current.hasPreviewFile && current.variants.length > 0)
+  if (current.scene)
+    parts.push(
+      h('span', { class: 'toolbar__label' }, 'Show'),
+      select(
+        'mode',
+        'In its scene, as the game shows it, or alone',
+        [
+          { value: 'scene', label: `In scene ${current.scene}` },
+          { value: 'alone', label: 'Alone' },
+        ],
+        current.mode,
+        (mode) => send('mode', { mode }),
+      ),
+    );
+  if (current.ready && !current.fromScene && current.hasPreviewFile && current.variants.length > 0)
     parts.push(
       h('span', { class: 'toolbar__label' }, 'Props'),
       select(
@@ -272,6 +286,15 @@ function sidebar(current: UiPreviewState): void {
 /** The `.preview.ts` file: its variants, or how to create one. */
 function props(current: UiPreviewState): HTMLElement[] {
   if (!current.ready) return [h('p', { class: 'muted' }, '—')];
+  if (current.fromScene) {
+    return [
+      h(
+        'p',
+        { class: 'muted' },
+        `The scene ${current.scene} opened the component with its own props. Show it alone to use ${current.previewFile ?? 'a preview file'}.`,
+      ),
+    ];
+  }
   if (!current.hasPreviewFile) {
     return [
       h(

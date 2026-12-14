@@ -5,6 +5,7 @@ import type { CAC } from 'cac';
 import { createServer, preview } from 'vite';
 import pkg from '../../package.json' with { type: 'json' };
 import { ALL_TARGETS, targets } from '../targets/index';
+import { typecheck } from '../typecheck';
 import { createViteConfig, generateTypes, prepareProject } from '../vite';
 
 interface ServeOptions {
@@ -14,7 +15,7 @@ interface ServeOptions {
   strictPort?: boolean;
 }
 
-/** create, dev, build, preview, types. */
+/** create, dev, build, preview, types, typecheck. */
 export function registerCoreCommands(cli: CAC): void {
   cli
     .command('create [dir]', 'Create a new game (runs create-blacklight)')
@@ -89,5 +90,17 @@ export function registerCoreCommands(cli: CAC): void {
       const dir = resolve(root ?? '.');
       prepareProject(dir);
       await generateTypes(dir);
+    });
+
+  cli
+    .command(
+      'typecheck [root]',
+      'Write the types, then type-check the game with its vue-tsc, split screens included (vue-tsc options after --)',
+    )
+    .action(async (root: string | undefined, options: { '--'?: string[] }) => {
+      const dir = resolve(root ?? '.');
+      prepareProject(dir);
+      await generateTypes(dir);
+      typecheck(dir, options['--'] ?? []);
     });
 }

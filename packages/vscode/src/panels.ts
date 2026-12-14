@@ -40,6 +40,12 @@ export interface UiPreviewState {
   /** UI theme shown, and the game's themes. */
   theme?: string;
   themes: string[];
+  /** How the component is shown: in its scene (a scene's screen) or alone. */
+  mode: 'scene' | 'alone';
+  /** The scene the component belongs to, when it has one. */
+  scene?: string;
+  /** The scene opened the component itself, with its own props. */
+  fromScene: boolean;
   /** Design resolution of game.config.ts, for the device sizes. */
   resolution: { width: number; height: number };
   /** No dev server runs (`starting`: the panel started one and waits for it). */
@@ -55,12 +61,16 @@ interface PreviewShown {
   variants: string[];
   theme?: string;
   themes?: string[];
+  mode?: 'scene' | 'alone';
+  scene?: string;
+  fromScene?: boolean;
 }
 
 /**
- * Live preview of one Vue component: the dev server in a frame, started without a scene and showing
- * only that component (`?blacklight-preview=`), with props from its `.preview.ts` file and its focus
- * states listed so each can be shown. Saving the `.vue` file updates the frame (Vue hot reload).
+ * Live preview of one Vue component: the dev server in a frame (`?blacklight-preview=`), showing a
+ * scene's screen in its scene and any other component alone (`blacklight-preview-mode=alone` shows a
+ * scene's screen alone too), with props from its `.preview.ts` file and its focus states listed so
+ * each can be shown. Saving the component's files updates the frame (Vue hot reload).
  */
 export class UiPreviewController extends Controller<UiPreviewState> {
   readonly kind = 'ui-preview';
@@ -72,6 +82,8 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   shown: PreviewShown | undefined;
   error: string | undefined;
   devServer: UiPreviewState['devServer'] = 'running';
+  /** Chosen in the toolbar; a component without a scene is shown alone whatever this says. */
+  mode: 'scene' | 'alone' = 'scene';
   private waiting: vscode.Disposable | undefined;
   private readonly root: string;
 
@@ -110,6 +122,7 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       'blacklight-preview',
       relative(root, this.file.fsPath).split(sep).join('/'),
     );
+    if (this.mode === 'alone') page.searchParams.set('blacklight-preview-mode', 'alone');
     this.url = page.toString();
     const client = await this.live.connect(this.file);
     this.disposables.push({
@@ -184,6 +197,9 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       hasPreviewFile: this.shown?.hasPreviewFile ?? false,
       ...(this.shown?.theme && { theme: this.shown.theme }),
       themes: this.shown?.themes ?? [],
+      mode: this.shown?.mode ?? this.mode,
+      ...(this.shown?.scene && { scene: this.shown.scene }),
+      fromScene: this.shown?.fromScene ?? false,
       resolution: this.resolution(),
       devServer: this.devServer,
       ...(this.error && { error: this.error }),
@@ -224,6 +240,13 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       case 'openInBrowser':
         if (!this.url) throw new Error('The preview has no page yet: start the dev server.');
         return vscode.env.openExternal(vscode.Uri.parse(this.url));
+      case 'mode':
+        // Another page: the frame loads it, and its hello shows the component again.
+        this.mode = message.mode === 'alone' ? 'alone' : 'scene';
+        this.ready = false;
+        this.shown = undefined;
+        await this.start();
+        return this.mode;
     }
     const client = await this.live.connect(this.file);
     switch (message.type) {

@@ -57,7 +57,7 @@ pnpm blacklight add @blacklight/ui
 pnpm add vue
 ```
 
-When `package.json` lists `@blacklight/ui` (in `dependencies` or `devDependencies`), the entry file the CLI generates installs the UI layer: it calls the `ui()` plugin with every `.vue` file under `ui/` and `scenes/*/ui/`, imports `@blacklight/ui/style.css`, adds the Vue plugin to Vite, keeps a single copy of `vue`, `pixi.js`, `motion`, `@blacklight/core` and `@blacklight/ui`, and excludes `@blacklight/ui` from dependency pre-bundling (its button glyphs are referenced with `new URL(..., import.meta.url)`, which pre-bundling breaks). The entry is written when `blacklight dev` or `blacklight build` starts, so restart the dev server after adding the package.
+When `package.json` lists `@blacklight/ui` (in `dependencies` or `devDependencies`), the entry file the CLI generates installs the UI layer: it calls the `ui()` plugin with every `.vue` file under `ui/` and `scenes/*/ui/`, imports `@blacklight/ui/style.css` and then the game's own `ui/style.css` when it has one (global styles every screen needs, the component preview included), adds the Vue plugin to Vite, keeps a single copy of `vue`, `pixi.js`, `motion`, `@blacklight/core` and `@blacklight/ui`, and excludes `@blacklight/ui` from dependency pre-bundling (its button glyphs are referenced with `new URL(..., import.meta.url)`, which pre-bundling breaks). The entry is written when `blacklight dev` or `blacklight build` starts, so restart the dev server after adding the package.
 
 Type-check `.vue` files with `vue-tsc`; the `persona-menu` template's `typecheck` script runs `blacklight types && vue-tsc --noEmit`.
 
@@ -108,6 +108,28 @@ this.ui.open(BattleHud, { party: this.party });
 An unknown name throws with the known keys: `Unknown screen "PauseMenue". Screens are .vue files in ui/ or scenes/<scene>/ui/ (scene screens as "scene:Name"); known: PauseMenu, Items, battle:Hud.`
 
 The second argument holds the component's props. They are bound once when the screen opens; to show changing data, pass a `reactive` object (or a store) and mutate it.
+
+### Screens in several files
+
+A long screen can keep its template and its styles next to it instead of inside it. `Pause.vue` then holds only its `<script setup>`, and the engine adds, when the `.vue` has no block of that kind:
+
+| File               | Block                                                  |
+| ------------------ | ------------------------------------------------------ |
+| `Pause.html`       | `<template>`                                           |
+| `Pause.css`        | `<style scoped>`                                       |
+| `Pause.global.css` | `<style>`, for what the screen teleports out of itself |
+
+The parts are put back together before Vue compiles the screen, so the template sees the script's names as it would in one file, and an edit to any of the files hot-reloads the screen. Vue requires `<script setup>` to be written in the `.vue` itself, which is why the script stays there.
+
+`vue-tsc` and eslint-plugin-vue read only the `.vue`. Two engine tools read the whole screen instead:
+
+- `blacklight typecheck` writes the types like `blacklight types`, then runs the game's `vue-tsc` on the assembled screens, reporting an error of a template at its line in the `.html` file. Options for `vue-tsc` go after `--` (`--noEmit` when there are none). Use it as the `typecheck` script: `"typecheck": "blacklight typecheck"`.
+- `blacklight.configs.screens` from `eslint-plugin-blacklight` lints each `.vue` and `.html` with the rest of its screen put back around it, and reports each message in the file it belongs to. Spread it after eslint-plugin-vue's configs, as its processor takes the place of theirs:
+
+```js
+// eslint.config.js
+export default [...pluginVue.configs['flat/essential'], ...blacklight.configs.screens];
+```
 
 ## Opening and closing
 
@@ -302,3 +324,4 @@ In dev builds (`blacklight dev`), F9 opens the UI inspector in the top-right cor
 - `this.ui` in scenes gives `unknown` results; cast to `UiStack` for typed results.
 - Screens of a stopped scene disappear without a leave transition.
 - Opening a menu does not pause the game.
+- In a screen split into files, the editor's Vue extension does not see the template of the `.html` file: no completion or errors there while typing. `blacklight typecheck` and the ESLint config report them. Comments such as `<!-- eslint-disable -->` in a split template are not read, as eslint-plugin-vue's processor is replaced.

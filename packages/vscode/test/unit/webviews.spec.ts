@@ -289,6 +289,32 @@ describe('webview pages', () => {
     expect(app.querySelector('iframe')!.style.height).toBe('390px');
   });
 
+  it("UI preview of a scene's screen: shown in its scene, or alone on request", async () => {
+    const app = await page('ui-preview', {
+      file: 'scenes/battle/ui/Hud.vue',
+      screen: 'Hud',
+      url: 'http://localhost:5371/?blacklight-client=preview-5',
+      clientId: 'preview-5',
+      ready: true,
+      focusables: [],
+      variants: ['default', 'low'],
+      variant: 'default',
+      previewFile: 'scenes/battle/ui/Hud.preview.ts',
+      hasPreviewFile: true,
+      themes: [],
+      mode: 'scene',
+      scene: 'battle',
+      fromScene: true,
+      resolution: { width: 1280, height: 720 },
+      devServer: 'running',
+    });
+    // The scene gives the props: no variant to pick, and the card says where they come from.
+    expect(app.querySelector('[data-key="variant"]')).toBeNull();
+    expect(app.textContent).toContain('The scene battle opened the component with its own props');
+    change(app.querySelector('[data-key="mode"]'), 'alone');
+    expect(posted.at(-1)).toEqual({ type: 'mode', mode: 'alone' });
+  });
+
   it('UI preview without a dev server offers to start one instead of a blank panel', async () => {
     const app = await page('ui-preview', {
       file: 'ui/Menu.vue',

@@ -30,6 +30,18 @@ describe('prepareProject', () => {
     expect(main).toContain("type: 'error'");
   });
 
+  it("imports the game's ui/style.css after the engine's when there is one", () => {
+    const root = game();
+    expect(readFileSync(join(prepareProject(root), 'main.ts'), 'utf8')).not.toContain(
+      'ui/style.css',
+    );
+    mkdirSync(join(root, 'ui'));
+    writeFileSync(join(root, 'ui', 'style.css'), 'body { margin: 0; }\n');
+    expect(readFileSync(join(prepareProject(root), 'main.ts'), 'utf8')).toContain(
+      "import '../ui/style.css';",
+    );
+  });
+
   it('explains what to do outside a game folder', () => {
     dir = mkdtempSync(join(tmpdir(), 'blacklight-cli-'));
     expect(() => prepareProject(dir)).toThrow(/create-blacklight\.tgz my-game/);

@@ -2011,15 +2011,19 @@ interface ComponentPreview
 interface PreviewOptions
   theme?: string
 interface PreviewState
+  fromScene: boolean
   hasPreviewFile: boolean
+  mode: PreviewMode
   path: string
   previewFile: string
+  scene?: string
   theme: string
   themes: string[]
   variant: string
   variants: string[]
+type PreviewMode = "scene" | "alone"
 type PreviewProps = Record<string, unknown>
-function installPreview(game: Game, options: { path: string; previews?: Record<string, () => Promise<unknown>>; screens: Record<string, () => Promise<unknown>> }): Promise<ComponentPreview>
+function installPreview(game: Game, options: { mode?: PreviewMode; path: string; previews?: Record<string, () => Promise<unknown>>; screens: Record<string, () => Promise<unknown>> }): Promise<ComponentPreview>
 
 ## @blacklight/three
 
@@ -2302,6 +2306,7 @@ interface CreateRoomOptions
   data?: { [key: string]: JsonValue }
   maxPlayers?: number
   maxSpectators?: number
+  name?: string
   players?: number
   public?: boolean
 interface DesyncEvent
@@ -2842,6 +2847,7 @@ interface ViteConfigOptions
   port?: number
   pwa?: boolean
   strictPort?: boolean
+const GAME_STYLE: "ui/style.css"
 const GENERATED_DIR: ".blacklight"
 const PROJECT_ALIASES: { readonly @assets: "assets"; readonly @models: "models"; readonly @modules: "modules"; readonly @objects: "objects"; readonly @stories: "stories"; readonly @ui: "ui" }
 function blacklight(options: { root: string }): Plugin
@@ -2849,6 +2855,7 @@ function createViteConfig(gameRoot: string, options?: ViteConfigOptions): Inline
 function generateTypes(root: string): Promise<void>
 function manifestModule(root: string, emit?: (name: string, source: Buffer) => string): string
 function prepareProject(root: string): string
+function screenParts(): Plugin
 function usesUi(root: string): boolean
 
 ## create-blacklight
@@ -3244,7 +3251,7 @@ function scrubFilename(location: string): string
 ## eslint-plugin-blacklight
 
 interface BlacklightPlugin extends Plugin
-  configs: { recommended: Config<RulesConfig>[] }
+  configs: { recommended: Config<RulesConfig>[]; screens: Config<RulesConfig>[] }
 interface DeterministicOptions
   scope?: "file" | "marked"
 const blacklight: BlacklightPlugin

@@ -1,13 +1,20 @@
-// Component preview (dev only): one .vue file of the game shown alone, without a scene, for the
-// VS Code extension's preview panel. The engine and the UI layer still run, so components that
-// use the game, the theme, i18n or focus work as in the game.
-import type { Game } from '@blacklight/core';
+// Component preview (dev only): one .vue file of the game, for the VS Code extension's preview
+// panel. A scene's screen (scenes/<scene>/ui/) is shown in its scene, as the game shows it; any
+// other component alone, without a scene. The engine and the UI layer run either way, so
+// components that use the game, the theme, i18n or focus work as in the game.
+import type { Game, SceneName } from '@blacklight/core';
 import { defineComponent, h, markRaw, onErrorCaptured, ref, type Component } from 'vue';
 import { UiRuntime, type ScreenHandle } from './runtime';
 import { themeNames } from './theme';
 
 /** Props of one preview variant, by prop name. */
 export type PreviewProps = Record<string, unknown>;
+
+/**
+ * How the component is shown: `scene` runs the scene the screen belongs to (its canvas, and the
+ * screen as the scene opens it), `alone` shows the component by itself on a checkerboard.
+ */
+export type PreviewMode = 'scene' | 'alone';
 
 /** What {@link ComponentPreview.show} reports: the variant shown and the ones available. */
 export interface PreviewState {
@@ -25,6 +32,12 @@ export interface PreviewState {
   theme: string;
   /** Registered UI themes. */
   themes: string[];
+  /** How the component is shown. */
+  mode: PreviewMode;
+  /** The scene the component belongs to (`scenes/<scene>/ui/`), when the game has it. */
+  scene?: string;
+  /** The scene opened the component itself: its props are the scene's, not a variant's. */
+  fromScene: boolean;
 }
 
 /** What {@link ComponentPreview.show} may change besides the variant. */
@@ -40,11 +53,16 @@ export interface ComponentPreview {
 }
 
 const NO_FILE = 'default';
+/** How long a scene may take to open its screen (loading included) before the preview opens it. */
+const SCENE_WAIT_MS = 8000;
 
 /**
- * Shows one component of the game alone, centered on a neutral background, with props from the
- * file next to it named `<Component>.preview.ts`. Each export of that file is a variant: an object
- * of props.
+ * Shows one component of the game. A scene's screen (`scenes/battle/ui/Hud.vue`) is shown in its
+ * scene: the preview starts the scene, and the scene opens the screen with its own props, as in
+ * the game; when the scene does not open it, the preview opens it over the scene. Any other
+ * component, or any component with `mode: 'alone'`, is shown alone, centered on a neutral
+ * background. Props, when the preview opens the component, come from the file next to it named
+ * `<Component>.preview.ts`. Each export of that file is a variant: an object of props.
  *
  * ```ts
  * // ui/components/FramePlayer.preview.ts
@@ -76,6 +94,8 @@ export async function installPreview(
     screens: Record<string, () => Promise<unknown>>;
     /** Loaders of the `*.preview.ts` files. */
     previews?: Record<string, () => Promise<unknown>>;
+    /** How to show it. @defaultValue `'scene'` for a scene's screen, else `'alone'` */
+    mode?: PreviewMode;
   },
 ): Promise<ComponentPreview> {
   if (!(game.ui instanceof UiRuntime)) {
@@ -92,15 +112,23 @@ export async function installPreview(
   const previewFile = path.replace(/\.vue$/, '.preview.ts');
   const previewLoader = find(options.previews ?? {}, previewFile.replace(/\.ts$/, '')) ?? undefined;
 
-  // The world stays empty without a scene: hide it and show the component on a checkerboard,
-  // so transparent parts of the component are visible as such.
-  game.app.canvas.style.visibility = 'hidden';
-  Object.assign(game.mount.style, {
-    background: 'repeating-conic-gradient(#161616 0 25%, #101010 0 50%) 0 0 / 24px 24px',
-  });
+  const owner = /^scenes\/([^/]+)\/ui\//.exec(path)?.[1];
+  const scene = owner && game.sceneNames.includes(owner) ? owner : undefined;
+  const mode: PreviewMode = scene && options.mode !== 'alone' ? 'scene' : 'alone';
+
+  if (mode === 'alone') {
+    // The world stays empty without a scene: hide it and show the component on a checkerboard,
+    // so transparent parts of the component are visible as such.
+    game.app.canvas.style.visibility = 'hidden';
+    Object.assign(game.mount.style, {
+      background: 'repeating-conic-gradient(#161616 0 25%, #101010 0 50%) 0 0 / 24px 24px',
+    });
+  }
 
   let handle: ScreenHandle | undefined;
   let current = NO_FILE;
+  /** Started once: whether the scene opened the component itself. */
+  let sceneOpened: Promise<boolean> | undefined;
 
   const variantsOf = async (): Promise<Record<string, PreviewProps>> => {
     if (!previewLoader) return { [NO_FILE]: {} };
@@ -129,6 +157,27 @@ export async function installPreview(
       const name = variant ?? current;
       current = variants[name] ? name : names[0]!;
       const component = ((await loader()) as { default: Component }).default;
+      const state = (fromScene: boolean): PreviewState => ({
+        path,
+        previewFile,
+        hasPreviewFile: !!previewLoader,
+        variant: current,
+        variants: names,
+        theme: runtime.theme,
+        themes: themeNames(),
+        mode,
+        ...(scene && { scene }),
+        fromScene,
+      });
+      if (mode === 'scene') {
+        sceneOpened ??= (async () => {
+          await game.goto(scene as SceneName);
+          return waitFor(() =>
+            runtime.entries.some((entry) => sameComponent(entry.component, component)),
+          );
+        })();
+        if (await sceneOpened) return state(true);
+      }
       const previous = handle;
       handle = undefined;
       previous?.close();
@@ -153,18 +202,35 @@ export async function installPreview(
           options,
         );
       });
-      return {
-        path,
-        previewFile,
-        hasPreviewFile: !!previewLoader,
-        variant: current,
-        variants: names,
-        theme: runtime.theme,
-        themes: themeNames(),
-      };
+      return state(false);
     },
   };
   return preview;
+}
+
+/** The same component: the same object, or the same file (a named screen is wrapped for loading). */
+function sameComponent(shown: Component, wanted: Component): boolean {
+  if (shown === wanted) return true;
+  const file = (component: Component) => (component as { __file?: string }).__file;
+  const resolved = (shown as { __asyncResolved?: Component }).__asyncResolved;
+  return (
+    resolved === wanted ||
+    (!!file(wanted) &&
+      (file(shown) === file(wanted) || (!!resolved && file(resolved) === file(wanted))))
+  );
+}
+
+/** Resolves true as soon as `test` passes, false after {@link SCENE_WAIT_MS}. */
+function waitFor(test: () => boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    const started = performance.now();
+    const check = () => {
+      if (test()) resolve(true);
+      else if (performance.now() - started > SCENE_WAIT_MS) resolve(false);
+      else setTimeout(check, 50);
+    };
+    check();
+  });
 }
 
 /** Loader whose glob key ends with the project path (keys are relative to the entry: `../ui/…`). */
