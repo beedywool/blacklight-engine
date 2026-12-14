@@ -157,6 +157,8 @@ Shows one `.vue` file in the running game (`?blacklight-preview=<path>`), with t
 
 When the preview opens the component (alone, or over a scene that did not open it), props come from the component's `.preview.ts` file: each export is a set of props (a variant) picked in the toolbar, and its `$slots` key gives the component's slots (`{ $slots: { default: 'Play' } }`, a text or a render function). **Create preview file** writes one with the props the component declares: required ones set to a value of their type, optional ones commented out. A required prop the variant does not give (every one without a file) gets a placeholder (its name for a string, `1`, `false`, `[]`, `{}`), listed in the side card, so a new component shows at once. A component that still fails to render shows its error in place, with the file to create.
 
+The toolbar's **Background** picker (a component shown alone) puts a checkerboard, white or black behind it, without reloading. The **mobile view** button (the phone icon) reloads the frame as a touch screen and takes the phone size: `navigator.maxTouchPoints`, `ontouchstart` and `matchMedia('(pointer: coarse)')` (and `any-pointer`, `hover`) answer as on a phone, so components shown only on touch screens appear. Stylesheet `@media` rules and mouse events are unchanged.
+
 ```ts
 // ui/components/FramePlayer.preview.ts
 import loader from '@ui/images/loader.png';

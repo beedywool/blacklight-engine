@@ -49,6 +49,10 @@ export interface UiPreviewState {
   fromScene: boolean;
   /** Required props the variant does not give, shown with placeholder values. */
   placeholders: string[];
+  /** What is behind a component shown alone. */
+  background: 'checker' | 'white' | 'black';
+  /** Mobile view: the frame's page looks like a touch screen to the game. */
+  touch: boolean;
   /** Design resolution of game.config.ts, for the device sizes. */
   resolution: { width: number; height: number };
   /** No dev server runs (`starting`: the panel started one and waits for it). */
@@ -69,6 +73,7 @@ interface PreviewShown {
   fromScene?: boolean;
   props?: DeclaredProp[];
   placeholders?: string[];
+  background?: 'checker' | 'white' | 'black';
 }
 
 /**
@@ -89,6 +94,10 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   devServer: UiPreviewState['devServer'] = 'running';
   /** Chosen in the toolbar; a component without a scene is shown alone whatever this says. */
   mode: 'scene' | 'alone' = 'scene';
+  /** What is behind a component shown alone, chosen in the toolbar. */
+  background: UiPreviewState['background'] = 'checker';
+  /** Mobile view: the page emulates a touch screen (`blacklight-preview-touch`). */
+  touch = false;
   private waiting: vscode.Disposable | undefined;
   private readonly root: string;
 
@@ -128,6 +137,7 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       relative(root, this.file.fsPath).split(sep).join('/'),
     );
     if (this.mode === 'alone') page.searchParams.set('blacklight-preview-mode', 'alone');
+    if (this.touch) page.searchParams.set('blacklight-preview-touch', '1');
     this.url = page.toString();
     const client = await this.live.connect(this.file);
     this.disposables.push({
@@ -151,7 +161,7 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       const client = await this.live.connect(this.file);
       this.shown = await client.request<PreviewShown>(
         'preview.show',
-        { ...(variant && { variant }), ...(theme && { theme }) },
+        { ...(variant && { variant }), ...(theme && { theme }), background: this.background },
         { target: this.clientId, timeout: 10000 },
       );
       // Let the component mount before reading the focus targets.
@@ -204,6 +214,8 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       ...(this.shown?.scene && { scene: this.shown.scene }),
       fromScene: this.shown?.fromScene ?? false,
       placeholders: this.shown?.placeholders ?? [],
+      background: this.background,
+      touch: this.touch,
       resolution: this.resolution(),
       devServer: this.devServer,
       ...(this.error && { error: this.error }),
@@ -251,6 +263,13 @@ export class UiPreviewController extends Controller<UiPreviewState> {
         this.shown = undefined;
         await this.start();
         return this.mode;
+      case 'touch':
+        // Touch is emulated before the game starts: another page too.
+        this.touch = message.touch === true;
+        this.ready = false;
+        this.shown = undefined;
+        await this.start();
+        return this.touch;
     }
     const client = await this.live.connect(this.file);
     switch (message.type) {
@@ -275,6 +294,13 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       case 'theme':
         await this.open(this.shown?.variant, String(message.theme));
         return this.shown?.theme;
+      case 'background':
+        this.background =
+          message.background === 'white' || message.background === 'black'
+            ? message.background
+            : 'checker';
+        await this.open(this.shown?.variant, this.shown?.theme);
+        return this.background;
       case 'createPreviewFile':
         return this.createPreviewFile();
       default:

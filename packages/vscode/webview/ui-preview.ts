@@ -56,7 +56,7 @@ function select(
   value: string,
   onchange: (value: string) => void,
 ): HTMLSelectElement {
-  return h(
+  const element = h(
     'select',
     {
       'data-key': key,
@@ -65,6 +65,9 @@ function select(
     },
     options.map((o) => h('option', { value: o.value, selected: o.value === value }, o.label)),
   );
+  // The value itself too: a `selected` attribute is not always the selection (DOM test doubles).
+  element.value = value;
+  return element;
 }
 
 // The page is built once and only its parts are updated. Moving an iframe in the DOM reloads it:
@@ -133,6 +136,7 @@ function toolbar(current: UiPreviewState): void {
       fit();
     }),
     select('zoom', 'Zoom', zooms, ui.zoom, (value) => ((ui.zoom = value), fit())),
+    mobileButton(current),
   ];
   if (current.scene)
     parts.push(
@@ -170,6 +174,21 @@ function toolbar(current: UiPreviewState): void {
         (theme) => send('theme', { theme }),
       ),
     );
+  if (current.mode === 'alone')
+    parts.push(
+      h('span', { class: 'toolbar__label' }, 'Background'),
+      select(
+        'background',
+        'What is behind the component',
+        [
+          { value: 'checker', label: 'Checkerboard' },
+          { value: 'white', label: 'White' },
+          { value: 'black', label: 'Black' },
+        ],
+        current.background ?? 'checker',
+        (background) => send('background', { background }),
+      ),
+    );
   parts.push(
     h('span', { class: 'grow' }),
     iconButton('refresh', 'Reload the frame', () => {
@@ -179,6 +198,28 @@ function toolbar(current: UiPreviewState): void {
   );
   tools.replaceChildren(...parts);
   tools.hidden = !current.url;
+}
+
+/**
+ * Mobile view: the frame reloads as a touch screen (touch points, coarse pointer) and takes a phone's
+ * size; off, it goes back to the game's size.
+ */
+function mobileButton(current: UiPreviewState): HTMLButtonElement {
+  const on = current.touch === true;
+  const button = iconButton(
+    'device-mobile',
+    on ? 'Mobile view (touch screen): on' : 'Mobile view: show it as on a touch screen',
+    () => {
+      if (!on && !['phone', 'tablet'].includes(ui.device)) ui.device = 'phone';
+      if (on && ['phone', 'tablet'].includes(ui.device)) ui.device = 'game';
+      fit();
+      toolbar(current);
+      send('touch', { touch: !on });
+    },
+  );
+  button.classList.toggle('on', on);
+  button.setAttribute('aria-pressed', String(on));
+  return button;
 }
 
 /** What covers the stage when no component shows: never a blank panel. */

@@ -2009,12 +2009,14 @@ function installInspector(game: Game, options?: { key?: string }): { destroy(): 
 interface ComponentPreview
   show(variant?: string, options?: PreviewOptions): Promise<PreviewState>
 interface PreviewOptions
+  background?: PreviewBackground
   theme?: string
 interface PreviewProp
   name: string
   required: boolean
   type: "string" | "number" | "boolean" | "object" | "function" | "array" | "any"
 interface PreviewState
+  background: PreviewBackground
   fromScene: boolean
   hasPreviewFile: boolean
   mode: PreviewMode
@@ -2027,9 +2029,11 @@ interface PreviewState
   themes: string[]
   variant: string
   variants: string[]
+type PreviewBackground = "checker" | "white" | "black"
 type PreviewMode = "scene" | "alone"
 type PreviewProps = Record<string, unknown>
 type PreviewSlots = Record<string, () => VNodeChild>
+function emulateTouch(target?: Window): void
 function installPreview(game: Game, options: { mode?: PreviewMode; path: string; previews?: Record<string, () => Promise<unknown>>; screens: Record<string, () => Promise<unknown>> }): Promise<ComponentPreview>
 
 ## @blacklight/three

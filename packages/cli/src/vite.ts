@@ -115,6 +115,10 @@ const previewMode =
   import.meta.env.DEV && new URLSearchParams(location.search).get('blacklight-preview-mode') === 'alone'
     ? 'alone'
     : undefined;
+// The preview's mobile view (blacklight-preview-touch): the page looks like a touch screen to the game.
+if (preview && new URLSearchParams(location.search).has('blacklight-preview-touch')) {
+  (await import('@blacklight/ui/preview')).emulateTouch();
+}
 
 `
     : ''
@@ -147,7 +151,7 @@ ${
     // Shown before the debug channel opens: its hello makes the preview panel call preview.show at
     // once, so the method must exist by then.
     let component:
-      | { show(variant?: string, options?: { theme?: string }): Promise<unknown> }
+      | { show(variant?: string, options?: { theme?: string; background?: 'checker' | 'white' | 'black' }): Promise<unknown> }
       | undefined;
     if (preview) {
       const { installPreview } = await import('@blacklight/ui/preview');
@@ -169,9 +173,10 @@ ${
         applyTimeline(new Timeline(game), timeline as never).play();
       if (component) {
         const shown = component;
-        channel.methods['preview.show'] = ({ variant, theme }) =>
+        channel.methods['preview.show'] = ({ variant, theme, background }) =>
           shown.show(typeof variant === 'string' ? variant : undefined, {
             ...(typeof theme === 'string' && { theme }),
+            ...(typeof background === 'string' && { background: background as 'checker' }),
           });
       }`
           : ''

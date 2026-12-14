@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
-import { declaredProps, installPreview, variantProps } from '../src/preview';
+import { declaredProps, emulateTouch, installPreview, variantProps } from '../src/preview';
 import { installUi, settle } from './helpers';
 
 const Badge = defineComponent({
@@ -12,6 +12,38 @@ const Badge = defineComponent({
 const screens = { '../ui/components/Badge.vue': async () => ({ default: Badge }) };
 
 describe('installPreview', () => {
+  it('puts a white or black background behind a component shown alone, and says which', async () => {
+    const { game } = installUi();
+    const preview = await installPreview(game, {
+      path: 'ui/components/Badge.vue',
+      screens,
+      previews: { '../ui/components/Badge.preview.ts': async () => ({ default: { label: 'hi' } }) },
+    });
+    expect((await preview.show()).background).toBe('checker');
+    expect(game.mount.style.background).toContain('repeating-conic-gradient');
+    expect((await preview.show(undefined, { background: 'white' })).background).toBe('white');
+    expect(game.mount.style.background).toMatch(/#ffffff|rgb\(255, 255, 255\)/);
+    // The background stays for the next variant.
+    expect((await preview.show()).background).toBe('white');
+  });
+
+  it('makes the page look like a touch screen for the mobile view', () => {
+    const fake = {
+      navigator: { maxTouchPoints: 0 },
+      matchMedia: (query: string) => ({ matches: false, media: query }) as MediaQueryList,
+    } as unknown as Window;
+    emulateTouch(fake);
+    expect(fake.navigator.maxTouchPoints).toBe(5);
+    expect('ontouchstart' in fake).toBe(true);
+    expect(fake.matchMedia('(pointer: coarse)').matches).toBe(true);
+    expect(fake.matchMedia('(any-pointer: fine)').matches).toBe(false);
+    expect(fake.matchMedia('(hover: none)').matches).toBe(true);
+    expect(fake.matchMedia('(hover:hover)').matches).toBe(false);
+    // Other queries go to the real matchMedia.
+    expect(fake.matchMedia('(min-width: 600px)').media).toBe('(min-width: 600px)');
+    expect(fake.matchMedia('(min-width: 600px)').matches).toBe(false);
+  });
+
   it('gives required props a placeholder without a preview file, and slots from $slots', async () => {
     const Player = defineComponent({
       props: {
@@ -120,6 +152,7 @@ describe('installPreview', () => {
       themes: expect.arrayContaining(['blacklight']),
       mode: 'alone',
       fromScene: false,
+      background: 'checker',
       props: [
         { name: 'label', type: 'string', required: true },
         { name: 'size', type: 'number', required: false },

@@ -355,6 +355,42 @@ describe('webview pages', () => {
     expect(posted.at(-1)).toEqual({ type: 'createPreviewFile' });
   });
 
+  it('UI preview picks the background of a component alone and toggles the mobile view', async () => {
+    const app = await page('ui-preview', {
+      file: 'ui/components/TouchPad.vue',
+      screen: 'TouchPad',
+      url: 'http://localhost:5371/?blacklight-client=preview-4',
+      clientId: 'preview-4',
+      ready: true,
+      focusables: [],
+      variants: ['default'],
+      variant: 'default',
+      previewFile: 'ui/components/TouchPad.preview.ts',
+      hasPreviewFile: true,
+      themes: [],
+      mode: 'alone',
+      fromScene: false,
+      placeholders: [],
+      background: 'checker',
+      touch: false,
+      resolution: { width: 1920, height: 1080 },
+      devServer: 'running',
+    });
+    const background = app.querySelector('select[data-key="background"]') as HTMLSelectElement;
+    expect([...background.options].map((o) => o.value)).toEqual(['checker', 'white', 'black']);
+    change(background, 'white');
+    expect(posted.at(-1)).toEqual({ type: 'background', background: 'white' });
+
+    const mobile = app.querySelector('button[aria-pressed]') as HTMLButtonElement;
+    expect(mobile.getAttribute('aria-pressed')).toBe('false');
+    click(mobile);
+    expect(posted.at(-1)).toEqual({ type: 'touch', touch: true });
+    // The mobile view takes a phone's size.
+    expect((app.querySelector('select[data-key="device"]') as HTMLSelectElement).value).toBe(
+      'phone',
+    );
+  });
+
   it('UI preview keeps its frame attached across states (a detached iframe reloads the game)', async () => {
     const state = {
       file: 'scenes/lobby/ui/LobbyScreen.vue',

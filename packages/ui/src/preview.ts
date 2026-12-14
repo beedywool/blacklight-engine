@@ -37,6 +37,15 @@ export interface PreviewProp {
  */
 export type PreviewMode = 'scene' | 'alone';
 
+/** What is behind a component shown alone: a dark checkerboard (transparent parts show), white or black. */
+export type PreviewBackground = 'checker' | 'white' | 'black';
+
+const BACKGROUNDS: Record<PreviewBackground, string> = {
+  checker: 'repeating-conic-gradient(#161616 0 25%, #101010 0 50%) 0 0 / 24px 24px',
+  white: '#ffffff',
+  black: '#000000',
+};
+
 /** What {@link ComponentPreview.show} reports: the variant shown and the ones available. */
 export interface PreviewState {
   /** Project path of the component (`ui/components/FramePlayer.vue`). */
@@ -59,6 +68,8 @@ export interface PreviewState {
   scene?: string;
   /** The scene opened the component itself: its props are the scene's, not a variant's. */
   fromScene: boolean;
+  /** What is behind the component when it is shown alone. */
+  background: PreviewBackground;
   /** The props the component declares. */
   props: PreviewProp[];
   /**
@@ -73,6 +84,8 @@ export interface PreviewState {
 export interface PreviewOptions {
   /** UI theme to show the component in (one of `themes`). */
   theme?: string;
+  /** What is behind a component shown alone. @defaultValue the current one, at first `'checker'` */
+  background?: PreviewBackground;
 }
 
 /** The component on screen; {@link installPreview} returns it. */
@@ -150,13 +163,12 @@ export async function installPreview(
     // The world stays empty without a scene: hide it and show the component on a checkerboard,
     // so transparent parts of the component are visible as such.
     game.app.canvas.style.visibility = 'hidden';
-    Object.assign(game.mount.style, {
-      background: 'repeating-conic-gradient(#161616 0 25%, #101010 0 50%) 0 0 / 24px 24px',
-    });
+    game.mount.style.background = BACKGROUNDS.checker;
   }
 
   let handle: ScreenHandle | undefined;
   let current = NO_FILE;
+  let background: PreviewBackground = 'checker';
   /** Started once: whether the scene opened the component itself. */
   let sceneOpened: Promise<boolean> | undefined;
 
@@ -180,6 +192,10 @@ export async function installPreview(
   const preview: ComponentPreview = {
     async show(variant, show = {}) {
       if (show.theme && show.theme !== runtime.theme) runtime.theme = show.theme;
+      if (show.background && BACKGROUNDS[show.background]) {
+        background = show.background;
+        if (mode === 'alone') game.mount.style.background = BACKGROUNDS[background];
+      }
       const variants = await variantsOf();
       const names = Object.keys(variants).sort((a, b) =>
         a === 'default' ? -1 : b === 'default' ? 1 : 0,
@@ -200,6 +216,7 @@ export async function installPreview(
         mode,
         ...(scene && { scene }),
         fromScene,
+        background,
         props: declared,
         placeholders: fromScene ? [] : placeholders,
       });
@@ -447,4 +464,51 @@ function exampleOf(props: PreviewProps): string {
   const names = Object.keys(props);
   if (names.length === 0) return "title: 'Hello'";
   return names.map((name) => `${name}: ${JSON.stringify(props[name]) ?? '() => {}'}`).join(', ');
+}
+
+/** Media features a touch screen has (`true`) and has not (`false`), by query. */
+const TOUCH_MEDIA: [RegExp, boolean][] = [
+  [/^\(\s*(any-)?pointer\s*:\s*coarse\s*\)$/, true],
+  [/^\(\s*(any-)?pointer\s*:\s*fine\s*\)$/, false],
+  [/^\(\s*(any-)?hover\s*:\s*none\s*\)$/, true],
+  [/^\(\s*(any-)?hover\s*:\s*hover\s*\)$/, false],
+];
+
+/**
+ * Makes the page look like a touch screen to scripts, for the preview's mobile view: 5 touch
+ * points in `navigator.maxTouchPoints`, an `ontouchstart` on the window, and `matchMedia` answering
+ * a single pointer or hover feature (`(pointer: coarse)`, `(any-hover: none)`…) as a phone does.
+ * Call it before the game starts. Stylesheet `@media` rules are not changed, and mouse events stay
+ * mouse events.
+ *
+ * @example
+ * ```ts
+ * if (new URLSearchParams(location.search).has('blacklight-preview-touch')) emulateTouch();
+ * matchMedia('(pointer: coarse)').matches; // true
+ * ```
+ */
+export function emulateTouch(target: Window = window): void {
+  Object.defineProperty(target.navigator, 'maxTouchPoints', { configurable: true, get: () => 5 });
+  if (!('ontouchstart' in target)) {
+    Object.defineProperty(target, 'ontouchstart', {
+      configurable: true,
+      writable: true,
+      value: null,
+    });
+  }
+  const original = target.matchMedia.bind(target);
+  target.matchMedia = (query: string): MediaQueryList => {
+    const rule = TOUCH_MEDIA.find(([pattern]) => pattern.test(query.trim().toLowerCase()));
+    if (!rule) return original(query);
+    return {
+      matches: rule[1],
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    } as MediaQueryList;
+  };
 }

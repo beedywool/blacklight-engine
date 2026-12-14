@@ -24,6 +24,20 @@ describe('prepareProject', () => {
     );
   });
 
+  it("emulates a touch screen for the component preview's mobile view, before the game starts", () => {
+    const dir = game();
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ name: 'g', dependencies: { '@blacklight/ui': '*' } }),
+    );
+    const main = readFileSync(join(prepareProject(dir), 'main.ts'), 'utf8');
+    const touch = main.indexOf("has('blacklight-preview-touch')");
+    expect(touch).toBeGreaterThan(-1);
+    expect(main.indexOf('emulateTouch()')).toBeGreaterThan(touch);
+    expect(main.indexOf('await createGame(')).toBeGreaterThan(touch);
+    expect(main).toContain("background: background as 'checker'");
+  });
+
   it('tells the dev tools why the game did not start', () => {
     const main = readFileSync(join(prepareProject(game()), 'main.ts'), 'utf8');
     expect(main).toMatch(/import\.meta\.hot\?\.send\('blacklight:debug'/);
