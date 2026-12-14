@@ -98,11 +98,12 @@
       {
         "command": "blacklight.debugGame",
         "title": "Debug Game in Browser",
-        "category": "Blacklight"
+        "category": "Blacklight",
+        "icon": "$(debug-alt)"
       },
       {
         "command": "blacklight.refreshObjects",
-        "title": "Refresh",
+        "title": "Refresh Objects",
         "category": "Blacklight",
         "icon": "$(refresh)"
       },
@@ -120,9 +121,27 @@
       },
       {
         "command": "blacklight.stepGame",
-        "title": "Step Game",
+        "title": "Step One Frame (paused)",
         "category": "Blacklight",
         "icon": "$(debug-step-over)"
+      },
+      {
+        "command": "blacklight.restartScene",
+        "title": "Restart Scene",
+        "category": "Blacklight",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "blacklight.filterObjects",
+        "title": "Filter Objects…",
+        "category": "Blacklight",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "blacklight.clearObjectFilter",
+        "title": "Clear Object Filter",
+        "category": "Blacklight",
+        "icon": "$(clear-all)"
       },
       {
         "command": "blacklight.editVariable",
@@ -182,10 +201,20 @@
     "configuration": {
       "title": "Blacklight",
       "properties": {
-        "blacklight.preview.createFileWhenNeeded": {
-          "type": "boolean",
-          "default": true,
-          "description": "When a previewed component has required props and no `.preview.ts` file, write one next to it with sample values made from its prop types."
+        "blacklight.preview.missingFile": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "create",
+            "continue"
+          ],
+          "enumDescriptions": [
+            "Ask whether to create the preview file (Create Preview File, Continue Anyway, Don't Show Again).",
+            "Create the preview file with sample data without asking.",
+            "Show the component with placeholder values and do not ask."
+          ],
+          "default": "ask",
+          "description": "What the UI preview does when a component has required props and no `.preview.ts` file. \"Don't Show Again\" sets it to `continue`."
         }
       }
     },
@@ -241,24 +270,44 @@
       ],
       "view/title": [
         {
-          "command": "blacklight.refreshObjects",
-          "when": "view == blacklight.objects",
-          "group": "navigation@3"
+          "command": "blacklight.resumeGame",
+          "when": "view == blacklight.objects && blacklight.live.paused",
+          "group": "navigation@0"
         },
         {
           "command": "blacklight.pauseGame",
-          "when": "view == blacklight.objects",
-          "group": "navigation@1"
+          "when": "view == blacklight.objects && blacklight.live.connected && !blacklight.live.paused",
+          "group": "navigation@0"
         },
         {
           "command": "blacklight.stepGame",
-          "when": "view == blacklight.objects",
+          "when": "view == blacklight.objects && blacklight.live.paused",
+          "group": "navigation@1"
+        },
+        {
+          "command": "blacklight.restartScene",
+          "when": "view == blacklight.objects && blacklight.live.connected",
           "group": "navigation@2"
         },
         {
-          "command": "blacklight.resumeGame",
+          "command": "blacklight.filterObjects",
+          "when": "view == blacklight.objects && !blacklight.live.filtered",
+          "group": "navigation@3"
+        },
+        {
+          "command": "blacklight.clearObjectFilter",
+          "when": "view == blacklight.objects && blacklight.live.filtered",
+          "group": "navigation@3"
+        },
+        {
+          "command": "blacklight.refreshObjects",
           "when": "view == blacklight.objects",
-          "group": "navigation@0"
+          "group": "navigation@4"
+        },
+        {
+          "command": "blacklight.debugGame",
+          "when": "view == blacklight.objects",
+          "group": "1_debug@0"
         },
         {
           "command": "blacklight.addModule",
@@ -279,8 +328,38 @@
         },
         {
           "command": "blacklight.revealObject",
-          "when": "view == blacklight.objects && viewItem == object",
+          "when": "view == blacklight.objects && viewItem =~ /^(object|type)$/",
           "group": "inline"
+        },
+        {
+          "command": "blacklight.editVariable",
+          "when": "view == blacklight.objects && viewItem == variable",
+          "group": "1_edit"
+        },
+        {
+          "command": "blacklight.revealObject",
+          "when": "view == blacklight.objects && viewItem =~ /^(object|type)$/",
+          "group": "1_edit"
+        },
+        {
+          "command": "blacklight.pauseGame",
+          "when": "view == blacklight.objects && viewItem == 'game running'",
+          "group": "inline@0"
+        },
+        {
+          "command": "blacklight.resumeGame",
+          "when": "view == blacklight.objects && viewItem == 'game paused'",
+          "group": "inline@0"
+        },
+        {
+          "command": "blacklight.stepGame",
+          "when": "view == blacklight.objects && viewItem == 'game paused'",
+          "group": "inline@1"
+        },
+        {
+          "command": "blacklight.restartScene",
+          "when": "view == blacklight.objects && viewItem =~ /^game/",
+          "group": "inline@2"
         },
         {
           "command": "blacklight.openModuleConfig",
@@ -351,6 +430,10 @@
         {
           "command": "blacklight.revealModule",
           "when": "false"
+        },
+        {
+          "command": "blacklight.clearObjectFilter",
+          "when": "blacklight.live.filtered"
         }
       ]
     },

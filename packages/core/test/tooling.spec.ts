@@ -288,11 +288,14 @@ describe('debug channel', () => {
     expect(await call('objects')).toMatchObject({
       result: {
         scene: 'level',
+        paused: false,
+        fps: expect.any(Number),
+        time: expect.any(Number),
         objects: [{ id: coin.id, type: 'Coin', x: 5, y: 6, scene: 'level' }],
       },
     });
     expect(await call('inspect', { id: coin.id })).toMatchObject({
-      result: { data: { value: 1 } },
+      result: { data: { value: 1 }, behaviorNames: [] },
     });
     expect(await call('set', { id: coin.id, path: 'value', value: 9 })).toMatchObject({
       result: { data: { value: 9 } },
@@ -300,6 +303,12 @@ describe('debug channel', () => {
     await call('set', { id: coin.id, path: 'core.x', value: 100 });
     expect(coin.x).toBe(100);
     expect(await call('step', { count: 3 })).toMatchObject({ result: { step: 3 } });
+    // Restart: the scene starts again with the parameters it was given.
+    (scene as unknown as { params: unknown }).params = { level: 2 };
+    const gotos: unknown[][] = [];
+    (game as unknown as { goto: unknown }).goto = async (...args: unknown[]) => gotos.push(args);
+    expect(await call('restart')).toMatchObject({ result: { scene: 'level' } });
+    expect(gotos).toEqual([['level', { level: 2 }]]);
     expect(await call('nope')).toMatchObject({
       error: expect.stringMatching(/Unknown debug method/),
     });

@@ -103,8 +103,53 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   touch = false;
   private waiting: vscode.Disposable | undefined;
   private readonly root: string;
-  /** Project path of the preview file this panel wrote by itself. */
+  /** Project path of the preview file this panel wrote after asking. */
   private created: string | undefined;
+  /** The panel asked about the missing preview file (once per panel). */
+  private asked = false;
+  /**
+   * Shows the question about a missing preview file and returns the button chosen. Tests replace
+   * it to answer without a person.
+   */
+  ask: (message: string, ...buttons: string[]) => Thenable<string | undefined> = (
+    message,
+    ...buttons
+  ) => vscode.window.showInformationMessage(message, ...buttons);
+
+  /**
+   * A component with required props and no preview file shows with placeholder values: offers to
+   * write the file with sample data (setting `blacklight.preview.missingFile`: `ask`, `create`
+   * or `continue`). Returns what was done.
+   */
+  async offerPreviewFile(
+    missing: readonly string[],
+    declared: readonly DeclaredProp[],
+  ): Promise<'created' | 'continued' | 'muted'> {
+    const config = vscode.workspace.getConfiguration('blacklight.preview');
+    let choice = config.get<'ask' | 'create' | 'continue'>('missingFile', 'ask');
+    if (choice === 'ask') {
+      const answer = await this.ask(
+        `${this.screen} needs a preview file to show properly: ${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} no value. Create ${basename(previewUri(this.file).fsPath)} with sample data?`,
+        PREVIEW_FILE_BUTTONS.create,
+        PREVIEW_FILE_BUTTONS.continue,
+        PREVIEW_FILE_BUTTONS.mute,
+      );
+      if (answer === PREVIEW_FILE_BUTTONS.mute) {
+        await config.update('missingFile', 'continue', vscode.ConfigurationTarget.Global);
+        return 'muted';
+      }
+      choice = answer === PREVIEW_FILE_BUTTONS.create ? 'create' : 'continue';
+    }
+    if (choice !== 'create' || this.disposed) return 'continued';
+    // The frame reloads with the new file (it matches the preview glob) and shows its props.
+    this.created = await writePreviewFile(this.file, declared);
+    await vscode.window.showTextDocument(previewUri(this.file), {
+      viewColumn: vscode.ViewColumn.One,
+      preview: true,
+    });
+    await this.push();
+    return 'created';
+  }
 
   constructor(
     readonly file: vscode.Uri,
@@ -174,16 +219,16 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       await this.refreshFocus();
       this.ready = true;
       this.error = undefined;
-      // The component needs props and has no preview file: write one with sample data. The frame
-      // reloads with it (a new file of the preview glob) and shows the sample props.
+      // The component needs props and has no preview file: ask once per panel (not awaited, so
+      // the preview shows meanwhile with placeholder values).
       if (
-        !this.created &&
+        !this.asked &&
         !this.shown.hasPreviewFile &&
         !this.shown.fromScene &&
-        (this.shown.placeholders ?? []).length > 0 &&
-        autoCreatePreviewFiles()
+        (this.shown.placeholders ?? []).length > 0
       ) {
-        this.created = await writePreviewFile(this.file, this.shown.props ?? []);
+        this.asked = true;
+        void this.offerPreviewFile(this.shown.placeholders ?? [], this.shown.props ?? []);
       }
     } catch (error) {
       const message = (error as Error).message;
@@ -356,12 +401,12 @@ export function previewUri(component: vscode.Uri): vscode.Uri {
   return vscode.Uri.file(component.fsPath.replace(/\.vue$/, '.preview.ts'));
 }
 
-/** Whether the preview writes a component's preview file when it needs one (a setting). */
-function autoCreatePreviewFiles(): boolean {
-  return vscode.workspace
-    .getConfiguration('blacklight.preview')
-    .get<boolean>('createFileWhenNeeded', true);
-}
+/** Buttons of the question about a missing preview file. */
+export const PREVIEW_FILE_BUTTONS = {
+  create: 'Create Preview File',
+  continue: 'Continue Anyway',
+  mute: "Don't Show Again",
+} as const;
 
 /**
  * Sample props of a component: read from its prop types, completed with what the running

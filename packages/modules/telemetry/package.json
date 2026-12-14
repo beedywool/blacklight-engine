@@ -26,6 +26,7 @@
   },
   "blacklight": {
     "module": "telemetry",
+    "icon": "pulse",
     "engine": ">=0.0.0 <2.0.0",
     "platforms": [
       "web",

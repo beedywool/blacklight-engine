@@ -26,6 +26,7 @@
   },
   "blacklight": {
     "module": "cloud-save",
+    "icon": "cloud-upload",
     "engine": ">=0.0.0 <2.0.0",
     "platforms": [
       "web",

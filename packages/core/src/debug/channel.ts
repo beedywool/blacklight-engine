@@ -132,10 +132,22 @@ function findObject(game: Game, id: number, sceneName?: string): GameObject {
   );
 }
 
-function inspect(object: GameObject): ObjectSnapshot {
+/** What the `inspect` method answers: the object's snapshot and the names of its behaviors. */
+export interface DebugObjectDetails extends ObjectSnapshot {
+  /** Name of each behavior, in the order of `behaviors`. */
+  behaviorNames: string[];
+}
+
+function inspect(object: GameObject): DebugObjectDetails {
   const saved = object.scene.snapshot().objects.find((o) => o.id === object.id);
   if (!saved) throw new Error(`Object ${object.id} is not alive any more.`);
-  return saved;
+  return { ...saved, behaviorNames: object.behaviors.map((b) => b.name) };
+}
+
+/** Frames drawn per second, 0 before the renderer starts (a headless game). */
+function fpsOf(game: Game): number {
+  const ticker = (game.app as { ticker?: { FPS: number } } | undefined)?.ticker;
+  return ticker ? Math.round(ticker.FPS) : 0;
 }
 
 /** Sets `path` (`hp`, `core.x`, `behaviors.0.speed`, `data.stats.attack`) on a live object. */
@@ -201,6 +213,8 @@ function builtins(game: Game, client: string): Record<string, DebugMethod> {
       scene: game.scene?.name,
       paused: game.paused,
       step: game.time.step,
+      time: Math.round(game.time.now || 0),
+      fps: fpsOf(game),
       objects: sceneList(game).flatMap((scene) =>
         scene.objects
           .filter((o) => o.alive)
@@ -230,6 +244,13 @@ function builtins(game: Game, client: string): Record<string, DebugMethod> {
     pause: () => (game.pause(), { paused: true }),
     resume: () => (game.resume(), { paused: false }),
     step: ({ count }) => (game.step(Number(count ?? 1)), { step: game.time.step }),
+    restart: async () => {
+      const scene = game.scene;
+      if (!scene) throw new Error('No scene is running yet: wait for the game to start.');
+      // The scene starts again with the parameters it was given.
+      await game.goto(scene.name as never, scene.params);
+      return { scene: game.scene?.name };
+    },
     goto: async ({ scene }) => (
       await game.goto(String(scene) as never),
       { scene: game.scene?.name }

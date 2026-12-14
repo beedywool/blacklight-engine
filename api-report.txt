@@ -1471,6 +1471,8 @@ interface DebugModuleSummary
   setupMs?: number
   state: "ready" | "unavailable" | "failed"
   version: string
+interface DebugObjectDetails extends ObjectSnapshot
+  behaviorNames: string[]
 interface DebugObjectSummary
   id: number
   layer: string | undefined

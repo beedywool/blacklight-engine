@@ -21,6 +21,7 @@ export {
   type DebugMessage,
   type DebugMethod,
   type DebugModuleSummary,
+  type DebugObjectDetails,
   type DebugObjectSummary,
   type DebugRequest,
   type DebugResponse,

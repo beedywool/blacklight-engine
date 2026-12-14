@@ -3,7 +3,13 @@ import { join } from 'node:path';
 import * as ts from 'typescript';
 import * as vscode from 'vscode';
 import { setConfigValue } from './core/config';
-import { cliCommand, gameModules, type ModuleEntry, type ModuleSource } from './core/modules';
+import {
+  cliCommand,
+  gameModules,
+  MODULE_ICONS,
+  type ModuleEntry,
+  type ModuleSource,
+} from './core/modules';
 
 export { cliCommand };
 import { CONFIG_FILES } from './core/project';
@@ -47,6 +53,58 @@ const SOURCE_LABEL: Record<ModuleSource, string> = {
   game: 'game module',
   missing: 'not installed',
 };
+
+/** Scheme of the URIs that carry a module's status to {@link ModuleDecorations}. */
+export const MODULE_SCHEME = 'blacklight-module';
+
+/** A module's status, as its decoration shows it. */
+export type ModuleStatus = 'ready' | 'failed' | 'problem' | 'unavailable' | 'disabled' | 'idle';
+
+export function moduleStatus(m: ModuleEntry, live: LiveModule | undefined): ModuleStatus {
+  if (live?.state === 'failed' || m.source === 'missing' || m.engineOk === false) return 'failed';
+  if (m.problems.length > 0) return 'problem';
+  if (!m.enabled) return 'disabled';
+  if (live?.state === 'unavailable') return 'unavailable';
+  if (live?.state === 'ready') return 'ready';
+  return 'idle';
+}
+
+const DECORATIONS: Record<ModuleStatus, vscode.FileDecoration | undefined> = {
+  ready: new vscode.FileDecoration(
+    '✓',
+    'Running in the game',
+    new vscode.ThemeColor('testing.iconPassed'),
+  ),
+  failed: new vscode.FileDecoration(
+    '!',
+    'Failed or not installed',
+    new vscode.ThemeColor('list.errorForeground'),
+  ),
+  problem: new vscode.FileDecoration(
+    '!',
+    'Needs attention',
+    new vscode.ThemeColor('list.warningForeground'),
+  ),
+  unavailable: new vscode.FileDecoration(
+    '–',
+    'Not available on this platform',
+    new vscode.ThemeColor('disabledForeground'),
+  ),
+  disabled: new vscode.FileDecoration(
+    undefined,
+    'Not enabled in game.config.ts',
+    new vscode.ThemeColor('disabledForeground'),
+  ),
+  idle: undefined,
+};
+
+/** Badge and colour of each module in the Plugins view, from the status its URI carries. */
+export class ModuleDecorations implements vscode.FileDecorationProvider {
+  provideFileDecoration(uri: vscode.Uri): vscode.FileDecoration | undefined {
+    if (uri.scheme !== MODULE_SCHEME) return undefined;
+    return DECORATIONS[uri.query as ModuleStatus];
+  }
+}
 
 /** Whether the game's installed CLI has `blacklight remove`. */
 function cliCanRemove(root: string): boolean {
@@ -131,23 +189,14 @@ export class PluginsTree implements vscode.TreeDataProvider<PluginNode>, vscode.
     ]
       .filter(Boolean)
       .join(' · ');
-    const problem = m.problems.length > 0 || live?.state === 'failed';
-    item.iconPath = new vscode.ThemeIcon(
-      live?.state === 'failed' || m.source === 'missing' || m.engineOk === false
-        ? 'error'
-        : problem
-          ? 'warning'
-          : live?.state === 'unavailable'
-            ? 'circle-slash'
-            : live?.state === 'ready'
-              ? 'pass'
-              : 'extensions',
-      live?.state === 'ready' && !problem
-        ? new vscode.ThemeColor('testing.iconPassed')
-        : live?.state === 'failed' || m.engineOk === false || m.source === 'missing'
-          ? new vscode.ThemeColor('testing.iconFailed')
-          : undefined,
-    );
+    // The module's own icon; its status is a badge and a colour on the name (ModuleDecorations).
+    item.iconPath =
+      'file' in m.icon ? vscode.Uri.file(m.icon.file) : new vscode.ThemeIcon(m.icon.codicon);
+    item.resourceUri = vscode.Uri.from({
+      scheme: MODULE_SCHEME,
+      path: `/${m.name}`,
+      query: moduleStatus(m, live),
+    });
     const tip = new vscode.MarkdownString(undefined, true);
     tip.appendMarkdown(`**${m.name}**${m.package ? ` · \`${m.package}\`` : ''}\n\n`);
     if (m.description) tip.appendMarkdown(`${m.description}\n\n`);
@@ -284,7 +333,11 @@ async function pickModuleSource(): Promise<string | undefined> {
   type Pick = vscode.QuickPickItem & { value?: string; ask?: 'folder' | 'tgz' | 'text' };
   const items: Pick[] = [
     { label: 'Official modules', kind: vscode.QuickPickItemKind.Separator },
-    ...OFFICIAL_MODULES.map((m) => ({ label: m.name, description: m.detail, value: m.name })),
+    ...OFFICIAL_MODULES.map((m) => ({
+      label: `$(${MODULE_ICONS[m.name] ?? 'extensions'}) ${m.name}`,
+      description: m.detail,
+      value: m.name,
+    })),
     { label: 'Other sources', kind: vscode.QuickPickItemKind.Separator },
     {
       label: '$(folder) From a folder…',
@@ -334,6 +387,7 @@ export function registerPlugins(context: vscode.ExtensionContext, live: LiveGame
   context.subscriptions.push(
     tree,
     view,
+    vscode.window.registerFileDecorationProvider(new ModuleDecorations()),
     watcher,
     watcher.onDidChange(refresh),
     watcher.onDidCreate(refresh),

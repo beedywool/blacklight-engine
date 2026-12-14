@@ -521,7 +521,7 @@ test('Live UI component preview with simulated focus states', async () => {
   await closeAll();
 });
 
-test('UI component preview writes a preview file with sample props when needed', async () => {
+test('UI component preview offers a preview file with sample props when needed', async () => {
   const { controllers } = await api();
   await devServer();
   writeFileSync(file('ui/score.ts'), 'export interface Entry { name: string; points: number }\n');
@@ -552,6 +552,13 @@ test('UI component preview writes a preview file with sample props when needed',
     () => controllers.latest<UiPreviewController>('ui-preview'),
     'UI preview',
   );
+  // The question about the missing file, answered "Create Preview File".
+  const questions: string[] = [];
+  preview.ask = async (message, ...buttons) => {
+    questions.push(message);
+    equal(buttons, ['Create Preview File', 'Continue Anyway', "Don't Show Again"], 'buttons');
+    return 'Create Preview File';
+  };
   const game = await fakeGame(preview.clientId, {
     'preview.show': ({ variant }) => ({
       previewFile,
@@ -563,8 +570,10 @@ test('UI component preview writes a preview file with sample props when needed',
     }),
     'ui.focusables': () => [],
   });
-  // Required props and no preview file: the panel writes one by itself.
+  // Required props and no preview file: the panel asks, then writes it.
   await waitFor(() => existsSync(file(previewFile)), 'the preview file to be written');
+  equal(questions.length, 1, 'asked once');
+  assert(questions[0]!.includes('title, entries have no value'), questions[0]!);
   const text = read(previewFile);
   assert(text.includes("title: 'Title',"), `sample title\n${text}`);
   assert(
@@ -606,6 +615,33 @@ test('UI component preview writes a preview file with sample props when needed',
   const badge = read('ui/Badge.preview.ts');
   assert(badge.includes("label: 'Label',") && badge.includes('count: 5,'), badge);
   await closeAll();
+
+  // "Continue Anyway" writes nothing; "Don't Show Again" stops the question.
+  const settings = vscode.workspace.getConfiguration('blacklight.preview');
+  writeFileSync(
+    file('ui/Other.vue'),
+    '<script setup lang="ts">\ndefineProps<{ title: string }>();\n</script>\n',
+  );
+  await vscode.commands.executeCommand(
+    'blacklight.previewUi',
+    vscode.Uri.file(file('ui/Other.vue')),
+  );
+  const other = await waitFor(() => {
+    const latest = controllers.latest<UiPreviewController>('ui-preview');
+    return latest?.screen === 'Other' ? latest : undefined;
+  }, 'the second preview');
+  other.ask = async () => 'Continue Anyway';
+  equal(await other.offerPreviewFile(['title'], []), 'continued', 'continue anyway');
+  assert(!existsSync(file('ui/Other.preview.ts')), 'no file written');
+  other.ask = async () => "Don't Show Again";
+  equal(await other.offerPreviewFile(['title'], []), 'muted', "don't show again");
+  equal(settings.get('missingFile'), 'continue', 'setting saved');
+  let asked = false;
+  other.ask = async () => ((asked = true), undefined);
+  equal(await other.offerPreviewFile(['title'], []), 'continued', 'not asked again');
+  assert(!asked, 'no question once muted');
+  await settings.update('missingFile', undefined, vscode.ConfigurationTarget.Global);
+  await closeAll();
 });
 
 test('Debugging: launch configuration, live objects and variables, pause and step', async () => {
@@ -635,48 +671,83 @@ test('Debugging: launch configuration, live objects and variables, pause and ste
       data: { hp },
       state: {},
       behaviors: [{ enabled: true, data: { speed: 90 } }],
+      behaviorNames: ['platformer'],
       animation: { name: 'idle' },
     }),
     set: ({ path, value }) => (path === 'hp' && (hp = Number(value)), {}),
     pause: () => ({ paused: true }),
     step: () => ({ step: 1 }),
+    restart: () => ({ scene: 'arena' }),
   });
+  // Laid out like a game editor's debugger: the game's state, the scene, its object types, the
+  // instances of each type, and each instance's properties in groups.
   const roots = await objects.getChildren();
   equal(
-    roots.map((n) => (n.kind === 'scene' ? `${n.name}:${n.objects.length}` : n.kind)),
-    ['arena:2'],
-    'scenes',
+    roots.map((n) =>
+      n.kind === 'scene' ? `${n.name}:${n.objects.length}` : n.kind === 'game' ? 'game' : n.kind,
+    ),
+    ['game', 'arena:2'],
+    'game state and scenes',
   );
-  const list = await objects.getChildren(roots[0]);
+  const status = objects.getTreeItem(roots[0]!);
+  equal(status.label, 'Running', 'game running');
+  assert(String(status.description).includes('2 objects'), `status ${String(status.description)}`);
+  const types = await objects.getChildren(roots[1]);
   equal(
-    list.map((n) => objects.getTreeItem(n).label),
-    ['Hero #1', 'Coin #2'],
-    'objects',
+    types.map((n) => [objects.getTreeItem(n).label, objects.getTreeItem(n).description]),
+    [
+      ['Coin', '×1'],
+      ['Hero', '×1'],
+    ],
+    'object types, sorted',
   );
-  const variables = (await objects.getChildren(list[0])) as Extract<
+  const heroes = await objects.getChildren(types[1]);
+  equal(
+    heroes.map((n) => objects.getTreeItem(n).label),
+    ['Hero #1'],
+    'instances of a type',
+  );
+  const groups = (await objects.getChildren(heroes[0])) as Extract<
+    LiveNode,
+    { kind: 'category' }
+  >[];
+  equal(
+    groups.map((g) => g.category.label),
+    ['Position', 'Movement', 'Values', 'platformer', 'Animation'],
+    'property groups',
+  );
+  const values = (await objects.getChildren(groups[2])) as Extract<
     LiveNode,
     { kind: 'variable' }
   >[];
   equal(
-    variables.map((v) => v.path),
-    [
-      'hp',
-      'core.x',
-      'core.y',
-      'core.vx',
-      'behaviors.0.enabled',
-      'behaviors.0.speed',
-      'animation.name',
-    ],
-    'variables',
+    values.map((v) => v.path),
+    ['hp'],
+    'values',
   );
-  await vscode.commands.executeCommand('blacklight.editVariable', variables[0], 9);
+  equal(
+    objects.getTreeItem(groups[3]!).checkboxState,
+    vscode.TreeItemCheckboxState.Checked,
+    'behavior switch',
+  );
+  await vscode.commands.executeCommand('blacklight.editVariable', values[0], 9);
   equal(hp, 9, 'variable edited in the game');
+  await vscode.commands.executeCommand('blacklight.filterObjects', 'coin');
+  const filtered = await objects.getChildren();
+  equal(
+    (filtered[1] as Extract<LiveNode, { kind: 'scene' }>).objects.map((o) => o.type),
+    ['Coin'],
+    'filter by type',
+  );
+  await vscode.commands.executeCommand('blacklight.clearObjectFilter');
   await vscode.commands.executeCommand('blacklight.pauseGame');
   await vscode.commands.executeCommand('blacklight.stepGame');
+  await vscode.commands.executeCommand('blacklight.restartScene');
   equal(
-    game.calls.filter((c) => ['pause', 'step', 'set'].includes(c.method)).map((c) => c.method),
-    ['set', 'pause', 'step'],
+    game.calls
+      .filter((c) => ['pause', 'step', 'set', 'restart'].includes(c.method))
+      .map((c) => c.method),
+    ['set', 'pause', 'step', 'restart'],
     'commands reach the game',
   );
   const debuggers = (

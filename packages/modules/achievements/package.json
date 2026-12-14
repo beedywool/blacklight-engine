@@ -26,6 +26,7 @@
   },
   "blacklight": {
     "module": "achievements",
+    "icon": "star-full",
     "engine": ">=0.0.0 <2.0.0",
     "platforms": [
       "web",
