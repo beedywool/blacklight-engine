@@ -79,6 +79,12 @@
         "icon": "$(open-preview)"
       },
       {
+        "command": "blacklight.createPreviewFile",
+        "title": "Create Preview File with Sample Data",
+        "category": "Blacklight",
+        "icon": "$(new-file)"
+      },
+      {
         "command": "blacklight.openConfig",
         "title": "Edit Game Configuration",
         "category": "Blacklight",
@@ -173,6 +179,16 @@
         "icon": "$(folder-opened)"
       }
     ],
+    "configuration": {
+      "title": "Blacklight",
+      "properties": {
+        "blacklight.preview.createFileWhenNeeded": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a previewed component has required props and no `.preview.ts` file, write one next to it with sample values made from its prop types."
+        }
+      }
+    },
     "menus": {
       "explorer/context": [
         {
@@ -192,6 +208,11 @@
         },
         {
           "command": "blacklight.previewUi",
+          "when": "resourceExtname == .vue",
+          "group": "1_blacklight"
+        },
+        {
+          "command": "blacklight.createPreviewFile",
           "when": "resourceExtname == .vue",
           "group": "1_blacklight"
         },

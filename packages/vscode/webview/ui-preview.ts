@@ -451,13 +451,25 @@ function props(current: UiPreviewState): HTMLElement[] {
       ),
       h(
         'button',
-        { onclick: () => send('createPreviewFile') },
+        {
+          onclick: () => send('createPreviewFile'),
+          title: 'Writes the file with sample values made from the prop types',
+        },
         icon('new-file'),
         'Create preview file',
       ),
     ];
   }
   return [
+    ...(current.created && current.created === current.previewFile
+      ? [
+          h(
+            'p',
+            { class: 'muted' },
+            `Created ${current.created} with sample props: change them to what the game shows.`,
+          ),
+        ]
+      : []),
     h(
       'p',
       { class: 'muted' },
@@ -470,8 +482,23 @@ function props(current: UiPreviewState): HTMLElement[] {
             { class: 'muted' },
             `"${current.variant}" lacks ${(current.placeholders ?? []).join(', ')}: placeholder values.`,
           ),
+          h(
+            'button',
+            {
+              onclick: () => send('addMissingProps'),
+              title: `Adds sample values for them to "${current.variant}"`,
+            },
+            icon('add'),
+            'Add missing props',
+          ),
         ]
       : []),
+    h(
+      'button',
+      { onclick: () => send('openPreviewFile') },
+      icon('go-to-file'),
+      'Open preview file',
+    ),
   ];
 }
 

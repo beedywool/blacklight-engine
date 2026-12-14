@@ -15,10 +15,11 @@ import {
 import { readDevServer } from './core/debug-client';
 import { configResolution } from './core/layout';
 import { runDevServer, whenDevServer } from './dev-server';
-import { CONFIG_FILES, IMAGE_EXTENSIONS, extension, listScenes } from './core/project';
+import { CONFIG_FILES, IMAGE_EXTENSIONS, extension, listAssets, listScenes } from './core/project';
 import { gameRoot } from './game';
 import type { LiveGame } from './live';
-import { previewFileText, type DeclaredProp } from './preview-file';
+import { sampleProps, type SampleProp } from './core/preview-data';
+import { addPropsToVariant, mergeProps, previewFileText, type DeclaredProp } from './preview-file';
 import { Controller, replaceDocument, type WebviewMessage } from './panel';
 
 // ---------------------------------------------------------------- UI component preview
@@ -49,6 +50,8 @@ export interface UiPreviewState {
   fromScene: boolean;
   /** Required props the variant does not give, shown with placeholder values. */
   placeholders: string[];
+  /** Preview file this panel wrote by itself (the component needed props and had none). */
+  created?: string;
   /** What is behind a component shown alone. */
   background: 'checker' | 'white' | 'black';
   /** Mobile view: the frame's page looks like a touch screen to the game. */
@@ -100,6 +103,8 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   touch = false;
   private waiting: vscode.Disposable | undefined;
   private readonly root: string;
+  /** Project path of the preview file this panel wrote by itself. */
+  private created: string | undefined;
 
   constructor(
     readonly file: vscode.Uri,
@@ -169,6 +174,17 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       await this.refreshFocus();
       this.ready = true;
       this.error = undefined;
+      // The component needs props and has no preview file: write one with sample data. The frame
+      // reloads with it (a new file of the preview glob) and shows the sample props.
+      if (
+        !this.created &&
+        !this.shown.hasPreviewFile &&
+        !this.shown.fromScene &&
+        (this.shown.placeholders ?? []).length > 0 &&
+        autoCreatePreviewFiles()
+      ) {
+        this.created = await writePreviewFile(this.file, this.shown.props ?? []);
+      }
     } catch (error) {
       const message = (error as Error).message;
       this.error = /Unknown debug method "preview\.show"/.test(message)
@@ -179,17 +195,35 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   }
 
   /**
-   * Writes `<Component>.preview.ts` next to the component (if missing), with the props the
-   * component declares, and opens it.
+   * Writes `<Component>.preview.ts` next to the component (if missing), with sample values for
+   * the props the component declares, and opens it.
    */
   private async createPreviewFile(): Promise<string> {
-    const target = vscode.Uri.file(this.file.fsPath.replace(/\.vue$/, '.preview.ts'));
-    if (!existsSync(target.fsPath)) {
-      const text = previewFileText(this.screen, this.shown?.props ?? []);
-      await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(text));
+    const path = await writePreviewFile(this.file, this.shown?.props ?? []);
+    await vscode.window.showTextDocument(previewUri(this.file), {
+      viewColumn: vscode.ViewColumn.One,
+    });
+    return path;
+  }
+
+  /** Adds the required props the shown variant lacks, with sample values, to the preview file. */
+  private async addMissingProps(): Promise<string[]> {
+    const missing = new Set(this.shown?.placeholders ?? []);
+    if (!this.shown || missing.size === 0) return [];
+    const props = previewSamples(this.file, this.shown.props ?? []).filter((p) =>
+      missing.has(p.name),
+    );
+    const uri = previewUri(this.file);
+    const document = await vscode.workspace.openTextDocument(uri);
+    const text = addPropsToVariant(ts, document.getText(), this.shown.variant, props);
+    if (text === undefined) {
+      throw new Error(
+        `The variant "${this.shown.variant}" of ${this.shown.previewFile} is not an object literal: add ${[...missing].join(', ')} by hand.`,
+      );
     }
-    await vscode.window.showTextDocument(target, { viewColumn: vscode.ViewColumn.One });
-    return vscode.workspace.asRelativePath(target);
+    await replaceDocument(document, text);
+    await document.save();
+    return props.map((p) => p.name);
   }
 
   private async refreshFocus(): Promise<void> {
@@ -214,6 +248,7 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       ...(this.shown?.scene && { scene: this.shown.scene }),
       fromScene: this.shown?.fromScene ?? false,
       placeholders: this.shown?.placeholders ?? [],
+      ...(this.created && { created: this.created }),
       background: this.background,
       touch: this.touch,
       resolution: this.resolution(),
@@ -303,10 +338,78 @@ export class UiPreviewController extends Controller<UiPreviewState> {
         return this.background;
       case 'createPreviewFile':
         return this.createPreviewFile();
+      case 'openPreviewFile':
+        await vscode.window.showTextDocument(previewUri(this.file), {
+          viewColumn: vscode.ViewColumn.One,
+        });
+        return undefined;
+      case 'addMissingProps':
+        return this.addMissingProps();
       default:
         throw new Error(`Unknown message ${message.type}`);
     }
   }
+}
+
+/** `<Component>.preview.ts` next to a component. */
+export function previewUri(component: vscode.Uri): vscode.Uri {
+  return vscode.Uri.file(component.fsPath.replace(/\.vue$/, '.preview.ts'));
+}
+
+/** Whether the preview writes a component's preview file when it needs one (a setting). */
+function autoCreatePreviewFiles(): boolean {
+  return vscode.workspace
+    .getConfiguration('blacklight.preview')
+    .get<boolean>('createFileWhenNeeded', true);
+}
+
+/**
+ * Sample props of a component: read from its prop types, completed with what the running
+ * component declares (`declared`, empty when the game does not run).
+ */
+export function previewSamples(
+  component: vscode.Uri,
+  declared: readonly DeclaredProp[],
+): SampleProp[] {
+  const root = gameRoot(component);
+  const read = (path: string) => {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch {
+      return undefined;
+    }
+  };
+  const image = listAssets(root).find((a) => IMAGE_EXTENSIONS.has(extension(a)));
+  let samples: SampleProp[] | undefined;
+  try {
+    samples = sampleProps(ts, component.fsPath, read(component.fsPath) ?? '', {
+      read,
+      ...(image && { image }),
+    });
+  } catch {
+    // A component the parser does not follow still gets the values of its runtime types.
+    samples = undefined;
+  }
+  return mergeProps(samples, declared);
+}
+
+/**
+ * Writes `<Component>.preview.ts` with sample props when it does not exist; returns its path
+ * relative to the workspace.
+ */
+export async function writePreviewFile(
+  component: vscode.Uri,
+  declared: readonly DeclaredProp[],
+): Promise<string> {
+  const target = previewUri(component);
+  if (!existsSync(target.fsPath)) {
+    const text = previewFileText(
+      basename(component.fsPath, '.vue'),
+      previewSamples(component, declared),
+    );
+    await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(text));
+  }
+  return vscode.workspace.asRelativePath(target);
 }
 
 // ---------------------------------------------------------------- game.config.ts form

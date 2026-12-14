@@ -10,7 +10,14 @@ import { gameRoot, guarded } from './game';
 import { LiveGame, registerLive, type LaunchProvider, type ObjectsTree } from './live';
 import { registerPlugins, type PluginsTree } from './modules-view';
 import { LOCAL_FRAMES, openPanel, registry, type ControllerRegistry } from './panel';
-import { AssetsController, ConfigController, configDocument, UiPreviewController } from './panels';
+import {
+  AssetsController,
+  ConfigController,
+  configDocument,
+  previewUri,
+  UiPreviewController,
+  writePreviewFile,
+} from './panels';
 
 /** What `activate` returns: used by the integration tests and by other extensions. */
 export interface BlacklightApi {
@@ -108,6 +115,18 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
         });
         await controller.start();
         return controller;
+      }),
+    ),
+    vscode.commands.registerCommand(
+      'blacklight.createPreviewFile',
+      guarded(async (uri?: vscode.Uri) => {
+        const file = uri ?? vscode.window.activeTextEditor?.document.uri;
+        if (!file?.fsPath.endsWith('.vue'))
+          throw new Error('Open a .vue screen or component first.');
+        // Read from the component's source: works without a running dev server.
+        const path = await writePreviewFile(file, []);
+        await vscode.window.showTextDocument(previewUri(file));
+        return path;
       }),
     ),
     vscode.commands.registerCommand(

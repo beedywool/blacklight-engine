@@ -521,6 +521,93 @@ test('Live UI component preview with simulated focus states', async () => {
   await closeAll();
 });
 
+test('UI component preview writes a preview file with sample props when needed', async () => {
+  const { controllers } = await api();
+  await devServer();
+  writeFileSync(file('ui/score.ts'), 'export interface Entry { name: string; points: number }\n');
+  writeFileSync(
+    file('ui/ScoreCard.vue'),
+    [
+      '<script setup lang="ts">',
+      "import type { Entry } from './score';",
+      'defineProps<{ title: string; entries: Entry[]; compact?: boolean }>();',
+      '</script>',
+      '<template><div>{{ title }}</div></template>',
+      '',
+    ].join('\n'),
+  );
+  const previewFile = 'ui/ScoreCard.preview.ts';
+  const declared = [
+    { name: 'title', type: 'string', required: true },
+    { name: 'entries', type: 'array', required: true },
+    { name: 'compact', type: 'boolean', required: false },
+  ];
+  let hasFile = false;
+  let placeholders = ['title', 'entries'];
+  await vscode.commands.executeCommand(
+    'blacklight.previewUi',
+    vscode.Uri.file(file('ui/ScoreCard.vue')),
+  );
+  const preview = await waitFor(
+    () => controllers.latest<UiPreviewController>('ui-preview'),
+    'UI preview',
+  );
+  const game = await fakeGame(preview.clientId, {
+    'preview.show': ({ variant }) => ({
+      previewFile,
+      hasPreviewFile: hasFile,
+      variant: variant ?? 'default',
+      variants: ['default'],
+      props: declared,
+      placeholders,
+    }),
+    'ui.focusables': () => [],
+  });
+  // Required props and no preview file: the panel writes one by itself.
+  await waitFor(() => existsSync(file(previewFile)), 'the preview file to be written');
+  const text = read(previewFile);
+  assert(text.includes("title: 'Title',"), `sample title\n${text}`);
+  assert(
+    text.includes("{ name: 'Alex', points: 1250 }") &&
+      text.includes("{ name: 'Sam', points: 980 }"),
+    `sample entries from the imported interface\n${text}`,
+  );
+  assert(text.includes('// compact: true,'), `optional prop commented out\n${text}`);
+  equal(preview.state().created, previewFile, 'panel reports the written file');
+
+  // A variant that lacks a required prop: "Add missing props" fills it in.
+  writeFileSync(file(previewFile), "export default {\n    title: 'Scores',\n};\n");
+  hasFile = true;
+  placeholders = ['entries'];
+  await preview.receive({ type: 'reopen' });
+  equal(await preview.receive({ type: 'addMissingProps' }), ['entries'], 'missing props added');
+  const filled = read(previewFile);
+  assert(
+    filled.startsWith("export default {\n    title: 'Scores',\n    entries: [") &&
+      filled.includes("      { name: 'Alex', points: 1250 },"),
+    `entries added to the variant\n${filled}`,
+  );
+  game.close();
+  await closeAll();
+
+  // From the explorer, without a running game: read from the source alone.
+  writeFileSync(
+    file('ui/Badge.vue'),
+    '<script setup lang="ts">\ndefineProps<{ label: string; count: number }>();\n</script>\n',
+  );
+  equal(
+    await vscode.commands.executeCommand(
+      'blacklight.createPreviewFile',
+      vscode.Uri.file(file('ui/Badge.vue')),
+    ),
+    'ui/Badge.preview.ts',
+    'command result',
+  );
+  const badge = read('ui/Badge.preview.ts');
+  assert(badge.includes("label: 'Label',") && badge.includes('count: 5,'), badge);
+  await closeAll();
+});
+
 test('Debugging: launch configuration, live objects and variables, pause and step', async () => {
   const { launch, objects } = await api();
   const info = await devServer();
