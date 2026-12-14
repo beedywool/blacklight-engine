@@ -36,6 +36,9 @@ describe('prepareProject', () => {
     expect(main.indexOf('emulateTouch()')).toBeGreaterThan(touch);
     expect(main.indexOf('await createGame(')).toBeGreaterThan(touch);
     expect(main).toContain("background: background as 'checker'");
+    expect(main).toContain(
+      "if (preview) (await import('@blacklight/ui/preview')).forwardZoomGestures();",
+    );
   });
 
   it('tells the dev tools why the game did not start', () => {

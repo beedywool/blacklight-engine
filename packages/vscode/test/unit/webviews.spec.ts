@@ -287,6 +287,40 @@ describe('webview pages', () => {
     change(app.querySelector('[data-key="device"]'), 'phone');
     expect(app.querySelector('iframe')!.style.width).toBe('844px');
     expect(app.querySelector('iframe')!.style.height).toBe('390px');
+    // Zoom: the menu, its buttons, Ctrl + wheel over the stage and the gestures the game page hands over.
+    const frame = app.querySelector('iframe')!;
+    const scale = () => Number(app.querySelector<HTMLElement>('.preview-device')!.dataset.scale);
+    change(app.querySelector('[data-key="zoom"]'), '1');
+    expect(frame.style.transform).toBe('scale(1)');
+    click(app.querySelector('[title^="Zoom in"]'));
+    expect(scale()).toBe(1.25);
+    click(app.querySelector('[title^="Zoom out"]'));
+    click(app.querySelector('[title^="Zoom out"]'));
+    expect(scale()).toBe(0.75);
+    const stage = app.querySelector('.preview-stage')!;
+    // happy-dom's WheelEvent has no modifier keys: set Ctrl on the event itself.
+    const wheel = (ctrlKey: boolean) => {
+      const event = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
+      Object.defineProperty(event, 'ctrlKey', { value: ctrlKey });
+      stage.dispatchEvent(event);
+    };
+    wheel(true);
+    expect(scale()).toBeCloseTo(0.75 * Math.exp(0.2), 2);
+    expect(app.querySelector<HTMLSelectElement>('[data-key="zoom"]')!.value).toBe(String(scale()));
+    wheel(false);
+    expect(scale()).toBeCloseTo(0.75 * Math.exp(0.2), 2);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', ctrlKey: true }));
+    expect(scale()).toBe(1);
+    const fromFrame = (data: unknown, source: Window | null = frame.contentWindow) =>
+      window.dispatchEvent(new MessageEvent('message', { data, source }));
+    fromFrame({ type: 'blacklight-preview-zoom', key: 'in' });
+    expect(scale()).toBe(1.25);
+    fromFrame({ type: 'blacklight-preview-zoom', deltaY: 100, x: 10, y: 10 });
+    expect(scale()).toBeCloseTo(1.25 * Math.exp(-0.2), 2);
+    // Only the frame may zoom the panel.
+    fromFrame({ type: 'blacklight-preview-zoom', key: 'reset' }, window);
+    expect(scale()).toBeCloseTo(1.25 * Math.exp(-0.2), 2);
+    change(app.querySelector('[data-key="zoom"]'), 'fit');
   });
 
   it("UI preview of a scene's screen: shown in its scene, or alone on request", async () => {

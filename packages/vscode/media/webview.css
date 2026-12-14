@@ -420,6 +420,10 @@ button .codicon {
   align-items: flex-start;
   justify-content: flex-start;
 }
+/* Zoomed: a frame smaller than the stage stays centered, a larger one scrolls from its edges. */
+.preview-stage--scroll .preview-device {
+  margin: auto;
+}
 .preview-device {
   position: relative;
   flex: none;

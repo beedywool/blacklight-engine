@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
-import { declaredProps, emulateTouch, installPreview, variantProps } from '../src/preview';
+import {
+  declaredProps,
+  emulateTouch,
+  forwardZoomGestures,
+  installPreview,
+  variantProps,
+} from '../src/preview';
 import { installUi, settle } from './helpers';
 
 const Badge = defineComponent({
@@ -42,6 +48,49 @@ describe('installPreview', () => {
     // Other queries go to the real matchMedia.
     expect(fake.matchMedia('(min-width: 600px)').media).toBe('(min-width: 600px)');
     expect(fake.matchMedia('(min-width: 600px)').matches).toBe(false);
+  });
+
+  it('hands Ctrl + wheel and the zoom keys to the panel, and leaves other input to the component', () => {
+    const listeners: Record<string, (event: Event) => void> = {};
+    const posted: unknown[] = [];
+    const parent = { postMessage: (message: unknown) => posted.push(message) };
+    const page = {
+      parent,
+      addEventListener: (type: string, listener: (event: Event) => void) =>
+        (listeners[type] = listener),
+    } as unknown as Window;
+    forwardZoomGestures(page);
+    const event = (fields: Record<string, unknown>) => {
+      let prevented = false;
+      return {
+        ...fields,
+        preventDefault: () => (prevented = true),
+        stopPropagation: () => undefined,
+        get defaultPrevented() {
+          return prevented;
+        },
+      } as unknown as Event;
+    };
+    const plain = event({ deltaY: 100, deltaMode: 0, ctrlKey: false, metaKey: false });
+    listeners.wheel!(plain);
+    expect(posted).toEqual([]);
+    expect(plain.defaultPrevented).toBe(false);
+    const pinch = event({ deltaY: -3, deltaMode: 1, ctrlKey: true, clientX: 10, clientY: 20 });
+    listeners.wheel!(pinch);
+    expect(pinch.defaultPrevented).toBe(true);
+    expect(posted.at(-1)).toEqual({ type: 'blacklight-preview-zoom', deltaY: -48, x: 10, y: 20 });
+    listeners.keydown!(event({ key: '=', ctrlKey: true }));
+    listeners.keydown!(event({ key: '0', metaKey: true }));
+    expect(posted.slice(-2)).toEqual([
+      { type: 'blacklight-preview-zoom', key: 'in' },
+      { type: 'blacklight-preview-zoom', key: 'reset' },
+    ]);
+    listeners.keydown!(event({ key: '-' }));
+    expect(posted).toHaveLength(3);
+    // A page that is not in a frame listens to nothing.
+    const alone = { addEventListener: () => assert.fail('listened') } as unknown as Window;
+    (alone as { parent: Window }).parent = alone;
+    forwardZoomGestures(alone);
   });
 
   it('gives required props a placeholder without a preview file, and slots from $slots', async () => {

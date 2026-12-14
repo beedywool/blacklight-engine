@@ -1,6 +1,9 @@
 // Component preview: one .vue file in a frame, a scene's screen in its scene or any component alone,
 // its prop variants from the .preview.ts file, its focus states (each focusable element in turn), and
-// the screen sizes it must fit. The frame renders at the device's size and is scaled to the panel.
+// the screen sizes it must fit. The frame renders at the device's size and is scaled to the panel,
+// or zoomed: the zoom buttons and menu, Ctrl/Cmd + wheel (a trackpad pinch) around the pointer, and
+// Ctrl/Cmd + =, -, 0. The game page hands over the gestures made over the component (its frame is
+// of another origin, so this page does not see them).
 import type { UiPreviewState } from '../src/panels';
 import { connect, h, memory, send } from './common';
 
@@ -15,6 +18,13 @@ const ui = memory({ cycle: false, device: 'game', zoom: 'fit', portrait: false }
 let state: UiPreviewState | undefined;
 let frame: HTMLIFrameElement | undefined;
 let timer: ReturnType<typeof setInterval> | undefined;
+/** The scale the frame is drawn at, whether fitted or zoomed. */
+let scale = 1;
+
+/** The zoom menu's levels; the buttons and the shortcuts step through them. */
+const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
+const MIN_ZOOM = 0.05;
+const MAX_ZOOM = 8;
 
 function devices(current: UiPreviewState | undefined): Device[] {
   const game = current?.resolution ?? { width: 1920, height: 1080 };
@@ -100,7 +110,7 @@ function fit(): void {
   if (chosen.id === 'fill') [width, height] = [Math.max(1, box.width), Math.max(1, box.height)];
   else if (ui.portrait) [width, height] = [height, width];
   const fitScale = Math.min((box.width - 16) / width, (box.height - 16) / height);
-  const scale = ui.zoom === 'fit' ? Math.max(0.05, fitScale) : Number(ui.zoom);
+  scale = ui.zoom === 'fit' ? Math.max(MIN_ZOOM, fitScale) : Number(ui.zoom) || 1;
   frame.style.width = `${width}px`;
   frame.style.height = `${height}px`;
   frame.style.transform = `scale(${scale})`;
@@ -116,13 +126,103 @@ function fit(): void {
 }
 new ResizeObserver(fit).observe(stage);
 
+const percent = (value: number) => `${Math.round(value * 100)} %`;
+
+/**
+ * Zooms to `next` (or back to fitting the stage), keeping the point under `anchor` (page
+ * coordinates) where it is, as image viewers do; without an anchor, around the stage's center.
+ */
+function zoom(next: number | 'fit', anchor?: { x: number; y: number }): void {
+  const before = device.getBoundingClientRect();
+  const old = scale;
+  ui.zoom =
+    next === 'fit'
+      ? 'fit'
+      : String(Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next)) * 1000) / 1000);
+  fit();
+  if (next !== 'fit' && old > 0) {
+    const box = stage.getBoundingClientRect();
+    const at = anchor ?? { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    const after = device.getBoundingClientRect();
+    stage.scrollLeft += after.left + ((at.x - before.left) / old) * scale - at.x;
+    stage.scrollTop += after.top + ((at.y - before.top) / old) * scale - at.y;
+  }
+  if (state) toolbar(state);
+}
+
+/** One step of the zoom menu in or out from the scale on screen (a fitted one included). */
+function step(direction: 1 | -1, anchor?: { x: number; y: number }): void {
+  const next =
+    direction > 0
+      ? ZOOM_STEPS.find((s) => s > scale * 1.001)
+      : ZOOM_STEPS.findLast((s) => s < scale * 0.999);
+  zoom(next ?? (direction > 0 ? MAX_ZOOM : MIN_ZOOM), anchor);
+}
+
+/** A wheel step (pixels, negative in): smooth for a trackpad pinch, about 10 % for a mouse notch. */
+function wheel(deltaY: number, anchor: { x: number; y: number }): void {
+  zoom(scale * Math.exp(-Math.max(-100, Math.min(100, deltaY)) * 0.002), anchor);
+}
+
+function shortcut(key: 'in' | 'out' | 'reset'): void {
+  if (key === 'reset') zoom(1);
+  else step(key === 'in' ? 1 : -1);
+}
+
+stage.addEventListener(
+  'wheel',
+  (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    wheel(event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1), {
+      x: event.clientX,
+      y: event.clientY,
+    });
+  },
+  { passive: false },
+);
+window.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const key = ({ '=': 'in', '+': 'in', '-': 'out', _: 'out', '0': 'reset' } as const)[
+    event.key as '='
+  ];
+  if (!key || (event.target as HTMLElement | null)?.closest?.('input, textarea')) return;
+  event.preventDefault();
+  shortcut(key);
+});
+// Gestures made over the component, from the game page in the frame (`forwardZoomGestures`).
+window.addEventListener(
+  'message',
+  (
+    event: MessageEvent<{ type?: string; deltaY?: number; x?: number; y?: number; key?: string }>,
+  ) => {
+    const data = event.data;
+    if (!frame || event.source !== frame.contentWindow || data?.type !== 'blacklight-preview-zoom')
+      return;
+    if (data.key === 'in' || data.key === 'out' || data.key === 'reset') shortcut(data.key);
+    else if (typeof data.deltaY === 'number') {
+      const rect = frame.getBoundingClientRect();
+      wheel(data.deltaY, {
+        x: rect.left + (Number(data.x) || 0) * scale,
+        y: rect.top + (Number(data.y) || 0) * scale,
+      });
+    }
+  },
+);
+
 function toolbar(current: UiPreviewState): void {
   const zooms = [
-    { value: 'fit', label: 'Fit' },
-    { value: '0.25', label: '25 %' },
-    { value: '0.5', label: '50 %' },
-    { value: '1', label: '100 %' },
+    { value: 'fit', label: ui.zoom === 'fit' ? `Fit · ${percent(scale)}` : 'Fit' },
+    ...ZOOM_STEPS.map((s) => ({ value: String(s), label: percent(s) })),
   ];
+  // A zoom reached with the wheel is between two levels: the menu shows it as it is.
+  if (ui.zoom !== 'fit' && !ZOOM_STEPS.includes(Number(ui.zoom))) {
+    const above = zooms.findIndex((z) => z.value !== 'fit' && Number(z.value) > Number(ui.zoom));
+    zooms.splice(above < 0 ? zooms.length : above, 0, {
+      value: ui.zoom,
+      label: percent(Number(ui.zoom)),
+    });
+  }
   const parts: Node[] = [
     select(
       'device',
@@ -135,7 +235,11 @@ function toolbar(current: UiPreviewState): void {
       ui.portrait = !ui.portrait;
       fit();
     }),
-    select('zoom', 'Zoom', zooms, ui.zoom, (value) => ((ui.zoom = value), fit())),
+    iconButton('zoom-out', 'Zoom out (Ctrl + -)', () => step(-1)),
+    select('zoom', 'Zoom (Ctrl + wheel, Ctrl + 0 for 100 %)', zooms, ui.zoom, (value) =>
+      zoom(value === 'fit' ? 'fit' : Number(value)),
+    ),
+    iconButton('zoom-in', 'Zoom in (Ctrl + =)', () => step(1)),
     mobileButton(current),
   ];
   if (current.scene)

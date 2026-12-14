@@ -119,6 +119,8 @@ const previewMode =
 if (preview && new URLSearchParams(location.search).has('blacklight-preview-touch')) {
   (await import('@blacklight/ui/preview')).emulateTouch();
 }
+// Ctrl/Cmd + wheel and the zoom keys over the component zoom the preview panel, not the page.
+if (preview) (await import('@blacklight/ui/preview')).forwardZoomGestures();
 
 `
     : ''

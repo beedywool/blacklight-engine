@@ -474,6 +474,71 @@ const TOUCH_MEDIA: [RegExp, boolean][] = [
   [/^\(\s*(any-)?hover\s*:\s*hover\s*\)$/, false],
 ];
 
+/** Message the preview page posts to the panel around it for a zoom gesture made over the component. */
+export interface PreviewZoomMessage {
+  /** Tells this message from the others the panel receives. */
+  type: 'blacklight-preview-zoom';
+  /** A Ctrl/Cmd + wheel (or trackpad pinch) step, in pixels; negative zooms in. */
+  deltaY?: number;
+  /** Where the pointer was across the page, in CSS pixels (the panel zooms around it). */
+  x?: number;
+  /** Where the pointer was down the page, in CSS pixels. */
+  y?: number;
+  /** A zoom shortcut: `in` (Ctrl/Cmd + =), `out` (Ctrl/Cmd + -) or `reset` (Ctrl/Cmd + 0). */
+  key?: 'in' | 'out' | 'reset';
+}
+
+const ZOOM_KEYS: Record<string, PreviewZoomMessage['key']> = {
+  '=': 'in',
+  '+': 'in',
+  '-': 'out',
+  _: 'out',
+  '0': 'reset',
+};
+
+/**
+ * Hands zoom gestures made over the component to the panel that frames the page: the panel's
+ * document cannot see wheel or key events inside a frame of another origin. Only Ctrl/Cmd + wheel
+ * (a trackpad pinch is one) and Ctrl/Cmd + `=`, `-`, `0` are taken; the component keeps every
+ * other wheel and key. Does nothing when the page is not in a frame.
+ *
+ * @example
+ * ```ts
+ * if (new URLSearchParams(location.search).has('blacklight-preview')) forwardZoomGestures();
+ * ```
+ */
+export function forwardZoomGestures(target: Window = window): void {
+  if (target.parent === target) return;
+  const post = (message: PreviewZoomMessage) => target.parent.postMessage(message, '*');
+  target.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      // Lines and pages are turned into pixels so the panel deals with one unit.
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+      post({
+        type: 'blacklight-preview-zoom',
+        deltaY: event.deltaY * unit,
+        x: event.clientX,
+        y: event.clientY,
+      });
+    },
+    { capture: true, passive: false },
+  );
+  target.addEventListener(
+    'keydown',
+    (event) => {
+      const key = (event.ctrlKey || event.metaKey) && !event.altKey && ZOOM_KEYS[event.key];
+      if (!key) return;
+      event.preventDefault();
+      event.stopPropagation();
+      post({ type: 'blacklight-preview-zoom', key });
+    },
+    { capture: true },
+  );
+}
+
 /**
  * Makes the page look like a touch screen to scripts, for the preview's mobile view: 5 touch
  * points in `navigator.maxTouchPoints`, an `ontouchstart` on the window, and `matchMedia` answering
