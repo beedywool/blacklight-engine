@@ -3,6 +3,21 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.5.0 (2026-12-14)
+
+### modules, vscode, registry, cli
+
+- plugins show an image as their icon (55f05d4)
+
+### vscode
+
+- title-bar buttons no longer pass their argument as a filter or module source (36a72af)
+- write component preview files with sample props when needed (1993b6f)
+
+### vscode, core
+
+- Live Objects laid out like a game debugger, plugin icons, preview file question (33af861)
+
 ## 1.4.0 (2026-12-14)
 
 ### ui, vscode, cli

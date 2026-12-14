@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/physics",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Rigid-body physics for Blacklight Engine (Rapier 2D).",
   "license": "MIT",
   "type": "module",

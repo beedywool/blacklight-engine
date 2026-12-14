@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/module-telemetry",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Opt-in telemetry and crash reports for Blacklight Engine games, sent with the Sentry protocol.",
   "license": "MIT",
   "type": "module",
