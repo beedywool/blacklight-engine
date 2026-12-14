@@ -23,7 +23,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "icon.svg"
   ],
   "scripts": {
     "build": "tsup",
@@ -31,7 +32,7 @@
   },
   "blacklight": {
     "module": "sqlite",
-    "icon": "database",
+    "icon": "icon.svg",
     "engine": ">=0.0.0 <2.0.0",
     "platforms": [
       "web",

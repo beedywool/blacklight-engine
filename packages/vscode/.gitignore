@@ -4,3 +4,4 @@ schema/
 .vscode-test/
 *.vsix
 media/codicons/
+media/modules/

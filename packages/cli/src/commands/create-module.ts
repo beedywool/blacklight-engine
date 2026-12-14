@@ -40,6 +40,10 @@ function pascal(name: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+/** Image of a new module (the VS Code Plugins view shows it): a puzzle piece to replace. */
+const MODULE_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#262626"/><g fill="#bdbdbd"><rect x="6.5" y="11" width="15" height="15" rx="2.5"/><circle cx="14" cy="10" r="3.4"/><circle cx="22.5" cy="18.5" r="3.4"/></g></svg>\n';
+
 /** The files of a new module package, by relative path. */
 export function moduleFiles(options: CreateModuleOptions): Record<string, string> {
   const { name } = options;
@@ -66,7 +70,7 @@ export function moduleFiles(options: CreateModuleOptions): Record<string, string
         default: './dist/index.js',
       },
     },
-    files: ['dist'],
+    files: ['dist', 'icon.svg'],
     scripts: {
       build: 'tsup',
       dev: 'tsup --watch',
@@ -76,6 +80,7 @@ export function moduleFiles(options: CreateModuleOptions): Record<string, string
     },
     blacklight: {
       module: name,
+      icon: 'icon.svg',
       engine: `>=${version} <${major + 1}.0.0`,
       platforms: ['web', 'desktop', 'android', 'ios'],
       permissions: [],
@@ -198,6 +203,8 @@ allowBuilds:
   esbuild: true
 `,
     '.gitignore': 'node_modules/\ndist/\n*.tgz\n',
+    // A placeholder image for the VS Code Plugins view: replace it with the module's own.
+    'icon.svg': MODULE_ICON,
     'README.md': `# blacklight-module-${name}
 
 The \`${name}\` module for [Blacklight Engine](https://github.com/beedywool/blacklight-engine) games: \`game.modules${propertyAccess(name)}\`.

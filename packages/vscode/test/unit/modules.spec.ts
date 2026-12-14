@@ -132,7 +132,7 @@ describe('gameModules', () => {
     expect(by.hello!.problems[0]).toMatch(/not listed under `modules`/);
   });
 
-  it('gives each module an icon: declared, a file of its folder, official, or a default', () => {
+  it('finds the icon image of each module: declared, or an icon file of its folder', () => {
     pkg('blacklight-module-chat', {
       version: '0.2.0',
       blacklight: { module: 'chat', icon: 'media/chat.svg' },
@@ -142,18 +142,17 @@ describe('gameModules', () => {
       version: '0.3.0',
       blacklight: { module: 'hello', icon: 'rocket' },
     });
+    write('node_modules/blacklight-module-hello/icon.png', 'png');
     write('modules/score/icon.png', 'png');
     const by = Object.fromEntries(gameModules(ts, root).map((m) => [m.name, m.icon]));
-    expect(by.sqlite).toEqual({ codicon: 'database' });
-    expect(by.chat).toEqual({
-      file: join(root, 'node_modules/blacklight-module-chat/media/chat.svg'),
-    });
-    expect(by.hello).toEqual({ codicon: 'rocket' });
-    expect(by.score).toEqual({ file: join(root, 'modules/score/icon.png') });
-    expect(by.extra).toEqual({ codicon: 'extensions' });
-    expect(moduleIcon('chat', join(root, 'x'), '../../secret.svg')).toEqual({
-      codicon: 'extensions',
-    });
+    expect(by.chat).toBe(join(root, 'node_modules/blacklight-module-chat/media/chat.svg'));
+    // Not an image path: the icon file of the folder.
+    expect(by.hello).toBe(join(root, 'node_modules/blacklight-module-hello/icon.png'));
+    expect(by.score).toBe(join(root, 'modules/score/icon.png'));
+    // No image: the view shows the official module's or the default one.
+    expect(by.sqlite).toBeUndefined();
+    expect(by.extra).toBeUndefined();
+    expect(moduleIcon(join(root, 'x'), '../../secret.svg')).toBeUndefined();
   });
 });
 

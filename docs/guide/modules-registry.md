@@ -125,19 +125,20 @@ The manifest is the `blacklight` field of the package's `package.json`:
     "engine": "^1.0.0",
     "platforms": ["web", "desktop", "android", "ios"],
     "permissions": ["network"],
-    "dependencies": ["http"]
+    "dependencies": ["http"],
+    "icon": "icon.svg"
   }
 }
 ```
 
-| Field          | Required | Meaning                                                                                                           |
-| -------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `module`       | yes      | Module name; must match the package name.                                                                         |
-| `engine`       | yes      | Semver range of `@blacklight/core` versions the module works with (`^1.0.0`).                                     |
-| `platforms`    | yes      | Non-empty list of `web`, `desktop`, `android`, `ios`.                                                             |
-| `permissions`  | yes      | What the module does, shown before install (`[]` when nothing below applies).                                     |
-| `dependencies` | no       | Other modules it needs; `blacklight add` installs and configures them too. Each must be listed in the index.      |
-| `icon`         | no       | Its icon in the VS Code Plugins view: a codicon name (`database`) or the path of an `.svg`/`.png` in the package. |
+| Field          | Required | Meaning                                                                                                                                                  |
+| -------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `module`       | yes      | Module name; must match the package name.                                                                                                                |
+| `engine`       | yes      | Semver range of `@blacklight/core` versions the module works with (`^1.0.0`).                                                                            |
+| `platforms`    | yes      | Non-empty list of `web`, `desktop`, `android`, `ios`.                                                                                                    |
+| `permissions`  | yes      | What the module does, shown before install (`[]` when nothing below applies).                                                                            |
+| `dependencies` | no       | Other modules it needs; `blacklight add` installs and configures them too. Each must be listed in the index.                                             |
+| `icon`         | no       | Path of its icon image in the package (`.svg`, `.png`, `.jpg` or `.webp`, square, 32 px or more), shown in the VS Code Plugins view; list it in `files`. |
 
 | Permission  | Meaning                                                                                  |
 | ----------- | ---------------------------------------------------------------------------------------- |

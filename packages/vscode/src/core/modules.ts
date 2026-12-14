@@ -44,42 +44,31 @@ export interface ModuleEntry {
   /** What is wrong with it, in words that say how to fix it. */
   problems: string[];
   /**
-   * Its icon in the Plugins view: an absolute path to an image (`icon.svg` or `icon.png` of the
-   * module, or the file `blacklight.icon` names) or a codicon name (`database`).
+   * Absolute path of its icon image (`.svg`, `.png`, `.jpg` or `.webp`): the file `blacklight.icon`
+   * of its package.json names, else `icon.svg`/`icon.png` in its folder; absent when it has none
+   * (the Plugins view then shows the official module's image or a default one).
    */
-  icon: { file: string } | { codicon: string };
+  icon?: string;
 }
 
-/** Icons of the official modules, for versions that do not declare one. */
-export const MODULE_ICONS: Record<string, string> = {
-  http: 'globe',
-  sqlite: 'database',
-  'cloud-save': 'cloud-upload',
-  'accounts-oidc': 'account',
-  achievements: 'star-full',
-  telemetry: 'pulse',
-  discord: 'comment-discussion',
-};
+const IMAGE = /\.(svg|png|jpe?g|webp)$/i;
 
 /**
- * The icon of a module: `blacklight.icon` of its package.json (a codicon name, or a path to an
- * .svg/.png inside the package), else an `icon.svg`/`icon.png` in its folder, else the official
- * module's icon, else a puzzle piece.
+ * The icon image of a module: `blacklight.icon` of its package.json (a path inside the package),
+ * else an `icon.svg` or `icon.png` in its folder. A path that leaves the package, or that is not
+ * an image, is ignored.
  */
 export function moduleIcon(
-  name: string,
   folder: string | undefined,
   declared: string | undefined,
-): ModuleEntry['icon'] {
-  if (declared && folder && /\.(svg|png)$/i.test(declared)) {
+): string | undefined {
+  if (!folder) return undefined;
+  if (declared && IMAGE.test(declared)) {
     const file = join(folder, declared);
-    // A path that leaves the package is ignored: the view only shows the module's own files.
     const inside = relative(folder, file);
-    if (!inside.startsWith('..') && !isAbsolute(inside) && existsSync(file)) return { file };
-  } else if (declared && /^[a-z0-9-]+$/.test(declared)) return { codicon: declared };
-  for (const f of ['icon.svg', 'icon.png'])
-    if (folder && existsSync(join(folder, f))) return { file: join(folder, f) };
-  return { codicon: MODULE_ICONS[name] ?? 'extensions' };
+    if (!inside.startsWith('..') && !isAbsolute(inside) && existsSync(file)) return file;
+  }
+  return ['icon.svg', 'icon.png'].map((f) => join(folder, f)).find(existsSync);
 }
 
 interface PackageJson {
@@ -247,14 +236,13 @@ export function gameModules(ts: Ts, root: string): ModuleEntry[] {
       enabled: !!entry,
       ...(entry && { configText: entry.text, configLine: entry.line }),
       problems,
-      icon: moduleIcon(name, undefined, undefined),
     };
     if (localFile) {
       Object.assign(result, {
         source: 'game',
         folder: local,
         readme: readmeOf(local),
-        icon: moduleIcon(name, local, undefined),
+        ...(moduleIcon(local, undefined) && { icon: moduleIcon(local, undefined) }),
       });
     } else if (found) {
       const { json } = found;
@@ -268,7 +256,8 @@ export function gameModules(ts: Ts, root: string): ModuleEntry[] {
       if (json.blacklight?.permissions) result.permissions = json.blacklight.permissions;
       result.folder = found.folder;
       result.readme = readmeOf(found.folder);
-      result.icon = moduleIcon(name, found.folder, json.blacklight?.icon);
+      const icon = moduleIcon(found.folder, json.blacklight?.icon);
+      if (icon) result.icon = icon;
       if (!existsSync(found.folder))
         problems.push(
           `${found.name} is in package.json but not installed: run your package manager's install.`,

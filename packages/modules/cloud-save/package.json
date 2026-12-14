@@ -18,7 +18,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "icon.svg"
   ],
   "scripts": {
     "build": "tsup",
@@ -26,7 +27,7 @@
   },
   "blacklight": {
     "module": "cloud-save",
-    "icon": "cloud-upload",
+    "icon": "icon.svg",
     "engine": ">=0.0.0 <2.0.0",
     "platforms": [
       "web",

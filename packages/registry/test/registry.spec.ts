@@ -101,9 +101,15 @@ describe('manifest', () => {
       '`blacklight.platforms` contains "switch", which is not one of: web, desktop, android, ios.',
       '`blacklight.permissions` contains "netwrok", which is not one of: network, storage, native, accounts, telemetry. Did you mean "network"?',
       '`blacklight.dependencies` contains "Chat", which is not a module name',
-      '`blacklight.extra` is not a manifest field. Known fields: module, engine, platforms, permissions, dependencies.',
+      '`blacklight.extra` is not a manifest field. Known fields: module, engine, platforms, permissions, dependencies, icon.',
     ]);
     expect(validateManifest(undefined)[0]).toMatch(/no `blacklight` manifest/);
+    const base = { module: 'chat', engine: '^1.0.0', platforms: ['web'], permissions: [] };
+    expect(validateManifest({ ...base, icon: 'media/icon.svg' })).toEqual([]);
+    for (const icon of ['rocket', '../icon.svg', '/icon.png', 3])
+      expect(validateManifest({ ...base, icon })).toEqual([
+        expect.stringMatching(/^`blacklight.icon` must be the path of an image inside the package/),
+      ]);
     expect(validatePackage(pkg('blacklight-module-chat', 'talk'))).toEqual([
       '`blacklight.module` is "talk" but the package name says "chat"; make them equal',
     ]);

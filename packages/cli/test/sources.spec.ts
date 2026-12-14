@@ -389,7 +389,11 @@ describe('blacklight create-module', () => {
     );
     expect(validatePackage(pkg)).toEqual([]);
     expect(pkg.name).toBe('blacklight-module-high-scores');
-    expect(pkg.blacklight).toMatchObject({ module: 'high-scores', engine: '>=1.4.0 <2.0.0' });
+    expect(pkg.blacklight).toMatchObject({
+      module: 'high-scores',
+      icon: 'icon.svg',
+      engine: '>=1.4.0 <2.0.0',
+    });
     expect(pkg.devDependencies['@blacklight/core']).toBe(
       'https://github.com/beedywool/blacklight-engine/releases/download/v1.4.0/blacklight-core-1.4.0.tgz',
     );
@@ -402,6 +406,7 @@ describe('blacklight create-module', () => {
       'tsup.config.ts',
       'README.md',
       '.gitignore',
+      'icon.svg',
     ]) {
       expect(existsSync(join(dir, file))).toBe(true);
     }

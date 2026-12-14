@@ -57,6 +57,8 @@ export interface ModuleManifest {
   permissions: ModulePermission[];
   /** Other modules this one needs; `blacklight add` installs them too. */
   dependencies?: string[];
+  /** Path of its icon image inside the package (`icon.svg`), shown by the VS Code extension. */
+  icon?: string;
 }
 
 /** The fields of a `package.json` the registry reads. */
@@ -89,7 +91,7 @@ export interface PackageJson {
   [key: string]: unknown;
 }
 
-const MANIFEST_KEYS = ['module', 'engine', 'platforms', 'permissions', 'dependencies'];
+const MANIFEST_KEYS = ['module', 'engine', 'platforms', 'permissions', 'dependencies', 'icon'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -249,6 +251,18 @@ export function validateManifest(manifest: unknown): string[] {
         }
       }
     }
+  }
+  const { icon } = manifest;
+  if (
+    icon !== undefined &&
+    (typeof icon !== 'string' ||
+      !/\.(svg|png|jpe?g|webp)$/i.test(icon) ||
+      icon.startsWith('/') ||
+      icon.split(/[\\/]/).includes('..'))
+  ) {
+    issues.push(
+      '`blacklight.icon` must be the path of an image inside the package (.svg, .png, .jpg or .webp), e.g. "icon.svg"; list the file in `files` too',
+    );
   }
   for (const key of Object.keys(manifest)) {
     if (!MANIFEST_KEYS.includes(key)) {

@@ -2919,6 +2919,7 @@ interface ModuleDetail extends ModuleSummary
 interface ModuleManifest
   dependencies?: string[]
   engine: string
+  icon?: string
   module: string
   permissions: ("network" | "storage" | "native" | "accounts" | "telemetry")[]
   platforms: ("desktop" | "android" | "web" | "ios")[]

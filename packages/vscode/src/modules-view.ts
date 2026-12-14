@@ -3,13 +3,7 @@ import { join } from 'node:path';
 import * as ts from 'typescript';
 import * as vscode from 'vscode';
 import { setConfigValue } from './core/config';
-import {
-  cliCommand,
-  gameModules,
-  MODULE_ICONS,
-  type ModuleEntry,
-  type ModuleSource,
-} from './core/modules';
+import { cliCommand, gameModules, type ModuleEntry, type ModuleSource } from './core/modules';
 
 export { cliCommand };
 import { CONFIG_FILES } from './core/project';
@@ -106,6 +100,19 @@ export class ModuleDecorations implements vscode.FileDecorationProvider {
   }
 }
 
+/**
+ * The image of a module without its own: the official module's (copied from the module packages
+ * into `media/modules/` at build, `media/module-<name>.svg` for those outside this repository),
+ * else a puzzle piece.
+ */
+export function moduleImage(extension: vscode.Uri, name: string): vscode.Uri {
+  for (const path of [`media/modules/${name}.svg`, `media/module-${name}.svg`]) {
+    const file = vscode.Uri.joinPath(extension, path);
+    if (existsSync(file.fsPath)) return file;
+  }
+  return vscode.Uri.joinPath(extension, 'media', 'module-default.svg');
+}
+
 /** Whether the game's installed CLI has `blacklight remove`. */
 function cliCanRemove(root: string): boolean {
   const cli = join(root, 'node_modules', '@blacklight', 'cli', 'dist', 'cli.js');
@@ -124,7 +131,11 @@ export class PluginsTree implements vscode.TreeDataProvider<PluginNode>, vscode.
   startError: string | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
-  constructor(private readonly live: LiveGame) {
+  constructor(
+    private readonly live: LiveGame,
+    /** The extension's folder: the images of official modules and the default one. */
+    private readonly extension: vscode.Uri,
+  ) {
     this.disposables.push(this.changed);
     live.onDidChange(() => this.refresh());
   }
@@ -190,8 +201,7 @@ export class PluginsTree implements vscode.TreeDataProvider<PluginNode>, vscode.
       .filter(Boolean)
       .join(' · ');
     // The module's own icon; its status is a badge and a colour on the name (ModuleDecorations).
-    item.iconPath =
-      'file' in m.icon ? vscode.Uri.file(m.icon.file) : new vscode.ThemeIcon(m.icon.codicon);
+    item.iconPath = m.icon ? vscode.Uri.file(m.icon) : moduleImage(this.extension, m.name);
     item.resourceUri = vscode.Uri.from({
       scheme: MODULE_SCHEME,
       path: `/${m.name}`,
@@ -329,12 +339,13 @@ function runInTerminal(root: string, command: string): vscode.Terminal {
 }
 
 /** What "Add Module…" installs: a registry name, a folder, a .tgz, a git URL or an npm package. */
-async function pickModuleSource(): Promise<string | undefined> {
+async function pickModuleSource(extension: vscode.Uri): Promise<string | undefined> {
   type Pick = vscode.QuickPickItem & { value?: string; ask?: 'folder' | 'tgz' | 'text' };
   const items: Pick[] = [
     { label: 'Official modules', kind: vscode.QuickPickItemKind.Separator },
     ...OFFICIAL_MODULES.map((m) => ({
-      label: `$(${MODULE_ICONS[m.name] ?? 'extensions'}) ${m.name}`,
+      label: m.name,
+      iconPath: moduleImage(extension, m.name),
       description: m.detail,
       value: m.name,
     })),
@@ -375,7 +386,7 @@ async function pickModuleSource(): Promise<string | undefined> {
 
 /** The Plugins view and its commands. */
 export function registerPlugins(context: vscode.ExtensionContext, live: LiveGame): PluginsTree {
-  const tree = new PluginsTree(live);
+  const tree = new PluginsTree(live, context.extensionUri);
   const view = vscode.window.createTreeView('blacklight.modules', {
     treeDataProvider: tree,
     showCollapseAll: true,
@@ -400,7 +411,8 @@ export function registerPlugins(context: vscode.ExtensionContext, live: LiveGame
         const root = gameRoot();
         // The view title button passes its own argument: only a string names a source.
         const value =
-          (typeof source === 'string' ? source : undefined) ?? (await pickModuleSource());
+          (typeof source === 'string' ? source : undefined) ??
+          (await pickModuleSource(context.extensionUri));
         if (!value) return undefined;
         const command = cliCommand(root, ['add', value.trim()]);
         runInTerminal(root, command);
