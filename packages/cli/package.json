@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/cli",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "The `blacklight` command: create, dev, build.",
   "license": "MIT",
   "type": "module",

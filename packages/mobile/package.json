@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/mobile",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Android and iOS platform for Blacklight Engine (Capacitor): files, secure storage, SQLite, haptics, lifecycle, achievements.",
   "license": "MIT",
   "type": "module",

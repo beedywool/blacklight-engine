@@ -3,6 +3,12 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.4.0 (2026-12-14)
+
+### ui, vscode, cli
+
+- component preview zooms in and out (236501b)
+
 ## 1.3.0 (2026-12-14)
 
 ### ui, vscode, cli
