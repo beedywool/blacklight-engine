@@ -1,6 +1,15 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { validatePackage, type PackageJson } from '@blacklight/registry';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createModule, moduleFiles, MODULE_TOOL_VERSIONS } from '../src/commands/create-module';
@@ -8,6 +17,7 @@ import { addAnyModule, addModuleFrom, removeModule } from '../src/commands/regis
 import { spawnSync } from 'node:child_process';
 import {
   allowGitBuild,
+  folderSpec,
   gitCloneTarget,
   moduleSource,
   peekGitPackage,
@@ -170,11 +180,29 @@ describe('removeFromConfig', () => {
   });
 });
 
+describe('folderSpec', () => {
+  it('links a folder relative to the game, symlinks resolved on both sides', () => {
+    // macOS: the temp folder is /var/..., a symlink to /private/var/...; the game is named
+    // through the symlink, the module by its real path, as sourceFolder returns it.
+    const real = temp();
+    const link = join(temp(), 'link');
+    symlinkSync(real, link, 'junction');
+    mkdirSync(join(real, 'game'));
+    mkdirSync(join(real, 'mod'));
+    expect(folderSpec('pnpm', join(link, 'game'), realpathSync(join(real, 'mod')))).toBe(
+      'link:../mod',
+    );
+    expect(folderSpec('npm', join(real, 'game'), join(real, 'game', 'modules', 'x'))).toBe(
+      'file:./modules/x',
+    );
+  });
+});
+
 describe('blacklight add <source>', () => {
   it('links a module folder, configures it and finds it by its manifest', async () => {
     const root = game();
     const folder = moduleFolder(modulePackage('my-mii', 'mii'));
-    const spec = `link:${relative(root, folder)}`;
+    const spec = `link:${relative(root, folder).replaceAll('\\', '/')}`;
     const pm = fakePm(root, { [`my-mii@${spec}`]: modulePackage('my-mii', 'mii') });
     const lines: string[] = [];
     const result = await addAnyModule({
@@ -419,7 +447,7 @@ describe('blacklight create-module', () => {
   it('links a checkout, and pins the tools of the engine', () => {
     const files = moduleFiles({ name: 'chat', link: '/work/engine' });
     expect(JSON.parse(files['package.json']!).devDependencies['@blacklight/core']).toBe(
-      'link:/work/engine/packages/core',
+      `link:${join(resolve('/work/engine'), 'packages', 'core').replaceAll('\\', '/')}`,
     );
     const root = readJson<{ devDependencies: Record<string, string> }>(
       join(__dirname, '../../../package.json'),

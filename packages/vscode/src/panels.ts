@@ -260,14 +260,23 @@ export class UiPreviewController extends Controller<UiPreviewState> {
     );
     const uri = previewUri(this.file);
     const document = await vscode.workspace.openTextDocument(uri);
-    const text = addPropsToVariant(ts, document.getText(), this.shown.variant, props);
+    // An open editor without unsaved changes can lag behind the file on disk (changed by
+    // another program a moment ago); editing it then fails, so the file itself is rewritten.
+    const source = document.isDirty
+      ? document.getText()
+      : new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+    const text = addPropsToVariant(ts, source, this.shown.variant, props);
     if (text === undefined) {
       throw new Error(
         `The variant "${this.shown.variant}" of ${this.shown.previewFile} is not an object literal: add ${[...missing].join(', ')} by hand.`,
       );
     }
-    await replaceDocument(document, text);
-    await document.save();
+    if (document.isDirty) {
+      await replaceDocument(document, text);
+      await document.save();
+    } else {
+      await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(text));
+    }
     return props.map((p) => p.name);
   }
 

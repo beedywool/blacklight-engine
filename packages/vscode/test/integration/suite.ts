@@ -502,7 +502,11 @@ test('Live UI component preview with simulated focus states', async () => {
     'ui.focus': ({ index }) => ((focused = Number(index)), { index }),
   });
   await waitFor(() => preview.state().ready, 'the screen to open in the frame game');
-  equal(game.calls[0], { method: 'preview.show', params: {} }, 'component shown alone');
+  equal(
+    game.calls[0],
+    { method: 'preview.show', params: { background: 'checker' } },
+    'component shown alone',
+  );
   equal(preview.state().variants, ['default', 'paused'], 'prop variants listed');
   equal(
     preview.state().focusables.map((f) => f.label),

@@ -126,7 +126,10 @@ export interface PackageManagerCommands {
 
 /** How a folder is referenced in `package.json`: linked, so a rebuild of the module is picked up at once. */
 export function folderSpec(pm: string, root: string, folder: string): string {
-  const path = relative(root, folder).replaceAll('\\', '/') || '.';
+  // `sourceFolder` resolves symlinks; the game folder must be resolved the same way, or a path
+  // behind one (macOS's /var is /private/var) climbs to the root and back down.
+  const base = existsSync(root) ? realpathSync(root) : root;
+  const path = relative(base, folder).replaceAll('\\', '/') || '.';
   const shown = isAbsolute(path) || path.startsWith('.') ? path : `./${path}`;
   return `${pm === 'npm' || pm === 'bun' ? 'file' : 'link'}:${shown}`;
 }

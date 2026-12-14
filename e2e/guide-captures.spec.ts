@@ -323,11 +323,16 @@ test('every step of the installation and getting-started guides, captured', asyn
 
       // The Blacklight view and the completion of action names.
       await activity('Blacklight').click();
-      await expect(code.locator('.sidebar .title-label')).toContainText('Live Objects');
+      // The container holds two views (Plugins, Live Objects): each has its own pane header.
+      const objectsHeader = code.locator('.pane-header', { hasText: 'Live Objects' });
+      await expect(code.locator('.sidebar').locator(objectsHeader)).toBeVisible();
+      if ((await objectsHeader.getAttribute('aria-expanded')) === 'false')
+        await objectsHeader.click();
       // The game is still open in the browser: the view lists the objects of its scene.
-      await expect(code.locator('.sidebar .monaco-list')).toContainText('3 objects', {
-        timeout: 30_000,
-      });
+      const objects = code
+        .locator('.sidebar .pane', { has: objectsHeader })
+        .locator('.monaco-list');
+      await expect(objects).toContainText('3 objects', { timeout: 30_000 });
       await openFile(code, 'title.scene.ts');
       await complete(code, 30, "if (this.input.pressed('", ['confirm', 'jump', 'pause']);
       save('vscode-actions.png', await code.screenshot());
