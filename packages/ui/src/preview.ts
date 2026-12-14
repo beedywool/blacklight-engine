@@ -3,12 +3,33 @@
 // other component alone, without a scene. The engine and the UI layer run either way, so
 // components that use the game, the theme, i18n or focus work as in the game.
 import type { Game, SceneName } from '@blacklight/core';
-import { defineComponent, h, markRaw, onErrorCaptured, ref, type Component } from 'vue';
+import {
+  defineComponent,
+  h,
+  markRaw,
+  onErrorCaptured,
+  ref,
+  type Component,
+  type VNodeChild,
+} from 'vue';
 import { UiRuntime, type ScreenHandle } from './runtime';
 import { themeNames } from './theme';
 
-/** Props of one preview variant, by prop name. */
+/**
+ * Props of one preview variant, by prop name. The key `$slots` is not a prop: it gives the
+ * component's slots, each a text or a render function (`{ $slots: { default: 'Play' } }`).
+ */
 export type PreviewProps = Record<string, unknown>;
+
+/** A prop the component declares, as its compiled runtime declaration says. */
+export interface PreviewProp {
+  /** The prop's name, as the component declares it. */
+  name: string;
+  /** The prop's type, `any` when not declared (or several). */
+  type: 'string' | 'number' | 'boolean' | 'array' | 'object' | 'function' | 'any';
+  /** Whether the component requires it (no `?` in `defineProps`). */
+  required: boolean;
+}
 
 /**
  * How the component is shown: `scene` runs the scene the screen belongs to (its canvas, and the
@@ -38,6 +59,14 @@ export interface PreviewState {
   scene?: string;
   /** The scene opened the component itself: its props are the scene's, not a variant's. */
   fromScene: boolean;
+  /** The props the component declares. */
+  props: PreviewProp[];
+  /**
+   * Required props the variant does not give (all of them without a preview file): the preview
+   * gives each a placeholder (the prop's name for a string, 1, false, an empty array or object, a
+   * function doing nothing) so the component renders instead of failing.
+   */
+  placeholders: string[];
 }
 
 /** What {@link ComponentPreview.show} may change besides the variant. */
@@ -62,7 +91,8 @@ const SCENE_WAIT_MS = 8000;
  * the game; when the scene does not open it, the preview opens it over the scene. Any other
  * component, or any component with `mode: 'alone'`, is shown alone, centered on a neutral
  * background. Props, when the preview opens the component, come from the file next to it named
- * `<Component>.preview.ts`. Each export of that file is a variant: an object of props.
+ * `<Component>.preview.ts`. Each export of that file is a variant: an object of props (and its
+ * slots under `$slots`). A required prop a variant does not give gets a placeholder value.
  *
  * ```ts
  * // ui/components/FramePlayer.preview.ts
@@ -157,6 +187,8 @@ export async function installPreview(
       const name = variant ?? current;
       current = variants[name] ? name : names[0]!;
       const component = ((await loader()) as { default: Component }).default;
+      const declared = declaredProps(component);
+      const { props, slots, placeholders } = variantProps(declared, variants[current]!);
       const state = (fromScene: boolean): PreviewState => ({
         path,
         previewFile,
@@ -168,6 +200,8 @@ export async function installPreview(
         mode,
         ...(scene && { scene }),
         fromScene,
+        props: declared,
+        placeholders: fromScene ? [] : placeholders,
       });
       if (mode === 'scene') {
         sceneOpened ??= (async () => {
@@ -188,7 +222,7 @@ export async function installPreview(
         closeOnBack: false,
       } as const;
       const opened = runtime.global.open(
-        frame(component, variants[current]!, previewLoader ? undefined : previewFile),
+        frame(component, props, slots, previewLoader ? undefined : previewFile),
         {},
         options,
       );
@@ -276,8 +310,102 @@ function closed(path: string, again: () => void): Component {
   );
 }
 
+/**
+ * The props a component declares, from its runtime declaration (what `defineProps` compiles to).
+ * Used by the preview; exported for its tests.
+ * @internal
+ */
+export function declaredProps(component: Component): PreviewProp[] {
+  const raw = (component as { props?: unknown }).props;
+  if (Array.isArray(raw)) {
+    return raw.map((name) => ({ name: String(name), type: 'any', required: false }));
+  }
+  if (!raw || typeof raw !== 'object') return [];
+  return Object.entries(raw as Record<string, unknown>).map(([name, option]) => {
+    const declared =
+      option && typeof option === 'object' && !Array.isArray(option)
+        ? (option as { type?: unknown; required?: boolean })
+        : { type: option };
+    const types = (Array.isArray(declared.type) ? declared.type : [declared.type]).filter(
+      (type) => type !== undefined && type !== null,
+    );
+    const type =
+      types.length === 1 ? (PROP_TYPES.get(types[0] as PropConstructor) ?? 'any') : 'any';
+    return { name, type, required: declared.required === true };
+  });
+}
+
+type PropConstructor =
+  | StringConstructor
+  | NumberConstructor
+  | BooleanConstructor
+  | ArrayConstructor
+  | ObjectConstructor
+  | FunctionConstructor;
+const PROP_TYPES = new Map<PropConstructor, PreviewProp['type']>([
+  [String, 'string'],
+  [Number, 'number'],
+  [Boolean, 'boolean'],
+  [Array, 'array'],
+  [Object, 'object'],
+  [Function, 'function'],
+]);
+
+/** A value a required prop gets when the variant does not give it. */
+function placeholder(prop: PreviewProp): unknown {
+  switch (prop.type) {
+    case 'number':
+      return 1;
+    case 'boolean':
+      return false;
+    case 'array':
+      return [];
+    case 'object':
+      return {};
+    case 'function':
+      return () => undefined;
+    default:
+      return prop.name;
+  }
+}
+
+/**
+ * A variant's props with placeholders for the required ones it lacks, and its slots apart. Used by
+ * the preview; exported for its tests.
+ * @internal
+ */
+export function variantProps(
+  declared: PreviewProp[],
+  variant: PreviewProps,
+): { props: PreviewProps; slots: PreviewSlots; placeholders: string[] } {
+  const { $slots, ...given } = variant;
+  const props: PreviewProps = { ...given };
+  const placeholders: string[] = [];
+  for (const prop of declared) {
+    if (prop.required && props[prop.name] === undefined) {
+      props[prop.name] = placeholder(prop);
+      placeholders.push(prop.name);
+    }
+  }
+  const slots: PreviewSlots = {};
+  if ($slots && typeof $slots === 'object') {
+    for (const [name, slot] of Object.entries($slots as Record<string, unknown>)) {
+      slots[name] = typeof slot === 'function' ? (slot as () => VNodeChild) : () => String(slot);
+    }
+  }
+  return { props, slots, placeholders };
+}
+
+/** Slots of a previewed component, by name: what a variant's `$slots` becomes. */
+export type PreviewSlots = Record<string, () => VNodeChild>;
+
 /** The component centered, its render errors shown in place instead of a blank page. */
-function frame(component: Component, props: PreviewProps, missingFile?: string): Component {
+function frame(
+  component: Component,
+  props: PreviewProps,
+  slots: PreviewSlots,
+  missingFile?: string,
+): Component {
   return markRaw(
     defineComponent({
       name: 'BlacklightPreview',
@@ -303,13 +431,20 @@ function frame(component: Component, props: PreviewProps, missingFile?: string):
                   },
                   `${error.value}${
                     missingFile
-                      ? `\n\nThe component may need props: give them in ${missingFile}, e.g.\nexport default { title: 'Hello' };`
+                      ? `\n\nThe component may need other props: give them in ${missingFile}, e.g.\nexport default { ${exampleOf(props)} };`
                       : ''
                   }`,
                 )
-              : h(component, props),
+              : h(component, props, slots),
           );
       },
     }),
   );
+}
+
+/** A preview file line for the props shown: `frames: [], fps: 1`. */
+function exampleOf(props: PreviewProps): string {
+  const names = Object.keys(props);
+  if (names.length === 0) return "title: 'Hello'";
+  return names.map((name) => `${name}: ${JSON.stringify(props[name]) ?? '() => {}'}`).join(', ');
 }

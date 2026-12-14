@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventBus } from '../src/events';
 import { WebPlatform } from '../src/platform';
 import type { CloudSaveProvider, SaveConfig, SavePayload } from '../src/save/index';
@@ -405,5 +405,67 @@ describe('save config', () => {
       interval: 30,
       onSceneChange: false,
     });
+  });
+});
+
+describe('save thumbnails', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('renders the screen straight at the thumbnail size, not the whole frame read back', async () => {
+    const drawn: unknown[] = [];
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: (...args: unknown[]) => drawn.push(args) }),
+        toDataURL: () => 'data:image/jpeg;base64,TH',
+      }),
+    });
+    const requests: unknown[] = [];
+    const stage = {};
+    const screen = { x: 0, y: 0, width: 1920, height: 1080 };
+    const app = {
+      stage,
+      screen,
+      renderer: {
+        extract: {
+          canvas: (options: unknown) => {
+            requests.push(options);
+            return { width: 320, height: 180 };
+          },
+        },
+      },
+    };
+    const events = new EventBus<{ step: { step: number }; scene: { name: string } }>();
+    const manager = new SaveManager({
+      config: { id: 'com.test.game' },
+      platform: new WebPlatform('com.test.game'),
+      release: false,
+      events,
+      time: { dt: 1 / 60 },
+      app,
+    });
+    manager.data = { gold: 1 };
+    const meta = await manager.save(1);
+    expect(requests).toEqual([{ target: stage, frame: screen, resolution: 320 / 1920 }]);
+    expect(meta.thumbnail).toBe('data:image/jpeg;base64,TH');
+    expect(drawn).toHaveLength(1);
+  });
+
+  it('takes no picture when the save asks for none', async () => {
+    let asked = 0;
+    const events = new EventBus<{ step: { step: number }; scene: { name: string } }>();
+    vi.stubGlobal('document', {});
+    const manager = new SaveManager({
+      config: { id: 'com.test.game' },
+      platform: new WebPlatform('com.test.game'),
+      release: false,
+      events,
+      time: { dt: 1 / 60 },
+      app: { stage: {}, renderer: { extract: { canvas: () => (asked++, {}) } } },
+    });
+    const meta = await manager.save(1, { thumbnail: false });
+    expect(asked).toBe(0);
+    expect(meta.thumbnail).toBeUndefined();
   });
 });

@@ -300,7 +300,9 @@ function props(current: UiPreviewState): HTMLElement[] {
       h(
         'p',
         { class: 'muted' },
-        `No ${current.previewFile ?? 'preview file'}: the component gets no props.`,
+        (current.placeholders ?? []).length > 0
+          ? `No ${current.previewFile ?? 'preview file'}: placeholder values for ${(current.placeholders ?? []).join(', ')}.`
+          : `No ${current.previewFile ?? 'preview file'}: the component gets no props.`,
       ),
       h(
         'button',
@@ -316,6 +318,15 @@ function props(current: UiPreviewState): HTMLElement[] {
       { class: 'muted' },
       `${current.variants.length} variant${current.variants.length === 1 ? '' : 's'}: the exports of ${current.previewFile}. Showing "${current.variant}".`,
     ),
+    ...((current.placeholders ?? []).length > 0
+      ? [
+          h(
+            'p',
+            { class: 'muted' },
+            `"${current.variant}" lacks ${(current.placeholders ?? []).join(', ')}: placeholder values.`,
+          ),
+        ]
+      : []),
   ];
 }
 

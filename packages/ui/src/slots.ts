@@ -116,7 +116,8 @@ export function fileSlots<T>(
 }
 
 /**
- * A small screenshot of the game canvas (not the DOM UI) as a JPEG data URL, for slot thumbnails.
+ * A small screenshot of the game canvas (not the DOM UI) as a JPEG data URL, for slot thumbnails:
+ * the visible screen, rendered at the thumbnail's size.
  *
  * @example
  * ```ts
@@ -128,7 +129,14 @@ export async function captureThumbnail(
   width = 320,
 ): Promise<string | undefined> {
   try {
-    const canvas = game.app.renderer.extract.canvas(game.app.stage) as HTMLCanvasElement;
+    // Rendered straight at the thumbnail's size, within the screen: reading back the whole frame at
+    // full size freezes a 1080p game for about a third of a second.
+    const screen = game.app.screen;
+    const canvas = game.app.renderer.extract.canvas({
+      target: game.app.stage,
+      frame: screen,
+      resolution: width / screen.width,
+    }) as HTMLCanvasElement;
     const out = document.createElement('canvas');
     out.width = width;
     out.height = Math.round((canvas.height / canvas.width) * width);

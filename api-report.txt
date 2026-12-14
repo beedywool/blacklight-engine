@@ -875,7 +875,7 @@ interface LoadingScreen
 interface MobileConfig
   gameCenter?: boolean
   keepAwake?: boolean
-  orientation?: "landscape" | "portrait" | "any"
+  orientation?: "any" | "landscape" | "portrait"
   playGamesAppId?: string
   statusBar?: "hidden" | "visible"
 interface ModuleContext<Config = unknown>
@@ -2010,12 +2010,18 @@ interface ComponentPreview
   show(variant?: string, options?: PreviewOptions): Promise<PreviewState>
 interface PreviewOptions
   theme?: string
+interface PreviewProp
+  name: string
+  required: boolean
+  type: "string" | "number" | "boolean" | "object" | "function" | "array" | "any"
 interface PreviewState
   fromScene: boolean
   hasPreviewFile: boolean
   mode: PreviewMode
   path: string
+  placeholders: string[]
   previewFile: string
+  props: PreviewProp[]
   scene?: string
   theme: string
   themes: string[]
@@ -2023,6 +2029,7 @@ interface PreviewState
   variants: string[]
 type PreviewMode = "scene" | "alone"
 type PreviewProps = Record<string, unknown>
+type PreviewSlots = Record<string, () => VNodeChild>
 function installPreview(game: Game, options: { mode?: PreviewMode; path: string; previews?: Record<string, () => Promise<unknown>>; screens: Record<string, () => Promise<unknown>> }): Promise<ComponentPreview>
 
 ## @blacklight/three

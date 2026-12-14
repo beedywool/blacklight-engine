@@ -155,7 +155,16 @@ The inspector edits the type, position, scale per axis, angle, layer (from `stat
 
 Shows one `.vue` file in the running game (`?blacklight-preview=<path>`), with the engine, the theme, i18n and focus working as in the game. A scene's screen (`scenes/<scene>/ui/`) is shown in its scene: the preview starts that scene, which draws its world and opens the screen with its own props, so the screen looks as it does in the game; if the scene does not open it within 8 s, the preview opens it over the scene. **Show: Alone** shows it by itself instead (`blacklight-preview-mode=alone`). Any other component is shown alone, on a checkerboard, without a scene. The frame renders at a screen size and is scaled to the panel: the game's design resolution, HD, Full HD, QHD, a handheld (1280 × 800), a tablet or a phone, in landscape or portrait, fitted or at 25, 50 or 100 %. The toolbar switches the UI theme (`blacklight`, `persona` or one you register) and opens the page in the browser.
 
-When the preview opens the component (alone, or over a scene that did not open it), props come from the component's `.preview.ts` file: each export is a set of props (a variant) picked in the toolbar. **Create preview file** writes one. A component that needs props and has none shows its render error in place, with the file to create.
+When the preview opens the component (alone, or over a scene that did not open it), props come from the component's `.preview.ts` file: each export is a set of props (a variant) picked in the toolbar, and its `$slots` key gives the component's slots (`{ $slots: { default: 'Play' } }`, a text or a render function). **Create preview file** writes one with the props the component declares: required ones set to a value of their type, optional ones commented out. A required prop the variant does not give (every one without a file) gets a placeholder (its name for a string, `1`, `false`, `[]`, `{}`), listed in the side card, so a new component shows at once. A component that still fails to render shows its error in place, with the file to create.
+
+```ts
+// ui/components/FramePlayer.preview.ts
+import loader from '@ui/images/loader.png';
+import loader2 from '@ui/images/loader-2.png';
+
+export default { frames: [loader, loader2], fps: 12 };
+export const slow = { frames: [loader, loader2], fps: 2 };
+```
 
 The side card lists the focusable elements of the top screen. Click one to move the focus there, or **Cycle states** to focus each in turn every 1.2 s, to check every focused style, glyph and tooltip. Saving the component's files (its `.vue`, and its `.html` and `.css` when it is split) or its `.preview.ts` updates the frame through hot reload, keeping the variant and theme. A component that closes itself (a menu on Back or Start) is replaced by a note with **Show it again**.
 

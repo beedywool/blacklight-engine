@@ -27,6 +27,9 @@ import { screenSlots, type ScreenSlots, type ScreenSlotsOptions } from './ui-slo
 import type { ModuleSaveSlot } from '../modules/define';
 import { TIME_EPSILON_MS } from '../time-epsilon';
 
+/** The width of a save's thumbnail, in pixels. */
+const THUMBNAIL_WIDTH = 320;
+
 /** A slot: `1`…`slots`, `'auto'`, or a name such as `'quick'` (letters, digits, `-`, `_`). */
 export type SaveSlot = number | string;
 
@@ -642,20 +645,33 @@ export class SaveManager {
     return run;
   }
 
-  /** A 320 px wide JPEG of the current frame, when a renderer is running. */
+  /**
+   * A 320 px wide JPEG of the current frame, when a renderer is running. The stage is rendered
+   * straight at the thumbnail's size and only within the screen: reading back the whole frame at
+   * full size froze a 1080p game for about a third of a second on every save.
+   */
   private captureThumbnail(): string | undefined {
     const app = this.host.app as
       | {
-          renderer?: { extract?: { canvas(target: unknown): unknown } };
+          renderer?: { extract?: { canvas(options: unknown): unknown } };
+          screen?: { width: number; height: number };
           stage?: unknown;
         }
       | undefined;
     if (!app?.renderer?.extract || typeof document === 'undefined') return undefined;
     try {
-      const frame = app.renderer.extract.canvas(app.stage) as HTMLCanvasElement;
+      const screen = app.screen;
+      const frame = app.renderer.extract.canvas(
+        screen && screen.width > 0
+          ? { target: app.stage, frame: screen, resolution: THUMBNAIL_WIDTH / screen.width }
+          : app.stage,
+      ) as HTMLCanvasElement;
       const out = document.createElement('canvas');
-      out.width = 320;
-      out.height = Math.max(1, Math.round((320 * frame.height) / Math.max(1, frame.width)));
+      out.width = THUMBNAIL_WIDTH;
+      out.height = Math.max(
+        1,
+        Math.round((THUMBNAIL_WIDTH * frame.height) / Math.max(1, frame.width)),
+      );
       out.getContext('2d')?.drawImage(frame, 0, 0, out.width, out.height);
       return out.toDataURL('image/jpeg', 0.7);
     } catch {

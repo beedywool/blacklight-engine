@@ -18,6 +18,7 @@ import { runDevServer, whenDevServer } from './dev-server';
 import { CONFIG_FILES, IMAGE_EXTENSIONS, extension, listScenes } from './core/project';
 import { gameRoot } from './game';
 import type { LiveGame } from './live';
+import { previewFileText, type DeclaredProp } from './preview-file';
 import { Controller, replaceDocument, type WebviewMessage } from './panel';
 
 // ---------------------------------------------------------------- UI component preview
@@ -46,6 +47,8 @@ export interface UiPreviewState {
   scene?: string;
   /** The scene opened the component itself, with its own props. */
   fromScene: boolean;
+  /** Required props the variant does not give, shown with placeholder values. */
+  placeholders: string[];
   /** Design resolution of game.config.ts, for the device sizes. */
   resolution: { width: number; height: number };
   /** No dev server runs (`starting`: the panel started one and waits for it). */
@@ -64,6 +67,8 @@ interface PreviewShown {
   mode?: 'scene' | 'alone';
   scene?: string;
   fromScene?: boolean;
+  props?: DeclaredProp[];
+  placeholders?: string[];
 }
 
 /**
@@ -163,16 +168,14 @@ export class UiPreviewController extends Controller<UiPreviewState> {
     await this.push();
   }
 
-  /** Writes `<Component>.preview.ts` next to the component (if missing) and opens it. */
+  /**
+   * Writes `<Component>.preview.ts` next to the component (if missing), with the props the
+   * component declares, and opens it.
+   */
   private async createPreviewFile(): Promise<string> {
     const target = vscode.Uri.file(this.file.fsPath.replace(/\.vue$/, '.preview.ts'));
     if (!existsSync(target.fsPath)) {
-      const text = [
-        `// Props of ${this.screen} in the component preview. Each export is a variant: an object of`,
-        '// props, picked in the preview panel. Only the dev preview reads this file.',
-        'export default {};',
-        '',
-      ].join('\n');
+      const text = previewFileText(this.screen, this.shown?.props ?? []);
       await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(text));
     }
     await vscode.window.showTextDocument(target, { viewColumn: vscode.ViewColumn.One });
@@ -200,6 +203,7 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       mode: this.shown?.mode ?? this.mode,
       ...(this.shown?.scene && { scene: this.shown.scene }),
       fromScene: this.shown?.fromScene ?? false,
+      placeholders: this.shown?.placeholders ?? [],
       resolution: this.resolution(),
       devServer: this.devServer,
       ...(this.error && { error: this.error }),

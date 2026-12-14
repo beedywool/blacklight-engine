@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
-import { installPreview } from '../src/preview';
+import { declaredProps, installPreview, variantProps } from '../src/preview';
 import { installUi, settle } from './helpers';
 
 const Badge = defineComponent({
@@ -12,6 +12,90 @@ const Badge = defineComponent({
 const screens = { '../ui/components/Badge.vue': async () => ({ default: Badge }) };
 
 describe('installPreview', () => {
+  it('gives required props a placeholder without a preview file, and slots from $slots', async () => {
+    const Player = defineComponent({
+      props: {
+        frames: { type: Array, required: true },
+        title: { type: String, required: true },
+        fps: { type: Number, default: 12 },
+      },
+      setup:
+        (props, { slots }) =>
+        () =>
+          h('div', { class: 'player' }, [
+            `${(props.frames as string[]).length} ${props.title} ${props.fps}`,
+            slots.default?.(),
+          ]),
+    });
+    const { game, runtime } = installUi();
+    const alone = await installPreview(game, {
+      path: 'ui/components/Player.vue',
+      screens: { '../ui/components/Player.vue': async () => ({ default: Player }) },
+    });
+    const shown = await alone.show();
+    await settle();
+    expect(shown.placeholders).toEqual(['frames', 'title']);
+    expect(runtime.element.querySelector('.player')?.textContent).toBe('0 title 12');
+
+    const { game: other, runtime: otherRuntime } = installUi();
+    const withFile = await installPreview(other, {
+      path: 'ui/components/Player.vue',
+      screens: { '../ui/components/Player.vue': async () => ({ default: Player }) },
+      previews: {
+        '../ui/components/Player.preview.ts': async () => ({
+          default: { frames: ['a', 'b'], $slots: { default: 'inside' } },
+        }),
+      },
+    });
+    expect((await withFile.show()).placeholders).toEqual(['title']);
+    await settle();
+    expect(otherRuntime.element.querySelector('.player')?.textContent).toBe('2 title 12inside');
+  });
+
+  it('reads the props a component declares, in every form defineProps compiles to', () => {
+    expect(
+      declaredProps(
+        defineComponent({
+          props: {
+            name: String,
+            count: { type: Number, required: true },
+            either: { type: [String, Number], required: true },
+            on: { type: Boolean },
+            list: { type: Array, required: true },
+            data: { type: Object },
+            act: { type: Function },
+            loose: null,
+          },
+        }),
+      ),
+    ).toEqual([
+      { name: 'name', type: 'string', required: false },
+      { name: 'count', type: 'number', required: true },
+      { name: 'either', type: 'any', required: true },
+      { name: 'on', type: 'boolean', required: false },
+      { name: 'list', type: 'array', required: true },
+      { name: 'data', type: 'object', required: false },
+      { name: 'act', type: 'function', required: false },
+      { name: 'loose', type: 'any', required: false },
+    ]);
+    expect(declaredProps(defineComponent({ props: ['a', 'b'] }))).toEqual([
+      { name: 'a', type: 'any', required: false },
+      { name: 'b', type: 'any', required: false },
+    ]);
+    const { props, placeholders } = variantProps(
+      [
+        { name: 'on', type: 'boolean', required: true },
+        { name: 'act', type: 'function', required: true },
+        { name: 'data', type: 'object', required: true },
+        { name: 'given', type: 'number', required: true },
+      ],
+      { given: 5 },
+    );
+    expect(placeholders).toEqual(['on', 'act', 'data']);
+    expect(props).toMatchObject({ on: false, data: {}, given: 5 });
+    expect(typeof props.act).toBe('function');
+  });
+
   it('shows the component alone with the props of each variant of its preview file', async () => {
     const { game, runtime } = installUi();
     const preview = await installPreview(game, {
@@ -36,6 +120,11 @@ describe('installPreview', () => {
       themes: expect.arrayContaining(['blacklight']),
       mode: 'alone',
       fromScene: false,
+      props: [
+        { name: 'label', type: 'string', required: true },
+        { name: 'size', type: 'number', required: false },
+      ],
+      placeholders: [],
     });
     expect(runtime.element.querySelector('.badge')?.textContent).toBe('HI×1');
     expect(game.app.canvas.style.visibility).toBe('hidden');
@@ -106,16 +195,25 @@ describe('installPreview', () => {
     }
   });
 
-  it('shows a render error in place, pointing at the preview file, when props are missing', async () => {
+  it('shows a render error in place, pointing at the preview file with the props it gave', async () => {
+    // An optional prop the component still needs: no placeholder for it.
+    const Needy = defineComponent({
+      props: { label: { type: String, required: true }, item: { type: Object } },
+      setup: (props) => () => h('span', (props.item as { name: string }).name),
+    });
     const { game, runtime } = installUi();
-    const preview = await installPreview(game, { path: 'ui/components/Badge.vue', screens });
+    const preview = await installPreview(game, {
+      path: 'ui/components/Needy.vue',
+      screens: { '../ui/components/Needy.vue': async () => ({ default: Needy }) },
+    });
     const shown = await preview.show();
     await settle();
     expect(shown.hasPreviewFile).toBe(false);
     expect(shown.variants).toEqual(['default']);
     const text = runtime.element.textContent ?? '';
-    expect(text).toContain('toUpperCase');
-    expect(text).toContain('ui/components/Badge.preview.ts');
+    expect(text).toContain("reading 'name'");
+    expect(text).toContain('ui/components/Needy.preview.ts');
+    expect(text).toContain('export default { label: "label" };');
   });
 
   it('says the component closed itself instead of leaving an empty frame, and shows it again', async () => {
