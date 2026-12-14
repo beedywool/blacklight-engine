@@ -192,7 +192,8 @@ describe('folderSpec', () => {
     expect(folderSpec('pnpm', join(link, 'game'), realpathSync(join(real, 'mod')))).toBe(
       'link:../mod',
     );
-    expect(folderSpec('npm', join(real, 'game'), join(real, 'game', 'modules', 'x'))).toBe(
+    // A folder not created yet, both named through the symlink.
+    expect(folderSpec('npm', join(link, 'game'), join(link, 'game', 'modules', 'x'))).toBe(
       'file:./modules/x',
     );
   });

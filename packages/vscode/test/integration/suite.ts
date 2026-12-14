@@ -586,6 +586,8 @@ test('UI component preview offers a preview file with sample props when needed',
     `sample entries from the imported interface\n${text}`,
   );
   assert(text.includes('// compact: true,'), `optional prop commented out\n${text}`);
+  // The file lands on disk a moment before the panel records it.
+  await waitFor(() => preview.state().created, 'the panel to report the written file');
   equal(preview.state().created, previewFile, 'panel reports the written file');
 
   // A variant that lacks a required prop: "Add missing props" fills it in.
@@ -639,7 +641,12 @@ test('UI component preview offers a preview file with sample props when needed',
   assert(!existsSync(file('ui/Other.preview.ts')), 'no file written');
   other.ask = async () => "Don't Show Again";
   equal(await other.offerPreviewFile(['title'], []), 'muted', "don't show again");
-  equal(settings.get('missingFile'), 'continue', 'setting saved');
+  // getConfiguration() is a snapshot: read it again to see the update.
+  equal(
+    vscode.workspace.getConfiguration('blacklight.preview').get('missingFile'),
+    'continue',
+    'setting saved',
+  );
   let asked = false;
   other.ask = async () => ((asked = true), undefined);
   equal(await other.offerPreviewFile(['title'], []), 'continued', 'not asked again');
@@ -851,7 +858,8 @@ test('Plugins view: modules with their source, config and live status; enable, r
     );
     equal(
       await vscode.commands.executeCommand('blacklight.openModuleReadme', modules[2]),
-      file('modules/extra/README.md'),
+      // fsPath, as the command returns it (lower-case drive letter on Windows).
+      vscode.Uri.file(file('modules/extra/README.md')).fsPath,
       'readme',
     );
     game.close();
