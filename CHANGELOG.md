@@ -3,6 +3,13 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.7.0 (2026-12-15)
+
+### hub, registry, vscode, docs
+
+- Blacklight Hub (Tauri), plugin icons, market groundwork, kit design rules for the webviews and the docs (06b7acb)
+- Blacklight Hub (Tauri), plugin icons, market groundwork, kit design rules for the webviews and the docs (2e18d99)
+
 ## 1.6.0 (2026-12-15)
 
 ### cli, vscode

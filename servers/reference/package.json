@@ -1,6 +1,6 @@
 {
   "name": "blacklight-reference-server",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "description": "Blacklight reference server: cloud saves, achievements, leaderboards, account linking over OpenID Connect.",
   "license": "MIT",
