@@ -136,6 +136,8 @@ export interface CreateRequest {
   parent: string;
   template: string;
   engineVersion: string;
+  /** Yes to a community template nobody reviewed (`create-blacklight --yes`). */
+  confirmed?: boolean;
 }
 
 /** Build targets, as `blacklight build --target` takes them. */

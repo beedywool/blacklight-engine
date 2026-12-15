@@ -260,6 +260,9 @@ pub struct CreateRequest {
     pub parent: String,
     pub template: String,
     pub engine_version: String,
+    /// The person's yes to a community template nobody reviewed (`create-blacklight --yes`).
+    #[serde(default)]
+    pub confirmed: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

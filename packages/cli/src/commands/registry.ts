@@ -1,11 +1,17 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
+  GITHUB_TOPIC,
+  KIND_KEYWORDS,
+  KINDS,
+  itemNameOf,
+  itemOf,
   moduleNameOf,
   suggestNames,
   validatePackage,
-  type IndexEntry,
+  type MarketKind,
+  type MarketTier,
   type ModuleDetail,
   type ModuleManifest,
   type ModuleSummary,
@@ -13,7 +19,13 @@ import {
   type RegistryIndex,
 } from '@blacklight/registry';
 import type { CAC } from 'cac';
-import { releaseAssetName } from 'create-blacklight';
+import {
+  fetchPackage,
+  releaseAssetName,
+  sourceOfItem,
+  type FetchOptions,
+  type MarketSource,
+} from 'create-blacklight';
 import semver from 'semver';
 import { generateTypes } from '../vite';
 import {
@@ -32,7 +44,8 @@ import {
   sourceFolder,
   type ModuleSource,
 } from './sources';
-import { createModule } from './create-module';
+import { installContent, readContent, removeContent } from './content';
+import { createModule, type ContentKind } from './create-module';
 
 /**
  * Registry used when neither `--registry` nor `BLACKLIGHT_REGISTRY` is set: the engine's GitHub
@@ -126,6 +139,42 @@ export interface AddOptions extends RegistryOptions {
   force?: boolean;
   /** Runs a command; replaceable for tests. */
   run?: (command: string, args: string[], cwd: string) => void;
+  /** Accept a Community (not reviewed) item without asking. */
+  yes?: boolean;
+  /** Asks a yes/no question; without it, a Community item needs `yes`. */
+  confirm?: (question: string) => Promise<boolean>;
+  /** How asset packs and objects are fetched (`npm pack`, `git clone`); replaceable for tests. */
+  market?: FetchOptions;
+}
+
+/** The registry lists `name` as an asset pack or object: {@link addAnyModule} copies it instead. */
+class ContentItem extends Error {
+  constructor(readonly detail: ModuleDetail) {
+    super(
+      `"${detail.name}" is a${detail.kind === 'assets' || detail.kind === 'object' ? 'n' : ''} ${detail.kind ?? 'item'}, not a module: \`blacklight add ${detail.name}\` copies it into the game.`,
+    );
+  }
+}
+
+/**
+ * Prints the Community warning and asks for confirmation (`--yes`, or a yes/no question when the
+ * terminal is interactive).
+ *
+ * @throws Error when the developer did not accept.
+ */
+async function acceptCommunity(
+  item: Pick<ModuleSummary, 'name' | 'package' | 'repository' | 'tier'>,
+  options: Pick<AddOptions, 'yes' | 'confirm' | 'log'>,
+): Promise<void> {
+  if (item.tier !== 'community') return;
+  const warning = `Not reviewed: ${item.name} is listed automatically. Read its source before you use it: ${item.repository ?? item.package}`;
+  options.log?.(warning);
+  const accepted =
+    options.yes === true ||
+    (options.confirm ? await options.confirm(`Add ${item.name} anyway? [y/N] `) : false);
+  if (!accepted)
+    throw new Error(`${warning}
+Pass --yes to add it anyway.`);
 }
 
 /** What {@link addModule} did. */
@@ -136,6 +185,8 @@ export interface AddResult {
   configured: string[];
   /** Package manager command, when one ran. */
   command?: string[];
+  /** The asset pack or object copied instead of a module ({@link addContentFrom}). */
+  content?: ContentResult;
 }
 
 /** Folder of the engine checkout when the game links `@blacklight/core` from it (`--link`). */
@@ -219,6 +270,13 @@ async function lookup(name: string, options: AddOptions, root: string): Promise<
     if (!(error instanceof RegistryUnreachable) || !OFFICIAL_MODULES[name]) throw error;
     options.log?.(`${error.message}\nUsing the built-in entry of the official "${name}" module.`);
   }
+  if (detail?.kind === 'template') {
+    throw new Error(
+      `"${name}" is a game template, not something to add to a game: use \`pnpm create blacklight my-game --template ${name}\`.`,
+    );
+  }
+  if (detail) await acceptCommunity(detail, options);
+  if (detail?.kind === 'assets' || detail?.kind === 'object') throw new ContentItem(detail);
 
   const packageName = detail?.package ?? `@blacklight/module-${name}`;
   // A game made with `create-blacklight --link` uses the checkout's modules too.
@@ -252,7 +310,11 @@ async function lookup(name: string, options: AddOptions, root: string): Promise<
     return {
       name,
       package: packageName,
-      spec: detail.tarball ?? `${packageName}@${detail.version}`,
+      spec:
+        detail.tarball ??
+        (detail.source?.type === 'github'
+          ? `github:${detail.source.repo}#${detail.source.ref}`
+          : `${packageName}@${detail.version}`),
       manifest: detail,
       version: detail.version,
     };
@@ -426,6 +488,13 @@ export async function addModule(options: AddOptions): Promise<AddResult> {
   );
   if (options.install !== false && toInstall.length > 0) {
     const pm = packageManager(root);
+    // A module listed from GitHub builds itself on install (its prepare script), which pnpm allows
+    // only for packages listed in allowBuilds.
+    for (const module of toInstall) {
+      if (pm.command === 'pnpm' && module.spec.startsWith('github:')) {
+        allowGitBuild(root, module.package, module.spec);
+      }
+    }
     const args = [
       ...pm.add,
       ...toInstall.map((m) => (m.spec.includes(':') ? `${m.package}@${m.spec}` : m.spec)),
@@ -687,19 +756,22 @@ function forgetGitBuild(root: string, packageName: string): void {
 export interface RemoveOptions {
   /** Game folder (holds `game.config.ts`). */
   root: string;
-  /** Module name (`sqlite`) or package name. */
+  /** Module name (`sqlite`) or package name, or the name of a copied asset pack or object. */
   name: string;
   /** Run the package manager. @defaultValue `true` */
   install?: boolean;
   /** Runs a command; replaceable for tests. */
   run?: (command: string, args: string[], cwd: string) => void;
+  /** Delete copied content even when its files changed since it was added. */
+  force?: boolean;
   log?: (line: string) => void;
 }
 
 /**
  * `blacklight remove <module>`: removes a module's entry from `game.config.ts`, uninstalls its
  * package and regenerates the types. A game-local module (`modules/<name>/`) is only taken out of
- * the configuration; its folder stays.
+ * the configuration; its folder stays. A copied asset pack or object (`blacklight.content` in
+ * package.json) has its folders deleted, unless files in them changed (see `force`).
  *
  * @throws Error when the game neither lists nor installs the module.
  *
@@ -714,6 +786,11 @@ export async function removeModule(
   const root = resolve(options.root);
   const log = options.log ?? (() => {});
   const file = configFile(root);
+  const contentName = itemNameOf(options.name)?.name ?? options.name;
+  if (readContent(root)[contentName]) {
+    removeContent({ root, name: contentName, force: options.force, log });
+    return {};
+  }
   const deps = gameDependencies(root);
   const name = moduleNameOf(options.name) ?? options.name;
   const packageName =
@@ -748,11 +825,77 @@ export async function removeModule(
   return result;
 }
 
+/** What {@link addContentFrom} did. */
+export interface ContentResult {
+  /** Item name. */
+  name: string;
+  /** `assets` or `object`. */
+  kind: 'assets' | 'object';
+  /** Folders created in the game. */
+  files: string[];
+}
+
 /**
- * What `blacklight add <module>` runs: a folder, tarball, git source or versioned npm spec goes to
+ * Copies an asset pack or object into the game from a fetched package, a folder or a registry
+ * item: fetches it (`npm pack`, `git clone`), copies `content/`, records it, and deletes the
+ * temporary copy.
+ */
+export async function addContentFrom(
+  options: Omit<AddOptions, 'name'> & {
+    /** The package to fetch, or a folder already on disk. */
+    from: MarketSource | { type: 'folder'; path: string };
+    /** What to record as the source. */
+    source: string;
+  },
+): Promise<ContentResult> {
+  const root = resolve(options.root);
+  configFile(root);
+  const log = options.log ?? (() => {});
+  if (options.from.type === 'folder') {
+    const { name, record } = installContent({
+      root,
+      packageDir: options.from.path,
+      source: options.source,
+      force: options.force,
+      log,
+    });
+    return { name, kind: record.kind, files: record.files };
+  }
+  log(`Fetching ${options.source}...`);
+  const fetched = fetchPackage(options.from, options.market);
+  try {
+    const { name, record } = installContent({
+      root,
+      packageDir: fetched.dir,
+      source: options.source,
+      force: options.force,
+      log,
+    });
+    return { name, kind: record.kind, files: record.files };
+  } finally {
+    fetched.remove();
+  }
+}
+
+function sourceLabel(source: MarketSource): string {
+  return source.type === 'npm'
+    ? source.spec.replace(/@[^@/]+$/, '')
+    : `github:${source.repo}${source.ref ? `#${source.ref}` : ''}`;
+}
+
+const CONTENT_KINDS: readonly MarketKind[] = ['assets', 'object'];
+
+function copied(content: ContentResult): AddResult {
+  return { modules: [], configured: [], content };
+}
+
+/**
+ * What `blacklight add <name>` runs: a folder, tarball, git source or versioned npm spec goes to
  * {@link addModuleFrom}; a name goes to the registry ({@link addModule}). A full package name the
  * registry does not list (`blacklight-module-chat`, `@me/blacklight-module-chat`) is then installed
- * from npm.
+ * from npm. Asset packs and objects (from the registry, a folder, `github:owner/name#tag` or a
+ * `blacklight-assets-*` / `blacklight-object-*` package) are copied into the game instead
+ * ({@link addContentFrom}); Community items need `yes` or a confirmation.
  *
  * @example
  * ```ts
@@ -760,33 +903,135 @@ export async function removeModule(
  * await addAnyModule({ root: process.cwd(), source: '../blacklight-module-mii' });
  * ```
  */
-export async function addAnyModule(options: AddSourceOptions): Promise<AddResult> {
-  if (moduleSource(options.source)) return addModuleFrom(options);
-  const name = moduleNameOf(options.source);
+export async function addAnyModule(input: AddSourceOptions): Promise<AddResult> {
+  // A git source is read once, whether it turns out to be content or a module.
+  const peek = input.readGit ?? peekGitPackage;
+  const peeked = new Map<string, PackageJson | undefined>();
+  const options: AddSourceOptions = {
+    ...input,
+    readGit: (spec) => {
+      if (!peeked.has(spec)) peeked.set(spec, peek(spec));
+      return peeked.get(spec);
+    },
+  };
+  const direct = moduleSource(options.source);
+  if (direct) {
+    const content = directContent(direct, options);
+    if (content) return copied(await addContentFrom({ ...options, ...content }));
+    return addModuleFrom(options);
+  }
+  const named = itemNameOf(options.source);
   try {
-    return await addModule({ ...options, name: name ?? options.source });
+    return await addModule({ ...options, name: named?.name ?? options.source });
   } catch (error) {
-    const fullName = name !== undefined && !options.source.startsWith('@blacklight/');
+    if (error instanceof ContentItem) {
+      return copied(
+        await addContentFrom({
+          ...options,
+          from: sourceOfItem(error.detail),
+          source: sourceLabel(sourceOfItem(error.detail)),
+        }),
+      );
+    }
+    const fullName = named !== undefined && !options.source.startsWith('@blacklight/');
     if (fullName && (error instanceof NotInRegistry || error instanceof RegistryUnreachable)) {
       options.log?.(`${error.message}\nInstalling ${options.source} from npm.`);
+      if (CONTENT_KINDS.includes(named.kind)) {
+        return copied(
+          await addContentFrom({
+            ...options,
+            from: { type: 'npm', spec: options.source },
+            source: options.source,
+          }),
+        );
+      }
+      if (named.kind === 'template') {
+        throw new Error(
+          `${options.source} is a game template: use \`pnpm create blacklight my-game --template ${options.source}\`.`,
+          { cause: error },
+        );
+      }
       return addModuleFrom(options);
     }
     throw error;
   }
 }
 
+/** An asset pack or object behind a direct source (folder, GitHub, npm name); `undefined` otherwise. */
+function directContent(
+  source: ModuleSource,
+  options: AddSourceOptions,
+): { from: MarketSource | { type: 'folder'; path: string }; source: string } | undefined {
+  if (source.kind === 'folder') {
+    const folder = sourceFolder(resolve(options.root), source.path);
+    const pkg = readJson<PackageJson>(join(folder, 'package.json'));
+    const kind = itemOf(pkg?.blacklight)?.kind;
+    if (kind === 'template') {
+      throw new Error(
+        `${source.path} is a game template: use \`pnpm create blacklight my-game --template <name>\` with a published template.`,
+      );
+    }
+    return kind && CONTENT_KINDS.includes(kind)
+      ? { from: { type: 'folder', path: folder }, source: source.path }
+      : undefined;
+  }
+  if (source.kind === 'npm') {
+    const kind = itemNameOf(source.package)?.kind;
+    return kind && CONTENT_KINDS.includes(kind)
+      ? { from: { type: 'npm', spec: source.spec }, source: source.spec }
+      : undefined;
+  }
+  if (source.kind === 'git') {
+    const github = /^github:([A-Za-z0-9-]+\/[A-Za-z0-9._-]+?)(?:\.git)?(?:#([^&]+))?$/.exec(
+      source.spec,
+    );
+    if (!github) return undefined;
+    const pkg = (options.readGit ?? peekGitPackage)(source.spec);
+    const kind = itemOf(pkg?.blacklight)?.kind;
+    if (kind === 'template') {
+      throw new Error(
+        `${source.spec} is a game template: use \`pnpm create blacklight my-game --template ${source.spec}\`.`,
+      );
+    }
+    if (!kind || !CONTENT_KINDS.includes(kind)) return undefined;
+    return {
+      from: { type: 'github', repo: github[1]!, ...(github[2] ? { ref: github[2] } : {}) },
+      source: source.spec,
+    };
+  }
+  return undefined;
+}
+
+/** The kind of an index item; items of indexes built before 1.7 are modules. */
+export function kindOfItem(item: Pick<ModuleSummary, 'kind'>): MarketKind {
+  return item.kind ?? 'module';
+}
+
+/** The tier of an index item; before 1.7, `official` decided. */
+export function tierOfItem(item: Pick<ModuleSummary, 'tier' | 'official'>): MarketTier {
+  return item.tier ?? (item.official ? 'official' : 'verified');
+}
+
 /**
- * `blacklight search [query]`: modules of the registry whose name, description or keywords
- * contain `query` (case-insensitive); every module without a query.
+ * `blacklight search [query]`: items of the registry whose name, description or keywords contain
+ * `query` (case-insensitive), every item without a query; `kind` and `tier` filter.
  *
  * @example
  * ```ts
  * const found = await searchModules({ query: 'save' });
+ * const templates = await searchModules({ kind: 'template' });
  * ```
  */
 export async function searchModules(
-  options: RegistryOptions & { query?: string },
+  options: RegistryOptions & { query?: string; kind?: string; tier?: string },
 ): Promise<ModuleSummary[]> {
+  if (options.kind && !(KINDS as readonly string[]).includes(options.kind)) {
+    throw new Error(`--kind ${options.kind} is not a kind: use one of ${KINDS.join(', ')}.`);
+  }
+  const tiers = ['official', 'verified', 'community'];
+  if (options.tier && !tiers.includes(options.tier)) {
+    throw new Error(`--tier ${options.tier} is not a tier: use one of ${tiers.join(', ')}.`);
+  }
   const registry = registryUrl(options.registry);
   const { data } = await getJson<RegistryIndex>(
     `${registry}/v1/index.json`,
@@ -797,30 +1042,35 @@ export async function searchModules(
   const query = options.query?.toLowerCase().trim() ?? '';
   return data.modules.filter(
     (m) =>
-      !query ||
-      [m.name, m.description, ...(m.keywords ?? [])].some((text) =>
-        text.toLowerCase().includes(query),
-      ),
+      (!options.kind || kindOfItem(m) === options.kind) &&
+      (!options.tier || tierOfItem(m) === options.tier) &&
+      (!query ||
+        [m.name, m.description, ...(m.keywords ?? [])].some((text) =>
+          text.toLowerCase().includes(query),
+        )),
   );
 }
 
-/** Aligned text table of modules: name, version, platforms, description. */
+/** Aligned text table of items: name, version, kind, tier, platforms, description. */
 export function formatModules(modules: ModuleSummary[]): string {
-  if (modules.length === 0) return 'No module found.';
+  if (modules.length === 0) return 'Nothing found.';
   const rows = [
-    ['NAME', 'VERSION', 'PLATFORMS', 'DESCRIPTION'],
+    ['NAME', 'VERSION', 'KIND', 'TIER', 'PLATFORMS', 'DESCRIPTION'],
     ...modules.map((m) => [
-      m.official ? `${m.name} (official)` : m.name,
+      m.name,
       m.version,
-      m.platforms.join(','),
+      kindOfItem(m),
+      tierOfItem(m),
+      m.platforms.length > 0 ? m.platforms.join(',') : '-',
       m.description,
     ]),
   ];
-  const widths = [0, 1, 2].map((i) => Math.max(...rows.map((r) => r[i]!.length)));
+  const last = rows[0]!.length - 1;
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
   return rows
     .map((r) =>
       r
-        .map((cell, i) => (i < 3 ? cell.padEnd(widths[i]!) : cell))
+        .map((cell, i) => (i < last ? cell.padEnd(widths[i]!) : cell))
         .join('  ')
         .trimEnd(),
     )
@@ -836,16 +1086,107 @@ function exportTargets(value: unknown, out: string[]): string[] {
 
 /** Options of {@link publishModule}. */
 export interface PublishOptions extends RegistryOptions {
-  /** Module package folder. */
+  /** Market package folder. */
   dir: string;
   /** Print the command instead of publishing. */
   dryRun?: boolean;
+  /** Hosted on GitHub: check, print the tag commands and the `github` entry, skip npm. */
+  github?: boolean;
   run?: (command: string, args: string[], cwd: string) => void;
 }
 
+/** The entry `blacklight publish` prints for the Verified tier. */
+export interface PublishEntry {
+  /** Item name. */
+  name: string;
+  /** npm package (npm hosting). */
+  package?: string;
+  /** `owner/name` (GitHub hosting). */
+  github?: string;
+  /** Source repository URL. */
+  repository?: string;
+}
+
+/** `owner/name` of a GitHub repository URL, `undefined` for other hosts. */
+export function githubRepoOf(url: string | undefined): string | undefined {
+  const match =
+    url &&
+    /^(?:git\+)?(?:https?:\/\/|git:\/\/|ssh:\/\/git@|git@)github\.com[/:]([A-Za-z0-9-]+\/[A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(
+      url,
+    );
+  if (match) return match[1];
+  const short = url && /^github:([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)$/.exec(url);
+  return short ? short[1] : undefined;
+}
+
+function hasFile(dir: string, path: string): boolean {
+  return existsSync(join(dir, path.replace(/^\.\//, '')));
+}
+
+/** Problems of the files of a market package, beyond its package.json. */
+function packageFileIssues(dir: string, pkg: PackageJson, kind: MarketKind): string[] {
+  const issues: string[] = [];
+  const manifest = pkg.blacklight as { icon?: string; preview?: string };
+  for (const field of ['icon', 'preview'] as const) {
+    const path = manifest[field];
+    if (path && !hasFile(dir, path))
+      issues.push(`\`blacklight.${field}\` names ${path}, which does not exist`);
+  }
+  const files = Array.isArray(pkg.files) ? (pkg.files as string[]) : undefined;
+  const listed = (path: string) =>
+    !files ||
+    files.some((entry) => {
+      const clean = entry.replace(/^\.\//, '').replace(/\/+$/, '');
+      return path === clean || path.startsWith(`${clean}/`);
+    });
+  for (const path of [manifest.icon, manifest.preview]) {
+    if (path && !listed(path.replace(/^\.\//, ''))) {
+      issues.push(`${path} is not in \`files\`: add it so npm publishes it`);
+    }
+  }
+  if (kind === 'module') return issues;
+  const content = join(dir, 'content');
+  if (!existsSync(content) || readdirSync(content).length === 0) {
+    issues.push(
+      `content/ is missing or empty: a${kind === 'template' ? '' : 'n'} ${kind} package copies its content/ folder`,
+    );
+    return issues;
+  }
+  if (!listed('content'))
+    issues.push('content/ is not in `files`: add "content" so npm publishes it');
+  if (
+    kind === 'assets' &&
+    /CC-BY-4\.0/.test(String(pkg.license)) &&
+    !hasFile(dir, 'content/CREDITS.md')
+  ) {
+    issues.push(
+      'a CC-BY-4.0 pack credits its authors in content/CREDITS.md, which games keep: add it',
+    );
+  }
+  if (kind === 'object') {
+    const folders = readdirSync(content).filter((entry) =>
+      statSync(join(content, entry)).isDirectory(),
+    );
+    if (folders.length === 0) {
+      issues.push(
+        'content/ has no folder: keep each object in content/<object>/ (behaviors in content/behaviors/<behavior>/)',
+      );
+    }
+  }
+  if (kind === 'template') {
+    for (const file of ['package.json', 'game.config.ts']) {
+      if (!hasFile(content, file))
+        issues.push(`content/${file} is missing: content/ is the whole new game`);
+    }
+  }
+  return issues;
+}
+
 /**
- * `blacklight publish`: checks a module package (name, manifest, license, built files), publishes it
- * to npm, and prints the index entry to submit to the registry repository.
+ * `blacklight publish`: checks a market package of any kind (name, manifest, license, built files for
+ * a module, `content/` for asset packs, objects and templates), publishes it to npm (or, with
+ * `github`, prints the tag to push), and prints the entry for the Verified tier. Community listing
+ * needs no entry: the npm keyword or the GitHub topic is enough.
  *
  * @throws Error listing every problem of the package.
  *
@@ -856,44 +1197,76 @@ export interface PublishOptions extends RegistryOptions {
  */
 export async function publishModule(
   options: PublishOptions,
-): Promise<{ entry: IndexEntry; command: string[] }> {
+): Promise<{ entry: PublishEntry; command: string[] }> {
   const dir = resolve(options.dir);
   const log = options.log ?? (() => {});
   const pkg = readJson<PackageJson>(join(dir, 'package.json'));
   if (!pkg)
     throw new Error(
-      `No readable package.json in ${dir}. Run the command from your module's folder.`,
+      `No readable package.json in ${dir}. Run the command from your package's folder.`,
     );
   const issues = validatePackage(pkg);
+  const kind = itemOf(pkg.blacklight)?.kind ?? 'module';
+  const what = kind === 'module' ? 'module' : kind === 'assets' ? 'asset pack' : kind;
+  if (issues.length === 0) issues.push(...packageFileIssues(dir, pkg, kind));
+  const repository = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url;
+  const repo = githubRepoOf(repository);
+  if (options.github && !repo) {
+    issues.push(
+      '`repository` must be the GitHub repository (e.g. "https://github.com/me/blacklight-assets-forest") to publish with --github',
+    );
+  }
   if (issues.length > 0) {
     throw new Error(
-      `${pkg.name ?? dir} cannot be published as a Blacklight module:\n${issues.map((i) => `  - ${i}`).join('\n')}`,
+      `${pkg.name ?? dir} cannot be published as a Blacklight ${what}:\n${issues.map((i) => `  - ${i}`).join('\n')}`,
     );
   }
-  const targets = exportTargets(pkg.exports ?? pkg.module ?? pkg.main ?? './dist/index.js', []);
-  const missing = targets.filter(
-    (target) => !target.includes('*') && !existsSync(join(dir, target)),
-  );
-  if (missing.length > 0) {
-    throw new Error(
-      `${missing.join(', ')} ${missing.length > 1 ? 'do' : 'does'} not exist: build the module first (for example \`npm run build\`).`,
+  if (kind === 'module') {
+    const targets = exportTargets(pkg.exports ?? pkg.module ?? pkg.main ?? './dist/index.js', []);
+    const missing = targets.filter(
+      (target) => !target.includes('*') && !existsSync(join(dir, target)),
     );
+    if (missing.length > 0) {
+      throw new Error(
+        `${missing.join(', ')} ${missing.length > 1 ? 'do' : 'does'} not exist: build the module first (for example \`npm run build\`).`,
+      );
+    }
   }
-  const command = ['npm', 'publish', '--access', 'public'];
-  if (options.dryRun) {
+  const keyword = KIND_KEYWORDS[kind];
+  const keywords = Array.isArray(pkg.keywords) ? pkg.keywords : [];
+  if (!options.github && !keywords.includes(keyword)) {
+    log(`Warning: \`keywords\` has no "${keyword}": the Community tier finds npm packages by it.`);
+  }
+  const name = itemOf(pkg.blacklight)!.name;
+  const tag = `v${pkg.version}`;
+  const command = options.github
+    ? ['git', 'push', 'origin', tag]
+    : ['npm', 'publish', '--access', 'public'];
+  if (options.github) {
+    log(
+      `GitHub hosting: commit, then tag the version and push the tag (nothing is sent to npm):\n  git tag ${tag}\n  git push origin ${tag}`,
+    );
+  } else if (options.dryRun) {
     log(`Dry run: would run \`${command.join(' ')}\` in ${dir}.`);
   } else {
     (options.run ?? defaultRun)(command[0]!, command.slice(1), dir);
   }
-  const name = (pkg.blacklight as ModuleManifest).module;
-  const repository = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url;
-  const entry: IndexEntry = {
-    name,
-    package: pkg.name!,
-    ...(repository ? { repository: repository.replace(/^git\+/, '').replace(/\.git$/, '') } : {}),
-  };
+  const entry: PublishEntry = options.github
+    ? { name, github: repo! }
+    : {
+        name,
+        package: pkg.name!,
+        ...(repository
+          ? { repository: repository.replace(/^git\+/, '').replace(/\.git$/, '') }
+          : {}),
+      };
   log(
-    `To list ${pkg.name} in the registry (${registryUrl(options.registry)}), open a pull request on the index repository adding entries/${name}.json:\n${JSON.stringify(entry, null, 2)}`,
+    `To list ${pkg.name} in the Verified tier of the registry (${registryUrl(options.registry)}), open a pull request on the index repository adding entries/${name}.json:\n${JSON.stringify(entry, null, 2)}`,
+  );
+  log(
+    options.github
+      ? `For the Community tier, the "${GITHUB_TOPIC}" topic on the repository and a semver tag are enough: the market lists it within a day, marked "Not reviewed".`
+      : `For the Community tier, the "${keyword}" keyword is enough: the market lists it within a day, marked "Not reviewed".`,
   );
   return { entry, command };
 }
@@ -947,23 +1320,40 @@ export function addEnginePackage(
   return result;
 }
 
-/** add, remove, create-module, search, publish (MOD-05). */
+async function ask(question: string): Promise<boolean> {
+  const { createInterface } = await import('node:readline/promises');
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await rl.question(question)).trim());
+  } finally {
+    rl.close();
+  }
+}
+
+/** add, remove, create-module, search, publish (MOD-05, market). */
 export function registerRegistryCommands(cli: CAC): void {
   const print = (line: string) => console.log(line);
 
   cli
     .command(
-      'add <module>',
-      'Install a module (a registry name, a folder, a .tgz, a git repository or an npm package) and list it in game.config.ts, or an engine package (@blacklight/ui) from the release of the game',
+      'add <name>',
+      'Install a module (a registry name, a folder, a .tgz, a git repository or an npm package) and list it in game.config.ts; copy an asset pack or object into the game; or add an engine package (@blacklight/ui) from the release of the game',
     )
     .option(
       '--registry <url>',
       `Module registry (default: BLACKLIGHT_REGISTRY or ${DEFAULT_REGISTRY})`,
     )
     .option('--no-install', 'Edit game.config.ts without running the package manager')
-    .option('--force', 'Install even when the module declares another engine version')
+    .option(
+      '--force',
+      'Install even when the item declares another engine version; copy over existing folders',
+    )
+    .option('-y, --yes', 'Add a Community (not reviewed) item without asking')
     .action(
-      async (name: string, options: { registry?: string; install?: boolean; force?: boolean }) => {
+      async (
+        name: string,
+        options: { registry?: string; install?: boolean; force?: boolean; yes?: boolean },
+      ) => {
         if (name.startsWith('@blacklight/') && !name.startsWith('@blacklight/module-')) {
           addEnginePackage({ root: process.cwd(), name, install: options.install, log: print });
           return;
@@ -974,23 +1364,36 @@ export function registerRegistryCommands(cli: CAC): void {
           registry: options.registry,
           install: options.install,
           force: options.force,
+          yes: options.yes,
+          ...(process.stdin.isTTY ? { confirm: ask } : {}),
           log: print,
         });
       },
     );
 
   cli
-    .command('remove <module>', 'Take a module out of game.config.ts and uninstall its package')
+    .command(
+      'remove <name>',
+      'Take a module out of game.config.ts and uninstall its package, or delete a copied asset pack or object',
+    )
     .option('--no-install', 'Edit game.config.ts without running the package manager')
-    .action(async (name: string, options: { install?: boolean }) => {
-      await removeModule({ root: process.cwd(), name, install: options.install, log: print });
+    .option('--force', 'Delete copied files even when they changed since they were added')
+    .action(async (name: string, options: { install?: boolean; force?: boolean }) => {
+      await removeModule({
+        root: process.cwd(),
+        name,
+        install: options.install,
+        force: options.force,
+        log: print,
+      });
     });
 
   cli
     .command(
       'create-module <name> [dir]',
-      'Create a module package ready to build and add to a game',
+      'Create a market package ready to build and add to a game: a module, or with --kind an asset pack, object or game template',
     )
+    .option('--kind <kind>', 'module (default), assets, object or template')
     .option('--link <checkout>', 'Build against an engine checkout instead of a release')
     .option('--engine-version <version>', "Engine release to build against (default: this CLI's)")
     .option('--force', 'Write into a folder that is not empty')
@@ -998,40 +1401,71 @@ export function registerRegistryCommands(cli: CAC): void {
       (
         name: string,
         dir: string | undefined,
-        options: { link?: string; engineVersion?: string; force?: boolean },
+        options: { kind?: string; link?: string; engineVersion?: string; force?: boolean },
       ) => {
+        const kind = options.kind ?? 'module';
+        if (!(KINDS as readonly string[]).includes(kind)) {
+          throw new Error(`--kind ${kind} is not a kind: use one of ${KINDS.join(', ')}.`);
+        }
         const target = createModule({
           name,
+          ...(kind !== 'module' ? { kind: kind as ContentKind } : {}),
           ...(dir ? { dir } : {}),
           ...(options.link ? { link: options.link } : {}),
           ...(options.engineVersion ? { engineVersion: String(options.engineVersion) } : {}),
           ...(options.force ? { force: true } : {}),
         });
         print(
-          `Created ${target}.\n\n  cd ${target}\n  pnpm install      # also builds dist/\n  pnpm test\n\nThen, from a game: pnpm blacklight add ${target}`,
+          kind === 'module'
+            ? `Created ${target}.\n\n  cd ${target}\n  pnpm install      # also builds dist/\n  pnpm test\n\nThen, from a game: pnpm blacklight add ${target}`
+            : kind === 'template'
+              ? `Created ${target}.\n\nThe new game's files are in content/: run it with\n  cd ${target}/content\n  pnpm install\n  pnpm dev\n\nThen check the package with: pnpm blacklight publish --dry-run`
+              : `Created ${target}.\n\nPut the files in content/, then try it from a game: pnpm blacklight add ${target}`,
         );
       },
     );
 
   cli
-    .command('search [query]', 'Search the module registry')
+    .command('search [query]', 'Search the market: modules, asset packs, objects and templates')
     .option('--registry <url>', 'Module registry')
+    .option('--kind <kind>', 'Only module, assets, object or template')
+    .option('--tier <tier>', 'Only official, verified or community')
     .option('--json', 'Print JSON')
-    .action(async (query: string | undefined, options: { registry?: string; json?: boolean }) => {
-      const found = await searchModules({ query, registry: options.registry });
-      print(options.json ? JSON.stringify(found, null, 2) : formatModules(found));
-    });
+    .action(
+      async (
+        query: string | undefined,
+        options: { registry?: string; json?: boolean; kind?: string; tier?: string },
+      ) => {
+        const found = await searchModules({
+          query,
+          registry: options.registry,
+          kind: options.kind,
+          tier: options.tier,
+        });
+        print(options.json ? JSON.stringify(found, null, 2) : formatModules(found));
+      },
+    );
 
   cli
-    .command('publish [dir]', 'Check a module package, publish it to npm and print its index entry')
+    .command(
+      'publish [dir]',
+      'Check a market package, publish it to npm (or print the GitHub tag to push) and print its index entry',
+    )
     .option('--dry-run', 'Check and print the commands without publishing')
+    .option('--github', 'The package is hosted on GitHub: no npm publish')
     .option('--registry <url>', 'Module registry')
-    .action(async (dir: string | undefined, options: { dryRun?: boolean; registry?: string }) => {
-      await publishModule({
-        dir: dir ?? '.',
-        dryRun: options.dryRun,
-        registry: options.registry,
-        log: print,
-      });
-    });
+    .action(
+      async (
+        dir: string | undefined,
+        options: { dryRun?: boolean; registry?: string; github?: boolean },
+      ) => {
+        await publishModule({
+          dir: dir ?? '.',
+          dryRun: options.dryRun,
+          github: options.github,
+          registry: options.registry,
+          log: print,
+        });
+      },
+    );
 }

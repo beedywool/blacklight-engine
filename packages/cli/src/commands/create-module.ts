@@ -1,7 +1,20 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { MODULE_NAME } from '@blacklight/registry';
-import { DEFAULT_PACKAGE_MANAGER, releaseAssetName, releaseBaseUrl } from 'create-blacklight';
+import { fileURLToPath } from 'node:url';
+import { KIND_KEYWORDS, MODULE_NAME } from '@blacklight/registry';
+import {
+  DEFAULT_PACKAGE_MANAGER,
+  releaseAssetName,
+  releaseBaseUrl,
+  scaffold,
+} from 'create-blacklight';
 import pkg from '../../package.json' with { type: 'json' };
 
 /**
@@ -15,12 +28,19 @@ export const MODULE_TOOL_VERSIONS = {
   '@types/node': '24.19.2',
 } as const;
 
+/** Kinds of copied market packages `create-module --kind` writes. */
+export type ContentKind = 'assets' | 'object' | 'template';
+
 /** Options of {@link createModule}. */
 export interface CreateModuleOptions {
   /** Module name: lowercase letters, digits and dashes (`chat`, `high-scores`). */
   name: string;
-  /** Folder to create. @defaultValue `blacklight-module-<name>` in the current folder */
+  /** An asset pack, object or game template instead of a module. */
+  kind?: ContentKind;
+  /** Folder to create. @defaultValue `blacklight-<kind>-<name>` in the current folder */
   dir?: string;
+  /** Bundled templates of create-blacklight, for `kind: 'template'`. @defaultValue the installed create-blacklight's */
+  templatesDir?: string;
   /** Engine version the module builds against. @defaultValue this CLI's version */
   engineVersion?: string;
   /** Folder URL of the release assets. @defaultValue the GitHub release of `engineVersion` */
@@ -260,8 +280,10 @@ function propertyAccess(name: string): string {
 }
 
 /**
- * `blacklight create-module <name> [dir]`: writes a module package ready to build, test and add to a
- * game: `package.json` with its `blacklight` manifest and the engine as a peer, `src/index.ts` with
+ * `blacklight create-module <name> [dir]`: writes a market package. With `kind`, an asset pack, an
+ * object or a game template: `package.json` with its `blacklight` manifest and `content/` (sample
+ * files, or the bundled `empty` template for a template). Without, a module package ready to build,
+ * test and add to a game: `package.json` with its `blacklight` manifest and the engine as a peer, `src/index.ts` with
  * `defineModule` and a typed option schema, a test, the TypeScript and tsup configurations and a
  * README. `@blacklight/core` comes from this CLI's engine release, or from a checkout with `link`.
  *
@@ -279,16 +301,145 @@ export function createModule(options: CreateModuleOptions): string {
       `"${options.name}" is not a module name: use lowercase letters, digits and dashes, starting with a letter (e.g. "high-scores").`,
     );
   }
-  const target = resolve(options.dir ?? `blacklight-module-${options.name}`);
+  const kind = options.kind ?? 'module';
+  const target = resolve(options.dir ?? `blacklight-${kind}-${options.name}`);
   if (existsSync(target) && readdirSync(target).length > 0 && !options.force) {
     throw new Error(
       `${target} is not empty. Choose another folder or pass --force to write into it.`,
     );
   }
-  for (const [file, content] of Object.entries(moduleFiles(options))) {
+  if (options.kind === 'template') templateContent(target, options);
+  const files = options.kind
+    ? contentFiles({ ...options, kind: options.kind })
+    : moduleFiles(options);
+  for (const [file, content] of Object.entries(files)) {
     const path = join(target, file);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content);
   }
   return target;
+}
+
+/** Folder of create-blacklight's bundled templates. */
+function bundledTemplates(): string {
+  return fileURLToPath(new URL('../templates/', import.meta.resolve('create-blacklight')));
+}
+
+/** Writes the bundled `empty` template into `content/`, ready to run there. */
+function templateContent(target: string, options: CreateModuleOptions): void {
+  const version = (options.engineVersion ?? pkg.version).replace(/^v/, '');
+  const content = join(target, 'content');
+  scaffold({
+    dir: content,
+    template: 'empty',
+    templatesDir: options.templatesDir ?? bundledTemplates(),
+    engineVersion: version,
+    ...(options.releaseUrl ? { releaseUrl: options.releaseUrl } : {}),
+    ...(options.link ? { link: options.link } : {}),
+    force: true,
+  });
+  // npm drops `.gitignore` from packages; create-blacklight renames `_gitignore` back.
+  if (existsSync(join(content, '.gitignore'))) {
+    renameSync(join(content, '.gitignore'), join(content, '_gitignore'));
+  }
+  const manifestPath = join(content, 'package.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
+  manifest.name = options.name;
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+const WHAT: Record<ContentKind, string> = {
+  assets: 'asset pack',
+  object: 'object',
+  template: 'game template',
+};
+
+/** The files of a new asset pack, object or template package (besides a template's `content/`). */
+export function contentFiles(
+  options: CreateModuleOptions & { kind: ContentKind },
+): Record<string, string> {
+  const { name, kind } = options;
+  const version = (options.engineVersion ?? pkg.version).replace(/^v/, '');
+  const major = Number(version.split('.')[0]);
+  const packageName = `blacklight-${kind}-${name}`;
+  const packageJson = {
+    name: packageName,
+    version: '0.1.0',
+    description: `The ${name} ${WHAT[kind]} for Blacklight Engine games.`,
+    license: kind === 'assets' ? 'CC0-1.0' : 'MIT',
+    keywords: ['blacklight', KIND_KEYWORDS[kind], name],
+    files: ['content', 'icon.svg'],
+    blacklight: {
+      [kind]: name,
+      engine: `>=${version} <${major + 1}.0.0`,
+      icon: 'icon.svg',
+    },
+  };
+  const how =
+    kind === 'assets'
+      ? `\`blacklight add ${name}\` copies \`content/\` into the game's \`assets/${name}/\`.`
+      : kind === 'object'
+        ? `\`blacklight add ${name}\` copies each folder of \`content/\` into the game's \`objects/\` (and \`content/behaviors/<behavior>/\` into \`behaviors/\`); the game then owns the code.`
+        : `\`pnpm create blacklight my-game --template ${name}\` copies \`content/\` as the new game, with the engine pinned to the release the developer picks.`;
+  const files: Record<string, string> = {
+    'package.json': `${JSON.stringify(packageJson, null, 2)}\n`,
+    '.gitignore': 'node_modules/\n*.tgz\n',
+    'icon.svg': MODULE_ICON,
+    'README.md': `# ${packageName}
+
+The \`${name}\` ${WHAT[kind]} for [Blacklight Engine](https://github.com/beedywool/blacklight-engine) games. ${how}
+
+## Try it
+
+${
+  kind === 'template'
+    ? `\`\`\`sh
+cd content
+pnpm install
+pnpm dev
+\`\`\`
+
+From another folder, \`pnpm create blacklight my-game --template <path to a packed .tgz or github:you/${packageName}#v0.1.0>\` builds a game from it.`
+    : `\`\`\`sh
+pnpm blacklight add <path to this folder>   # from a game's folder
+pnpm blacklight remove ${name}               # deletes the copied folders again
+\`\`\``
+}
+
+## Publish
+
+\`\`\`sh
+pnpm blacklight publish --dry-run   # checks the package
+pnpm blacklight publish             # npm
+pnpm blacklight publish --github    # or: a public GitHub repository with a v0.1.0 tag
+\`\`\`
+
+The \`${KIND_KEYWORDS[kind]}\` keyword (npm) or the \`blacklight-plugin\` topic (GitHub) lists the package in the Community tier of the market within a day. \`blacklight publish\` prints the entry for the Verified tier. Add \`"preview": "preview.png"\` to the \`blacklight\` field (and to \`files\`) for a screenshot in the hub.
+`,
+  };
+  if (kind === 'assets') {
+    files['content/CREDITS.md'] = `# Credits
+
+${name}: made for Blacklight Engine games, released under CC0-1.0 (public domain). List every author and license here; a CC-BY-4.0 pack must credit its authors in this file, which games keep.
+`;
+    files['content/tile.svg'] =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><rect width="16" height="16" fill="#3a3a3a"/><rect x="2" y="2" width="12" height="12" fill="#bdbdbd"/></svg>\n';
+  }
+  if (kind === 'object') {
+    const className = pascal(name);
+    files[`content/${name}/${name}.object.ts`] = `import { Graphics } from '@blacklight/core';
+
+/** A white square: replace it with the object's own drawing, sprite and behaviors. */
+export default class ${className} extends Graphics {
+  static override hitbox = { type: 'box' as const, x: -8, y: -8, width: 16, height: 16 };
+
+  override create() {
+    this.draw.rect(-8, -8, 16, 16).fill(0xffffff);
+  }
+
+  override update() {}
+}
+`;
+  }
+  return files;
 }

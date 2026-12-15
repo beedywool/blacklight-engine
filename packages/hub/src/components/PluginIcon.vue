@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import Icon from '@beedywool/kit/components/Icon.vue';
 
 /** A plugin's own image, or a puzzle piece on a tonal tile when it has none (or it fails). */
 const props = withDefaults(defineProps<{ src?: string; size?: number }>(), { size: 40 });

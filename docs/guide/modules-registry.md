@@ -1,17 +1,20 @@
 # Module registry
 
-The registry is the list of modules that `blacklight add` and `blacklight search` know. It indexes packages: a community module is published on npm like any package, and a one-file pull request on the index repository lists it; the official modules are tarballs of the engine's GitHub releases. The index is a static set of JSON files built by CI, so anyone can host one; the registry never stores package tarballs. The default registry is `https://beedywool.github.io/blacklight-engine/registry`, rebuilt by each engine release ([Deploy the module registry](./deploy-registry)).
+The registry (the market) is the list of what `blacklight add`, `blacklight search`, `create-blacklight --template` and the hub know: modules, asset packs, objects and game templates. It indexes packages: an item is published on npm or as a tagged public GitHub repository, and is listed in one of three tiers: **official** (maintained with the engine, tarballs of the engine's GitHub releases), **verified** (a one-file pull request on the index repository, merged after CI checks it) and **community** (found automatically by its npm keyword or GitHub topic, not reviewed). Publishing is described in [Publish to the market](./market-publish). The index is a static set of JSON files built by CI, so anyone can host one; the registry never stores package tarballs. The default registry is `https://beedywool.github.io/blacklight-engine/registry`, rebuilt by each engine release ([Deploy the module registry](./deploy-registry)).
 
 ## Commands
 
 ```sh
-blacklight search save                       # modules whose name, description or keywords contain "save"
+blacklight search save                       # items whose name, description or keywords contain "save"
+blacklight search --kind assets --tier verified
 blacklight add sqlite                        # install a module and list it in game.config.ts
+blacklight add pixel-forest                  # copy an asset pack into assets/pixel-forest/
 blacklight add ../blacklight-module-chat     # a module from a folder, a .tgz, git or npm (below)
 blacklight add @blacklight/ui                # install an engine package from the game's release
-blacklight remove sqlite                     # take a module out of the game
+blacklight remove sqlite                     # take a module out of the game, or delete copied content
 blacklight create-module chat                # start a module package of your own
-blacklight publish --dry-run                 # check a module package before publishing it
+blacklight create-module forest --kind assets  # or an asset pack, object or game template
+blacklight publish --dry-run                 # check a package before publishing it
 ```
 
 ### `blacklight add <module>`
@@ -23,11 +26,14 @@ Run it in a game folder. It reads `v1/modules/<module>.json` from the registry, 
 | `--registry <url>` | `BLACKLIGHT_REGISTRY`, else the default registry | Registry base URL (the folder holding `v1/`).                                |
 | `--no-install`     | install                                          | Edit `game.config.ts` without running the package manager.                   |
 | `--force`          | off                                              | Install a module whose `engine` range does not include the installed engine. |
+| `-y`, `--yes`      | ask                                              | Add a Community item without the confirmation question.                      |
+
+A Community item (any kind) prints `Not reviewed: <name> is listed automatically. Read its source before you use it: <repository>` and asks `Add <name> anyway? [y/N]`; outside an interactive terminal (CI, the hub) it stops unless `--yes` is given. A game template is refused with the command that uses it: `pnpm create blacklight my-game --template <name>`.
 
 Where a package comes from:
 
 - The official modules (`http`, `sqlite`, `cloud-save`, `accounts-oidc`, `achievements`, `telemetry`) come from the engine release the game installs `@blacklight/core` from: `@blacklight/module-sqlite` is `<release>/blacklight-module-sqlite-<version>.tgz` of the same release, whatever version the registry lists, so modules and engine always match.
-- A module whose registry entry has a `tarball` URL is installed from that URL; any other from npm at the registry's `version`.
+- A module whose registry entry has a `tarball` URL is installed from that URL; a module listed from GitHub from its tag (`<package>@github:owner/name#v1.2.0`, with the `allowBuilds` entry pnpm needs for its `prepare` script); any other from npm at the registry's `version`.
 - A game created with `create-blacklight --link <checkout>` installs the modules of the same checkout as `link:` dependencies.
 
 The official modules are known to the CLI: when the registry cannot be reached, or the host has no registry (`v1/index.json` answers 404), `blacklight add` installs them and their known dependencies without the registry data (no engine check).
@@ -37,6 +43,33 @@ Some modules need configuration fields that have no default; the type check of `
 `blacklight add @blacklight/<package>` installs an engine package instead of a module (`ui`, `three`, `physics`, `net`, `native`, `mobile`, `relay`): from the same release as the game's `@blacklight/core`, or from the same checkout with `--link`. It does not touch `game.config.ts`.
 
 When `game.config.ts` is written in an unusual way (no `defineConfig({ ... })` or `export default { ... }`), the file is left untouched and the command prints the line to add.
+
+#### Asset packs and objects
+
+An asset pack or an object is copied into the game instead of installed: its files become the game's own, and no package manager runs. The command fetches the package into a temporary folder (`npm pack` then `tar -xzf` for npm, `git clone --depth 1 --branch <tag>` for GitHub), checks its manifest and `engine` range, and copies its `content/` folder:
+
+| Kind     | Copied to                                                                                           |
+| -------- | --------------------------------------------------------------------------------------------------- |
+| `assets` | `content/` → `assets/<name>/`                                                                       |
+| `object` | each folder of `content/` → `objects/<folder>/`; each folder of `content/behaviors/` → `behaviors/` |
+
+Files directly in `content/` of an object package (a README) are not copied. A target folder that already exists stops the command (`--force` copies over it), and so does a name the game already has. The copy is recorded in the game's `package.json`, which `blacklight remove` and the hub read:
+
+```json
+"blacklight": {
+  "content": {
+    "pixel-forest": {
+      "kind": "assets",
+      "source": "github:me/blacklight-assets-pixel-forest#v1.2.0",
+      "version": "1.2.0",
+      "files": ["assets/pixel-forest"],
+      "hashes": { "assets/pixel-forest/tiles/oak.png": "<sha-256>" }
+    }
+  }
+}
+```
+
+The same works without the registry: `blacklight add ../blacklight-assets-forest` (a folder, copied as it is), `blacklight add github:me/blacklight-object-door#v1.0.0` and `blacklight add blacklight-assets-forest@1.2.0` copy when the package's manifest (or name) says `assets` or `object`.
 
 #### Modules outside the registry
 
@@ -65,6 +98,8 @@ The package manager installs the package, and the command reads the `blacklight`
 
 Takes the module's entry out of `modules` in `game.config.ts`, uninstalls its package with the game's package manager and regenerates the types. `<module>` is the module name or the package name. A game-local module (`modules/<name>/<name>.module.ts`) is only taken out of the configuration; its folder stays. `--no-install` edits `game.config.ts` without running the package manager.
 
+For copied content (an entry under `blacklight.content` in `package.json`), it deletes the recorded folders and the entry. When a file in those folders changed since the copy, or a file was added, it lists them and stops; move what you want to keep, or pass `--force` to delete them anyway. A deleted file is not a change.
+
 ### `blacklight create-module <name> [dir]`
 
 Writes a module package ready to build, test and add (default folder `blacklight-module-<name>`):
@@ -78,6 +113,8 @@ Writes a module package ready to build, test and add (default folder `blacklight
 
 `@blacklight/core` comes from the engine release of the CLI (`--engine-version 1.2.0` picks another), or from a checkout with `--link <checkout>`. `--force` writes into a folder that is not empty.
 
+`--kind assets|object|template` writes the package of another kind instead (default folder `blacklight-<kind>-<name>`): `package.json` with its manifest, keyword and `files`, an `icon.svg`, a README, and `content/`: a sample tile and `CREDITS.md` for an asset pack, a `<name>/<name>.object.ts` for an object, and the bundled `empty` game (engine pinned to the release, runnable in `content/`) for a template. See [Publish to the market](./market-publish).
+
 ```sh
 pnpm blacklight create-module chat
 cd blacklight-module-chat
@@ -89,25 +126,30 @@ pnpm blacklight add ../blacklight-module-chat
 
 ### `blacklight search [query]`
 
-Without a query, lists every module. The match is case-insensitive on the name, the description and the keywords.
+Without a query, lists every item. The match is case-insensitive on the name, the description and the keywords. The table shows the name, version, kind, tier, platforms (modules) and description.
 
 | Option             | Default                                          | Meaning                                     |
 | ------------------ | ------------------------------------------------ | ------------------------------------------- |
 | `--registry <url>` | `BLACKLIGHT_REGISTRY`, else the default registry | Registry base URL.                          |
+| `--kind <kind>`    | all                                              | `module`, `assets`, `object` or `template`. |
+| `--tier <tier>`    | all                                              | `official`, `verified` or `community`.      |
 | `--json`           | off                                              | Print the matching `v1/index.json` entries. |
 
 ### `blacklight publish [dir]`
 
-Run it in a module package folder (default `.`). It checks the package (name, version, description, license, manifest, see below) and that the files named by `exports` (or `main`) exist, then runs `npm publish --access public`. It prints every problem at once and exits with an error before anything is published. Afterwards it prints the `entries/<name>.json` file to submit to the index repository.
+Run it in a package folder (default `.`), any kind. It checks the package (name, version, description, license, manifest, see below), that the files named by `exports` (or `main`) exist for a module, and `content/` for the other kinds; then it runs `npm publish --access public`. It prints every problem at once and exits with an error before anything is published. Afterwards it prints the `entries/<name>.json` file to submit for the Verified tier, and the keyword or topic that is enough for the Community tier.
 
-| Option             | Default                                          | Meaning                                                      |
-| ------------------ | ------------------------------------------------ | ------------------------------------------------------------ |
-| `--dry-run`        | off                                              | Run the checks and print the npm command without running it. |
-| `--registry <url>` | `BLACKLIGHT_REGISTRY`, else the default registry | Registry named in the printed instructions.                  |
+| Option             | Default                                          | Meaning                                                                   |
+| ------------------ | ------------------------------------------------ | ------------------------------------------------------------------------- |
+| `--dry-run`        | off                                              | Run the checks and print the npm command without running it.              |
+| `--github`         | off                                              | GitHub hosting: no npm; print the tag to push and an entry with `github`. |
+| `--registry <url>` | `BLACKLIGHT_REGISTRY`, else the default registry | Registry named in the printed instructions.                               |
 
-Publishing needs an npm account (`npm login`); the npm tarball is the only copy of the package.
+Publishing on npm needs an npm account (`npm login`); with `--github`, a public repository named in the package's `repository` field.
 
-## Module packages
+## Market packages
+
+Every kind is a package with a `blacklight` field; [Publish to the market](./market-publish) describes asset packs, objects and templates. Modules:
 
 A module package is named `blacklight-module-<name>` or `@scope/blacklight-module-<name>`; official modules are `@blacklight/module-<name>`. `<name>` uses lowercase letters, digits and dashes and starts with a letter; it is the key under `modules` in `game.config.ts` and under `game.modules`. The package's license must be MIT-compatible: `MIT`, `ISC`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`, `Zlib`, `0BSD` or `CC0-1.0` (an SPDX `OR` expression passes when one side does, an `AND` expression when all parts do).
 
@@ -139,6 +181,7 @@ The manifest is the `blacklight` field of the package's `package.json`:
 | `permissions`  | yes      | What the module does, shown before install (`[]` when nothing below applies).                                                                            |
 | `dependencies` | no       | Other modules it needs; `blacklight add` installs and configures them too. Each must be listed in the index.                                             |
 | `icon`         | no       | Path of its icon image in the package (`.svg`, `.png`, `.jpg` or `.webp`, square, 32 px or more), shown in the VS Code Plugins view; list it in `files`. |
+| `preview`      | no       | Path of a screenshot (`.png`, `.jpg` or `.webp`, 16:9), shown by the hub; list it in `files`.                                                            |
 
 | Permission  | Meaning                                                                                  |
 | ----------- | ---------------------------------------------------------------------------------------- |
@@ -152,30 +195,38 @@ Permissions are declarations checked by review, not a sandbox: a module runs wit
 
 ## The index repository
 
-The index is a Git repository with one file per module:
+The index is a Git repository with one file per Verified item, and a blocklist:
 
 ```
 entries/
   chat.json
+  pixel-forest.json
   sqlite.json
+blocked.json
 .github/workflows/validate.yml
 README.md
 ```
 
 ```json
 { "name": "chat", "package": "blacklight-module-chat", "repository": "https://github.com/me/chat" }
+{ "name": "pixel-forest", "github": "me/blacklight-assets-pixel-forest" }
 ```
 
-| Field        | Required | Meaning                                                        |
-| ------------ | -------- | -------------------------------------------------------------- |
-| `name`       | yes      | Module name; equals the file name.                             |
-| `package`    | yes      | npm package; its name must carry the module name.              |
-| `repository` | no       | Source URL; defaults to the package's `repository` field.      |
-| `official`   | no       | Set by the maintainers for modules maintained with the engine. |
+| Field        | Required              | Meaning                                                                              |
+| ------------ | --------------------- | ------------------------------------------------------------------------------------ |
+| `name`       | yes                   | Item name; equals the file name.                                                     |
+| `package`    | `package` or `github` | npm package; its name must carry the item name (`blacklight-<kind>-<name>`).         |
+| `github`     | `package` or `github` | `owner/name` of a public repository; its latest semver tag is listed.                |
+| `repository` | no                    | Source URL; defaults to the package's `repository` field (or the GitHub repository). |
+| `official`   | no                    | Set by the maintainers for items maintained with the engine.                         |
+
+`blocked.json` (`{ "packages": [...], "repos": [...] }`) names npm packages and GitHub repositories that are never listed, in any tier.
+
+`blacklight-registry build --community` adds the Community tier: npm packages found by the keywords `blacklight-module`, `blacklight-assets`, `blacklight-object` and `blacklight-template` (`/-/v1/search`, every page), and public repositories with the `blacklight-plugin` topic (GitHub search API, `GITHUB_TOKEN` raises the rate limit), each read at its latest version (npm `latest`, or the latest semver tag and its `package.json`). They pass the same package checks as Verified entries; those that fail are left out and listed with the reason in `v1/rejected.json`. Names are unique across tiers: a Community item whose name is listed in a higher tier is left out, and between two Community items the one with more npm downloads stays.
 
 A built index adds `tarball` to a module (and to each version) when it is built with `--release-url <folder>`: the official modules then point at the tarballs of that release instead of npm. The engine's release workflow builds the official index this way.
 
-The engine repository keeps the official index and a CI template in `packages/registry/index/`. CI runs `blacklight-registry validate` on every pull request: the file name equals `name`, the package is published, its latest version passes the package checks above, its `blacklight.module` equals `name`, no package is listed twice and every dependency has an entry. On `main` and once a day, `blacklight-registry build` writes the static API and the workflow deploys it (GitHub Pages in the template). New versions of a listed package need no pull request; the daily build picks them up.
+The engine repository keeps the official index and a CI template in `packages/registry/index/`. CI runs `blacklight-registry validate` on every pull request: the file name equals `name`, the package is published (or the repository has a semver tag), its latest version passes the package checks above, its manifest names `name`, no package is listed twice and every dependency has an entry. On `main` and once a day, `blacklight-registry build --community` writes the static API and the workflow deploys it (GitHub Pages in the template). The engine's own index is rebuilt with each release and once a day by `.github/workflows/pages.yml`. New versions of a listed package need no pull request; the daily build picks them up.
 
 ```sh
 pnpm dlx --package=@blacklight/registry blacklight-registry validate .
@@ -188,10 +239,12 @@ blacklight-registry build . --out public --local ../engine/packages/modules
 
 Two kinds of files, served as they are by any static host (GitHub Pages, an S3 bucket, nginx):
 
-| Path                     | Content                                                                   |
-| ------------------------ | ------------------------------------------------------------------------- |
-| `v1/index.json`          | `{ generatedAt, modules: ModuleSummary[] }`, sorted by name.              |
-| `v1/modules/<name>.json` | `ModuleSummary` plus `versions`: the manifest of every published version. |
+| Path                        | Content                                                                           |
+| --------------------------- | --------------------------------------------------------------------------------- |
+| `v1/index.json`             | `{ generatedAt, modules: ModuleSummary[] }`, every kind and tier, sorted by name. |
+| `v1/modules/<name>.json`    | `ModuleSummary` plus `versions`: the manifest of every published version.         |
+| `v1/icons/`, `v1/previews/` | Icons and previews of packages read from disk (`--local`).                        |
+| `v1/rejected.json`          | With `--community`: `{ generatedAt, rejected: [{ package or repo, reason }] }`.   |
 
 ```json
 {
@@ -204,8 +257,12 @@ Two kinds of files, served as they are by any static host (GitHub Pages, an S3 b
   "permissions": ["storage", "native"],
   "engine": "^1.0.0",
   "dependencies": [],
+  "kind": "module",
+  "tier": "official",
+  "source": { "type": "npm", "package": "@blacklight/module-sqlite" },
   "official": true,
   "license": "MIT",
+  "icon": "icons/sqlite.svg",
   "versions": {
     "1.0.0": {
       "engine": "^1.0.0",
@@ -217,7 +274,7 @@ Two kinds of files, served as they are by any static host (GitHub Pages, an S3 b
 }
 ```
 
-`version` is the npm `latest` tag. Versions whose manifest is invalid are left out of `versions`.
+`version` is the npm `latest` tag, or the latest semver tag for a GitHub item (`v1.2.0` → `1.2.0`, with `source: { "type": "github", "repo", "ref" }`). Versions whose manifest is invalid are left out of `versions`. `kind` is `module`, `assets`, `object` or `template`; `tier` is `official`, `verified` or `community` (`official: true` is kept for older clients). `icon` and `preview` are relative to `v1/index.json` (copied by the build) or absolute jsDelivr URLs (`https://cdn.jsdelivr.net/npm/<pkg>@<version>/<path>`, `https://cdn.jsdelivr.net/gh/<repo>@<tag>/<path>`); resolve them with `new URL(icon, indexUrl)`. `downloads` is the npm downloads of the last month, when known (Community builds). For asset packs, objects and templates, `platforms`, `permissions` and `dependencies` are empty. Indexes built before 1.8 have no `kind`, `tier` or `source`: read them as npm modules.
 
 ## Self-hosting
 
@@ -233,7 +290,10 @@ blacklight search
 ## Limits
 
 - The registry lists packages; npm or a GitHub release hosts them. A package removed from npm breaks `blacklight add` for it, whatever the index says.
-- Validation checks names, manifests and licenses, not code. Permissions are declarations, not enforced.
+- Validation checks names, manifests and licenses, not code. Permissions are declarations, not enforced. Community items are not reviewed at all; the blocklist removes abuse after the fact.
+- A Community item appears up to a day after it is published (the daily rebuild).
+- GitHub items list one version, the latest semver tag; older tags are not offered.
+- Copied content belongs to the game: there is no update command. `blacklight remove` then `blacklight add` fetches the latest version; files you changed must be moved first.
 - The engine check compares the manifest's `engine` range with the installed `@blacklight/core`; it cannot tell whether a module actually works with that version.
 - Offline, `blacklight add` only knows the official modules and installs their latest version without the engine check.
 - `game.config.ts` is edited as text; unusual layouts get a printed instruction instead of an edit.

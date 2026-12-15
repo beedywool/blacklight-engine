@@ -1,6 +1,6 @@
 // Blacklight Hub's window in Chromium, against its pretend Rust side (packages/hub/src/mock): every
-// page and the main flows (create a project, run it, build, add a plugin, change the engine
-// version, settings). The Rust side has its own tests (`pnpm --filter blacklight-hub test:rust`);
+// page and the main flows (create a project, run it, build, the market and a project's content,
+// change the engine version, settings). The Rust side has its own tests (`pnpm --filter blacklight-hub test:rust`);
 // the Tauri window itself is in MANUAL_TESTS.md. HUB_SHOTS=<dir> also saves a screenshot of every
 // state at 360 and 1200 px.
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -138,11 +138,12 @@ test('a project that is not installed asks for the install first', async ({ page
   });
 });
 
-test('plugins of a project: add one from the registry, remove one', async ({ page }) => {
+test('content of a project: add a module from the market, remove one', async ({ page }) => {
+  // The old address of the tab still opens it
   await open(page, '#/projects/party/plugins');
-  await expect(page.getByRole('heading', { name: 'Installed' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Modules' })).toBeVisible();
   await expect(page.locator('.row', { hasText: 'http' }).locator('.plugin-icon img')).toBeVisible();
-  await page.getByRole('combobox', { name: 'Plugin' }).click();
+  await page.getByRole('combobox', { name: 'Item' }).click();
   await page.getByRole('option', { name: /sqlite/ }).click();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.locator('.task')).toContainText('pnpm exec blacklight add sqlite');
@@ -152,6 +153,34 @@ test('plugins of a project: add one from the registry, remove one', async ({ pag
   await page.getByRole('button', { name: 'Remove sqlite' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
   await expect(page.locator('.task')).toContainText('remove sqlite');
+});
+
+test('content of a project: copied assets, removed, and removed anyway when changed', async ({
+  page,
+}) => {
+  await open(page, '#/projects/party/content');
+  await expect(page.getByRole('heading', { name: 'Assets and objects' })).toBeVisible();
+  const copied = page.locator('.row.copied');
+  await expect(copied).toHaveCount(2);
+  await expect(copied.first()).toContainText('assets/kenney-ui');
+  await capture(page, 'project-content');
+  await page.getByRole('button', { name: 'Remove kenney-ui' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.locator('.task')).toContainText('remove kenney-ui');
+  await expect(copied).toHaveCount(1, { timeout: 10_000 });
+  // mii-pack's files changed since it was copied: the CLI refuses, the hub offers to go on
+  await page.getByRole('button', { name: 'Remove mii-pack' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.locator('.task')).toContainText('Failed', { timeout: 10_000 });
+  await expect(page.locator('.output')).toContainText('--force');
+  const anyway = page.getByRole('button', { name: 'Remove anyway' });
+  await expect(anyway).toBeVisible();
+  await capture(page, 'project-content-changed');
+  await anyway.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove anyway' }).click();
+  await expect(page.locator('.task')).toContainText('remove mii-pack --force');
+  await expect(copied).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByText('Nothing copied from the market yet.')).toBeVisible();
 });
 
 test('builds: a target, its output', async ({ page }) => {
@@ -174,24 +203,110 @@ test('engine: change the version of a project', async ({ page }) => {
   await expect(page.locator('.page-title')).toContainText('Engine 1.6.0', { timeout: 10_000 });
 });
 
-test('plugins page: search the registry, add to a project', async ({ page }) => {
+test('market: tabs, kind filter, search, previews', async ({ page }) => {
+  // Plugins was the page's name before the market: its address still leads there
   await open(page, '#/plugins');
-  await expect(page.locator('.plugin')).toHaveCount(7);
-  // Each plugin shows its own image; one without shows the puzzle piece.
+  await expect(page).toHaveURL(/#\/market$/);
+  await expect(page.getByRole('heading', { name: 'Market' })).toBeVisible();
+  const items = page.locator('.item');
+  await expect(items).toHaveCount(10);
+  // Verified is sorted by name, and shows no "Not reviewed" chip
+  await expect(items.first()).toContainText('accounts-oidc');
+  await expect(page.getByText('Not reviewed')).toHaveCount(0);
   await expect(
-    page.locator('.plugin', { hasText: 'sqlite' }).locator('.plugin-icon img'),
+    page.locator('.item', { hasText: 'sqlite' }).locator('.plugin-icon img'),
   ).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/);
-  await page.getByLabel('Search plugins').fill('overlay');
-  await expect(page.locator('.plugin')).toHaveCount(1);
-  await expect(page.locator('.plugin .plugin-icon img')).toHaveCount(0);
-  await page.getByLabel('Search plugins').fill('');
-  await capture(page, 'plugins');
+  // A preview comes through the Rust side, after the card shows
+  await expect(
+    page.locator('.item', { hasText: 'kenney-ui' }).locator('.preview img'),
+  ).toBeVisible();
+  await capture(page, 'market');
+  await page.getByLabel('Search').fill('overlay');
+  await expect(items).toHaveCount(1);
+  await expect(page.locator('.item .plugin-icon img')).toHaveCount(0);
+  await page.getByLabel('Search').fill('');
+  await page.getByRole('radio', { name: 'Templates' }).click();
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText('dungeon-crawler');
+  await expect(items.first().getByRole('button', { name: 'New project' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Assets' }).click();
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText('Assets');
+  await page.getByRole('radio', { name: 'All' }).click();
+  // Community: the note, a chip on each card, the most downloaded first
+  await page.getByRole('button', { name: 'Community' }).click();
+  await expect(page).toHaveURL(/#\/market\/community$/);
+  await expect(page.getByText('Listed automatically from npm and GitHub')).toBeVisible();
+  await expect(items).toHaveCount(4);
+  await expect(items.first()).toContainText('rhythm-starter');
+  await expect(items.first()).toContainText('1.2k');
+  await expect(page.locator('.item .chip', { hasText: 'Not reviewed' })).toHaveCount(4);
+  await expect(items.first().locator('.preview img')).toBeVisible();
+  await capture(page, 'market-community');
+});
+
+test('market: a community item asks before it is added', async ({ page }) => {
+  await open(page, '#/market/community');
   await page
-    .locator('.plugin', { hasText: 'sqlite' })
+    .locator('.item', { hasText: 'mii-pack' })
     .getByRole('button', { name: 'Add to a project' })
     .click();
-  await expect(page.getByRole('dialog', { name: 'Add sqlite' })).toBeVisible();
-  await capture(page, 'plugins-add');
+  const dialog = page.getByRole('dialog', { name: 'Add mii-pack' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Not reviewed: mii-pack is listed automatically.');
+  await expect(dialog).toContainText('assets/mii-pack/');
+  // Party Night has it already; NumX is chosen
+  await expect(dialog.getByRole('combobox', { name: 'Project' })).toContainText('NumX');
+  await capture(page, 'market-add-community', async () => {
+    if (!(await dialog.isVisible()))
+      await page
+        .locator('.item', { hasText: 'mii-pack' })
+        .getByRole('button', { name: 'Add to a project' })
+        .click();
+  });
+  await dialog.getByRole('button', { name: 'Add anyway' }).click();
+  await expect(page).toHaveURL(/#\/projects\/numx\/content$/);
+  await expect(page.locator('.task')).toContainText('pnpm exec blacklight add mii-pack --yes');
+  await expect(page.locator('.task')).toContainText('Done', { timeout: 10_000 });
+  await expect(page.locator('.row.copied', { hasText: 'mii-pack' })).toContainText(
+    'assets/mii-pack',
+  );
+});
+
+test('market: a verified module is added without the warning', async ({ page }) => {
+  await open(page, '#/market');
+  await page
+    .locator('.item', { hasText: 'sqlite' })
+    .getByRole('button', { name: 'Add to a project' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Add sqlite' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText('Not reviewed');
+  await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
+  await capture(page, 'market-add');
+});
+
+test('market: a template starts a new project with it chosen', async ({ page }) => {
+  await open(page, '#/market/community');
+  await page
+    .locator('.item', { hasText: 'rhythm-starter' })
+    .getByRole('button', { name: 'New project' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Template' })).toContainText('rhythm-starter');
+  await expect(dialog).toContainText('Not reviewed: rhythm-starter');
+  await capture(page, 'market-new-project', async () => {
+    if (!(await dialog.isVisible()))
+      await page
+        .locator('.item', { hasText: 'rhythm-starter' })
+        .getByRole('button', { name: 'New project' })
+        .click();
+  });
+  await dialog.getByLabel('Folder name').fill('beat-game');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(page).toHaveURL(/#\/projects\//);
+  await expect(page.locator('.task').first()).toContainText('pnpm install');
 });
 
 test('versions: the releases, and offline', async ({ page }) => {

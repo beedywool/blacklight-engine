@@ -387,13 +387,17 @@ Install the hub of the release (`blacklight-hub-<version>-…` for your system),
 2. **New project**: name `hub-test`, template **Platformer**, the latest version, **Create**. Expected: the project page opens, `pnpm install` output runs live and ends with **Done**; the folder exists in `~/Blacklight Projects`.
 3. **Start dev server**, then **Open in browser**. Expected: the default browser shows the platformer; **Stop** ends the server (the port no longer answers) and the output says **Stopped**.
 4. **Open in VS Code**. Expected: VS Code opens the folder. **⋮** > **Show folder**: the file manager shows it.
-5. **Plugins** tab: add `http`. Expected: the output ends with Done, `http` is listed and `game.config.ts` has `http: {}`. Remove it: both go.
+5. **Content** tab: add `http`. Expected: the output ends with Done, `http` is listed under **Modules** and `game.config.ts` has `http: {}`. Remove it: both go.
 6. **Builds** tab: **Web**, then your system. Expected: `dist/web` and the installer appear (**Show folder**); a failing build shows **Failed** with the CLI's message.
 7. **Engine** tab: pick an older release, **Change**, confirm. Expected: `blacklight upgrade` runs, the title shows the new version; change back.
 8. **Add** with the folder of an existing game repository (its root). Expected: the game folder inside it is found and listed; **⋮** > **Remove from the hub** leaves the folder on disk.
-9. Turn the network off and restart the hub. Expected: **Versions** and **Plugins** still list what was read before; **Settings** > **About** says the check failed, no crash.
+9. Turn the network off and restart the hub. Expected: **Versions** and **Market** still list what was read before; **Settings** > **About** says the check failed, no crash.
 10. Close the window while a dev server runs. Expected: the dev server stops with it (its port no longer answers).
 11. With an older hub installed than the latest release. Expected: a badge on **Settings**; **About** says the version is out and **Download** opens the release page in the browser; nothing installs by itself.
+12. **Market** > **Verified**: the official modules carry the verified badge; the kind buttons (All, Modules, Assets, Objects, Templates) filter the cards; an item with a screenshot shows it once its card appears (16:9, rounded), offline too after one visit. **Source** opens the item's repository or npm page in the browser.
+13. **Market** > **Community** (needs a registry built with `--community`, or `BLACKLIGHT_REGISTRY` pointing at one): the note on top, a **Not reviewed** chip on every card, the most downloaded first. **Add to a project** on an asset pack: the dialog warns, its button says **Add anyway**; confirm. Expected: the project's **Content** tab runs `blacklight add <name> --yes`, ends with Done and lists the pack under **Assets and objects** with its folder (`assets/<name>`), which exists on disk.
+14. Change a file in that folder, then remove the pack from **Content**. Expected: the command fails and says the files changed; **Remove anyway** asks again, runs `blacklight remove <name> --force` and the folder goes.
+15. **Market**, a template, **New project**. Expected: the dialog opens with that template chosen (a community one shows the warning); **Create** makes the project from it with `create-blacklight --template <name>` and the install starts.
 
 ## GitHub: game build workflow and engine release
 
@@ -418,3 +422,12 @@ The release workflow is checked by a dry run and `e2e/release.spec.ts` (a packed
 6. `pnpm blacklight add sqlite`, then `pnpm blacklight add accounts-oidc`. Expected: both modules come from the same release's URLs; the second ends with the line asking for `issuer` and `clientId`.
 7. Download `blacklight-vscode-<version>.vsix` from the release, `code --install-extension blacklight-vscode-<version>.vsix` (or Install from VSIX… in the Extensions view). Expected: "Blacklight Engine" at that version in the Extensions view; it activates in `my-game`.
 8. After a second release: `pnpm blacklight upgrade` in `my-game`. Expected: every engine URL moves to the newer release, `pnpm install` runs, `pnpm build` passes.
+
+### Market: Community tier and publishing (an npm account or a GitHub account)
+
+The registry build, `blacklight add`/`remove` of copied content and `create-blacklight --template` are tested with mocked npm and GitHub answers and local git repositories; the real searches, jsDelivr and the daily schedule need the real services.
+
+1. `gh run list --workflow pages.yml --event schedule --limit 1` the day after the release. Expected: a green run; `curl -s https://beedywool.github.io/blacklight-engine/registry/v1/rejected.json` answers `{ "generatedAt": …, "rejected": [...] }` dated that day.
+2. `pnpm blacklight create-module test-forest --kind assets`, set `repository` to a new public GitHub repository, push it, add the `blacklight-plugin` topic, `git tag v0.1.0 && git push origin v0.1.0`. Expected after the next daily run: `pnpm blacklight search --tier community` lists `test-forest` with kind `assets`; its `icon` URL (`https://cdn.jsdelivr.net/gh/<you>/<repo>@v0.1.0/icon.svg`) opens the icon.
+3. In `my-game`: `pnpm blacklight add test-forest`. Expected: the "Not reviewed" line and the `[y/N]` question; `y` copies `assets/test-forest/` and records it under `blacklight.content` in `package.json`. Edit a copied file, then `pnpm blacklight remove test-forest`: refused with the file listed; `--force` deletes the folder.
+4. `pnpm blacklight create-module test-shmup --kind template`, publish it on npm (`pnpm blacklight publish`, keyword kept). Expected after the next daily run: `pnpm dlx https://github.com/beedywool/blacklight-engine/releases/latest/download/create-blacklight.tgz shmup-game --template test-shmup --yes` creates a game whose engine URLs are the latest release; `pnpm install && pnpm dev` opens it. Unpublish or deprecate the test packages afterwards.

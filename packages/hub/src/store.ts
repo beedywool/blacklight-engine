@@ -81,14 +81,18 @@ export function isRunning(projectId: string, kind: TaskKind, arg?: string): bool
   return taskOf(projectId, kind, arg)?.state === 'running';
 }
 
-/** Starts a task and keeps it in the state; errors go to the snackbar. */
+/**
+ * Starts a task and keeps it in the state; errors go to the snackbar. `confirmed` answers the CLI's
+ * question: add a community item anyway, remove changed copied content anyway.
+ */
 export async function run(
   projectId: string,
   kind: TaskKind,
   arg?: string,
+  confirmed = false,
 ): Promise<TaskInfo | undefined> {
   try {
-    const task = await hub.runTask(projectId, kind, arg);
+    const task = await hub.runTask(projectId, kind, arg, confirmed);
     state.tasks[task.id] = task;
     return task;
   } catch (e) {
@@ -131,4 +135,20 @@ export function engineLabel(p: HubProject): string {
 
 export function engineVersion(p: HubProject): string | undefined {
   return p.engine.kind === 'release' || p.engine.kind === 'vendored' ? p.engine.version : undefined;
+}
+
+/** Market screenshots read so far (a `data:` URL, or `null` for none), kept for the visit. */
+const previews = reactive(new Map<string, string | null>());
+const asked = new Set<string>();
+
+/** A market item's screenshot: `undefined` while it comes, then the image or `null`. */
+export function previewOf(name: string): string | null | undefined {
+  if (!asked.has(name)) {
+    asked.add(name);
+    hub.registryPreview(name).then(
+      (url) => previews.set(name, url),
+      () => previews.set(name, null),
+    );
+  }
+  return previews.get(name);
 }

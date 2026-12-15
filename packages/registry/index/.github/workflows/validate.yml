@@ -1,6 +1,7 @@
 # Template for the module index repository: copy this folder's content to its root.
-# Pull requests: validate every entry against npm. main (and daily, to pick up new versions):
-# build the static API and deploy it to GitHub Pages (or replace the deploy job by your host).
+# Pull requests: validate every entry against npm and GitHub. main (and daily, to pick up new
+# versions and the Community tier): build the static API and deploy it to GitHub Pages (or replace
+# the deploy job by your host). Drop --community to list the Verified tier only.
 name: Index
 
 on:
@@ -20,6 +21,8 @@ jobs:
         with:
           node-version: 24
       - run: npx --yes -p @blacklight/registry@1 blacklight-registry validate .
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   deploy:
     if: github.event_name != 'pull_request'
@@ -36,7 +39,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: npx --yes -p @blacklight/registry@1 blacklight-registry build . --out public
+      - run: npx --yes -p @blacklight/registry@1 blacklight-registry build . --out public --community
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: public

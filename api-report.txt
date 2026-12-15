@@ -2883,6 +2883,33 @@ function usesUi(root: string): boolean
 
 ## create-blacklight
 
+interface FetchedPackage
+  dir: string
+  pkg: { [key: string]: unknown; blacklight?: unknown; name?: string; version?: string }
+  remove(): void
+interface FetchOptions
+  githubUrl?: string
+  run?: RunCommand
+interface MarketItem
+  kind?: string
+  name: string
+  package: string
+  repository?: string
+  source?: { package: string; type: "npm" } | { ref: string; repo: string; type: "github" }
+  tier?: string
+  version: string
+interface PreparedTemplate
+  from?: string
+  templateDir?: string
+  remove(): void
+interface PrepareTemplateOptions extends FetchOptions
+  bundled: string[]
+  confirm?: (question: string) => Promise<boolean>
+  fetch?: { (input: RequestInfo | URL, init?: RequestInit): Promise<Response>; (input: string | Request | URL, init?: RequestInit): Promise<Response> }
+  log?: (line: string) => void
+  registry?: string
+  template: string
+  yes?: boolean
 interface ReleaseChange
   from: string
   name: string
@@ -2896,22 +2923,34 @@ interface ScaffoldOptions
   releaseUrl?: string
   sharedDir?: string
   template: string
+  templateDir?: string
   templatesDir: string
+type MarketSource = { spec: string; type: "npm" } | { ref?: string; repo: string; type: "github" }
+type RunCommand = (command: string, args: string[], cwd: string) => string
 const DEFAULT_PACKAGE_MANAGER: "pnpm@12.16.1"
+const MARKET_REGISTRY: "https://beedywool.github.io/blacklight-engine/registry"
 const RELEASE_REPOSITORY: "beedywool/blacklight-engine"
+function fetchPackage(source: MarketSource, options?: FetchOptions): FetchedPackage
 function listTemplates(templatesDir: string): string[]
+function marketTemplateSource(input: string): MarketSource | undefined
 function packageManagerFromAgent(agent: string | undefined): string | undefined
 function packageName(dir: string): string
+function prepareTemplate(options: PrepareTemplateOptions): Promise<PreparedTemplate>
+function readMarketItem(name: string, options?: { fetch?: { (input: RequestInfo | URL, init?: RequestInit): Promise<Response>; (input: string | Request | URL, init?: RequestInit): Promise<Response> }; registry?: string }): Promise<MarketItem | undefined>
 function releaseAssetName(packageName: string, version: string): string
 function releaseBaseUrl(version: string, env?: Record<string, string | undefined>): string
 function retargetRelease(manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; optionalDependencies?: Record<string, string> }, version: string, baseUrl: string): ReleaseChange[]
 function scaffold(options: ScaffoldOptions): string
+function sourceOfItem(item: MarketItem): MarketSource
 
 ## @blacklight/registry
 
 class RegistryError extends Error
   constructor(issues: string[])
   readonly issues: string[]
+interface Blocklist
+  packages: string[]
+  repos: string[]
 interface ContentManifest
   assets?: string
   engine: string
@@ -2919,11 +2958,28 @@ interface ContentManifest
   object?: string
   preview?: string
   template?: string
+interface GithubSource
+  packageJson(repo: string, ref: string): Promise<PackageJson | undefined>
+  search(topic: string): Promise<string[]>
+  tags(repo: string): Promise<string[]>
 interface IndexEntry
+  github?: string
   name: string
   official?: boolean
   package: string
   repository?: string
+interface MarketBuild
+  index: RegistryIndex
+  rejected: RejectedItem[]
+interface MarketBuildOptions
+  blocked?: Blocklist
+  community?: boolean
+  downloads?: DownloadsSource
+  github?: GithubSource
+  now?: Date
+  packument?: PackumentSource
+  search?: NpmSearch
+  tarball?: TarballSource
 interface MarketItemName
   kind: "object" | "assets" | "module" | "template"
   name: string
@@ -2940,6 +2996,7 @@ interface ModuleManifest
 interface ModuleSummary
   dependencies: string[]
   description: string
+  downloads?: number
   engine: string
   icon?: string
   keywords: string[]
@@ -2950,11 +3007,15 @@ interface ModuleSummary
   package: string
   permissions: ("network" | "storage" | "native" | "accounts" | "telemetry")[]
   platforms: ("desktop" | "android" | "web" | "ios")[]
+  preview?: string
   repository?: string
   source?: ItemSource
   tarball?: string
   tier?: MarketTier
   version: string
+interface NpmSearchResult
+  downloads?: number
+  package: string
 interface PackageJson
   [key: string]: unknown
   blacklight?: unknown
@@ -2974,17 +3035,26 @@ interface Packument
 interface RegistryIndex
   generatedAt: string
   modules: ModuleSummary[]
+interface RejectedItem
+  package?: string
+  reason: string
+  repo?: string
+interface RejectedReport
+  generatedAt: string
+  rejected: RejectedItem[]
 interface VersionManifest
   dependencies: string[]
   engine: string
   permissions: ("network" | "storage" | "native" | "accounts" | "telemetry")[]
   platforms: ("desktop" | "android" | "web" | "ios")[]
   tarball?: string
+type DownloadsSource = (packageName: string) => Promise<number | undefined>
 type ItemSource = { package: string; type: "npm" } | { ref: string; repo: string; type: "github" }
 type MarketKind = typeof KINDS[number]
 type MarketTier = "official" | "verified" | "community"
 type ModulePermission = typeof PERMISSIONS[number]
 type ModulePlatform = typeof PLATFORMS[number]
+type NpmSearch = (keyword: string) => Promise<NpmSearchResult[]>
 type PackumentSource = (packageName: string) => Promise<Packument | undefined>
 type TarballSource = (packageName: string, version: string) => string | undefined
 const ALLOWED_LICENSES: readonly ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "Zlib", "0BSD", "CC0-1.0"]
@@ -2996,13 +3066,19 @@ const MODULE_NAME: RegExp
 const PERMISSIONS: readonly ["network", "storage", "native", "accounts", "telemetry"]
 const PLATFORMS: readonly ["web", "desktop", "android", "ios"]
 function buildIndex(entriesDir: string, outDir: string, options?: { now?: Date; packument?: PackumentSource; tarball?: TarballSource }): Promise<RegistryIndex>
+function buildMarket(entriesDir: string, outDir: string, options?: MarketBuildOptions): Promise<MarketBuild>
+function githubApi(options?: { api?: string; fetch?: { (input: RequestInfo | URL, init?: RequestInit): Promise<Response>; (input: string | Request | URL, init?: RequestInit): Promise<Response> }; raw?: string; token?: string }): GithubSource
 function isLicenseAllowed(expression: string): boolean
 function isLicenseAllowedFor(expression: string, kind: "object" | "assets" | "module" | "template"): boolean
 function itemNameOf(packageName: string): MarketItemName | undefined
 function itemOf(manifest: unknown): MarketItemName | undefined
+function latestSemverTag(tags: string[]): string | undefined
 function localPackuments(dirs: string[]): PackumentSource
 function moduleNameOf(packageName: string): string | undefined
+function npmDownloads(options?: { api?: string; fetch?: { (input: RequestInfo | URL, init?: RequestInit): Promise<Response>; (input: string | Request | URL, init?: RequestInit): Promise<Response> } }): DownloadsSource
 function npmPackuments(options?: { fetch?: { (input: RequestInfo | URL, init?: RequestInit): Promise<Response>; (input: string | Request | URL, init?: RequestInit): Promise<Response> }; registry?: string }): PackumentSource
+function npmSearch(options?: { fetch?: { (input: RequestInfo | URL, init?: RequestInit): Promise<Response>; (input: string | Request | URL, init?: RequestInit): Promise<Response> }; max?: number; registry?: string }): NpmSearch
+function readBlocklist(file: string): Blocklist
 function readEntries(entriesDir: string): { entries: IndexEntry[]; issues: string[] }
 function releaseTarballs(baseUrl: string, only?: (packageName: string) => boolean): TarballSource
 function suggestNames(name: string, candidates: Iterable<string>, max?: number): string[]

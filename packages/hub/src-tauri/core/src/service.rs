@@ -260,6 +260,10 @@ impl Hub {
         if let Some(link) = &self.o.link {
             args.extend(["--link".into(), link.clone()]);
         }
+        // create-blacklight asks before it copies a community template; the window asked already.
+        if request.confirmed && self.is_market_template(template) {
+            args.push("--yes".into());
+        }
         let out = command("node", &args, &(self.o.env)())
             .current_dir(&parent)
             .stdin(Stdio::null())
@@ -671,6 +675,7 @@ mod tests {
                 parent: dir.path().to_string_lossy().into(),
                 template: template.into(),
                 engine_version: version.into(),
+                confirmed: false,
             })
             .unwrap_err()
         };

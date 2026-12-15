@@ -18,7 +18,7 @@ export const MARK: KitMark = { glyph: 'bulb' };
 /** Four sections: all in the bottom bar on a narrow window, no hub. */
 export const NAV: NavItem[] = [
   { to: '/', label: 'Projects', icon: 'project', also: ['/projects'] },
-  { to: '/plugins', label: 'Plugins', icon: 'plugin' },
+  { to: '/market', label: 'Market', icon: 'store' },
   { to: '/versions', label: 'Versions', icon: 'versions' },
   { to: '/settings', label: 'Settings', icon: 'settings' },
 ];

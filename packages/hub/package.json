@@ -12,7 +12,7 @@
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -p hub-core",
     "tauri": "tauri",
     "package": "tauri build",
-    "icons": "sh node_modules/@beedywool/kit/tools/build-icons.sh src && node scripts/build-app-icons.mjs"
+    "icons": "sh node_modules/@beedywool/kit/tools/build-icons.sh . && node scripts/build-app-icons.mjs"
   },
   "dependencies": {
     "@beedywool/kit": "https://github.com/beedywool-vibecoded/kit/releases/download/v0.7.4/beedywool-kit-0.7.4.tgz",

@@ -25,6 +25,9 @@ export const ICONS = {
   object: 'category',
   docs: 'menu_book',
   verified: 'verified',
+  store: 'storefront',
+  template: 'dashboard_customize',
+  assets: 'photo_library',
 } as const satisfies IconMap;
 
 declare module '@beedywool/kit/lib/icons' {

@@ -250,8 +250,8 @@ describe('index', () => {
     });
     expect(issues).toEqual([
       expect.stringMatching(/^entries\/broken.json is not valid JSON/),
-      'entries/odd.json: `package` must be "blacklight-module-odd" or "@scope/blacklight-module-odd"',
-      'entries/odd.json: unknown field `extra` (known: name, package, repository, official)',
+      'entries/odd.json: `package` must be "blacklight-<kind>-odd" or "@scope/blacklight-<kind>-odd" (kind: module, assets, object, template), or give `github`: "owner/name" instead',
+      'entries/odd.json: unknown field `extra` (known: name, package, github, repository, official)',
       'entries/talk.json: `name` must equal the file name ("talk")',
       expect.stringMatching(
         /^entries\/bad.json: blacklight-module-bad@1.0.0: `license` must be MIT-compatible/,

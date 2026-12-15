@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PluginIcon from '@/components/PluginIcon.vue';
-// One project: run it (dev server, doctor), its plugins, its builds and its engine version. Every
+// One project: run it (dev server, doctor), its content (modules, and asset packs and objects copied
+// from the market), its builds and its engine version. Every
 // action runs the project's own CLI in its folder; the output shows under the action.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -14,7 +15,8 @@ import { confirmAction, confirmDelete } from '@beedywool/kit/lib/confirm';
 import { toast, toastError } from '@beedywool/kit/lib/ui';
 import { compareVersions } from '@beedywool/kit';
 import TaskOutput from '@/components/TaskOutput.vue';
-import { hub, TARGETS, type Target } from '@/api';
+import { hub, TARGETS, type CopiedContent, type Target } from '@/api';
+import { KIND_TEXT } from '@/market';
 import {
   engineLabel,
   engineVersion,
@@ -35,12 +37,18 @@ const project = computed(() => projectById(id.value));
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: 'home' },
-  { id: 'plugins', label: 'Plugins', icon: 'plugin' },
+  { id: 'content', label: 'Content', icon: 'plugin' },
   { id: 'builds', label: 'Builds', icon: 'build' },
   { id: 'engine', label: 'Engine', icon: 'versions' },
 ] as const;
 const tab = computed({
-  get: () => (TABS.some((t) => t.id === route.params.tab) ? String(route.params.tab) : 'overview'),
+  // `plugins` was the Content tab's address before the market
+  get: () =>
+    route.params.tab === 'plugins'
+      ? 'content'
+      : TABS.some((t) => t.id === route.params.tab)
+        ? String(route.params.tab)
+        : 'overview',
   set: (t: string) => void router.replace(`/projects/${id.value}/${t === 'overview' ? '' : t}`),
 });
 
@@ -112,7 +120,7 @@ const menu = computed((): MenuItem[] => [
   { label: 'Remove from the hub', icon: 'remove', danger: true, run: () => void remove() },
 ]);
 
-// Plugins
+// Content
 const pluginToAdd = ref('');
 const pluginTask = computed(() => {
   const add = taskOf(id.value, 'add');
@@ -123,23 +131,49 @@ const pluginTask = computed(() => {
 });
 /** A plugin not installed yet has no package to read its image from: the registry's then. */
 const registryIcon = (name: string) => state.registry?.find((m) => m.name === name)?.icon;
+const hasItem = (name: string) =>
+  !!project.value?.plugins.some((p) => p.name === name) ||
+  !!project.value?.content.some((c) => c.name === name);
 const pluginOptions = computed(() =>
   (state.registry ?? [])
-    .filter((m) => !project.value?.plugins.some((p) => p.name === m.name))
-    .map((m) => ({ value: m.name, label: m.name, hint: m.description || undefined })),
+    .filter((m) => m.kind !== 'template' && !hasItem(m.name))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((m) => ({
+      value: m.name,
+      label: m.name,
+      hint:
+        [KIND_TEXT[m.kind].label, m.tier === 'community' ? 'not reviewed' : '']
+          .filter(Boolean)
+          .join(', ') + (m.description ? `: ${m.description}` : ''),
+    })),
 );
+const itemToAdd = computed(() => state.registry?.find((m) => m.name === pluginToAdd.value));
+/** The last remove of a copied item failed (its files changed): offer to remove it anyway. */
+const removeFailed = (name: string) => taskOf(id.value, 'remove', name)?.state === 'failed';
 watch(
   tab,
   (t) => {
-    if (t === 'plugins' && !state.registry) void loadRegistry();
+    if (t === 'content' && !state.registry) void loadRegistry();
     if (t === 'engine' && !state.releases) void loadReleases();
   },
   { immediate: true },
 );
 async function addPlugin() {
+  const item = itemToAdd.value;
   if (!pluginToAdd.value) return;
-  await start(id.value, 'add', pluginToAdd.value);
+  await start(id.value, 'add', pluginToAdd.value, item?.tier === 'community');
   pluginToAdd.value = '';
+}
+async function removeContent(c: CopiedContent, anyway = false) {
+  const folders = c.files.join(', ');
+  const ok = anyway
+    ? await confirmDelete(
+        { title: `Remove ${c.name} anyway?` },
+        `${folders} go, with the changes you made in them.`,
+        'Remove anyway',
+      )
+    : await confirmDelete({ title: `Remove ${c.name}?` }, `${folders} go too.`, 'Remove');
+  if (ok) await start(id.value, 'remove', c.name, anyway);
 }
 async function removePlugin(name: string) {
   const ok = await confirmDelete(
@@ -326,14 +360,14 @@ async function upgrade() {
           </div>
         </div>
 
-        <div v-else-if="tab === 'plugins'" class="cols">
+        <div v-else-if="tab === 'content'" class="cols">
           <div class="col">
             <section class="card">
               <div class="card-head">
                 <Icon name="plugin" />
-                <h2>Installed</h2>
+                <h2>Modules</h2>
               </div>
-              <p v-if="!project.plugins.length" class="muted small">No plugins yet.</p>
+              <p v-if="!project.plugins.length" class="muted small">No modules yet.</p>
               <div v-for="p in project.plugins" :key="p.name" class="row">
                 <PluginIcon :src="p.icon ?? registryIcon(p.name)" :size="32" />
                 <div class="grow">
@@ -355,19 +389,58 @@ async function upgrade() {
                 </button>
               </div>
             </section>
+            <section class="card">
+              <div class="card-head">
+                <Icon name="assets" />
+                <h2>Assets and objects</h2>
+              </div>
+              <p v-if="!project.content.length" class="muted small">
+                Nothing copied from the market yet.
+              </p>
+              <div v-for="c in project.content" :key="c.name" class="row copied">
+                <PluginIcon :src="registryIcon(c.name)" :size="32" />
+                <div class="grow">
+                  <div>{{ c.name }}</div>
+                  <div class="muted small path">
+                    {{ KIND_TEXT[c.kind].label }} · {{ c.files.join(', ')
+                    }}{{ c.version ? ` · ${c.version}` : '' }}
+                  </div>
+                  <button
+                    v-if="removeFailed(c.name)"
+                    type="button"
+                    class="btn btn-tonal anyway"
+                    :disabled="!project.installed || isRunning(id, 'remove', c.name)"
+                    @click="removeContent(c, true)"
+                  >
+                    Remove anyway
+                  </button>
+                </div>
+                <button
+                  v-if="!removeFailed(c.name)"
+                  v-tip="`Remove ${c.name}`"
+                  type="button"
+                  class="icon-btn"
+                  :aria-label="`Remove ${c.name}`"
+                  :disabled="!project.installed || isRunning(id, 'remove', c.name)"
+                  @click="removeContent(c)"
+                >
+                  <Icon name="remove" />
+                </button>
+              </div>
+            </section>
           </div>
           <div class="col">
             <section class="card">
               <div class="card-head">
                 <Icon name="plus" />
-                <h2>Add a plugin</h2>
+                <h2>Add from the market</h2>
               </div>
               <div class="pick">
                 <M3Select
                   v-model="pluginToAdd"
                   class="grow"
-                  label="Plugin"
-                  placeholder="Choose a plugin"
+                  label="Item"
+                  placeholder="Choose an item"
                   :options="pluginOptions"
                   searchable
                 />
@@ -377,7 +450,19 @@ async function upgrade() {
                   :disabled="!pluginToAdd || !project.installed"
                   @click="addPlugin"
                 >
-                  Add
+                  {{ itemToAdd?.tier === 'community' ? 'Add anyway' : 'Add' }}
+                </button>
+              </div>
+              <div v-if="itemToAdd?.tier === 'community'" class="warn">
+                <Icon name="alert" :size="20" />
+                <p class="small">
+                  Not reviewed: {{ itemToAdd.name }} is listed automatically. Read its source before
+                  you use it.
+                </p>
+              </div>
+              <div class="btns">
+                <button type="button" class="btn btn-text" @click="router.push('/market')">
+                  <Icon name="store" :size="18" /> Open the market
                 </button>
               </div>
               <TaskOutput v-if="pluginTask" :task="pluginTask" />
@@ -523,6 +608,28 @@ async function upgrade() {
 }
 .path {
   overflow-wrap: anywhere;
+}
+.copied {
+  flex-wrap: nowrap;
+}
+.copied .grow {
+  flex: 1;
+  min-width: 0;
+}
+.anyway {
+  margin-top: 10px;
+}
+.warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--tc);
+  color: var(--on-tc);
+}
+.warn p {
+  margin: 0;
 }
 .notes {
   white-space: pre-line;

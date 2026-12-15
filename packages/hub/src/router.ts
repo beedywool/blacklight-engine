@@ -15,11 +15,13 @@ export const router = createRouter({
       meta: { title: 'Project', tabs: true },
     },
     {
-      path: '/plugins',
-      name: 'plugins',
-      component: () => import('./views/PluginsView.vue'),
-      meta: { title: 'Plugins' },
+      path: '/market/:tab?',
+      name: 'market',
+      component: () => import('./views/MarketView.vue'),
+      meta: { title: 'Market', tabs: true },
     },
+    // The page was called Plugins before the market had asset packs, objects and templates
+    { path: '/plugins', redirect: '/market' },
     {
       path: '/versions',
       name: 'versions',

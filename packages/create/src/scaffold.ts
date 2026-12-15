@@ -13,8 +13,14 @@ import { basename, join, resolve } from 'node:path';
 export interface ScaffoldOptions {
   /** Folder to create. */
   dir: string;
-  /** Template folder name. */
+  /** Template folder name (in `templatesDir`), or the market template's name with `templateDir`. */
   template: string;
+  /**
+   * Folder of the template itself, instead of `templatesDir/<template>`: the `content/` folder of a
+   * market template package ({@link fetchPackage}). Its engine dependencies may be `workspace:` or
+   * release tarball URLs; both are pointed at `engineVersion`.
+   */
+  templateDir?: string;
   /** Folder holding the templates. */
   templatesDir: string;
   /** Engine release the project depends on: its tarballs are `<releaseUrl>/<package>-<version>.tgz`. */
@@ -202,6 +208,18 @@ export function packageName(dir: string): string {
   return name || 'my-game';
 }
 
+/** `true` for an engine package pinned to a release tarball (`…/blacklight-core-1.2.0.tgz`). */
+function isEngineRelease(name: string, spec: string): boolean {
+  if (!name.startsWith('@blacklight/') && name !== 'create-blacklight') return false;
+  const prefix = releaseAssetName(name, '').slice(0, -'.tgz'.length);
+  const file = spec.slice(spec.lastIndexOf('/') + 1);
+  return (
+    /^https?:\/\//.test(spec) &&
+    file.startsWith(prefix) &&
+    /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?\.tgz$/.test(file.slice(prefix.length))
+  );
+}
+
 function engineDependency(name: string, options: ScaffoldOptions): string {
   if (options.link) {
     // Modules live in packages/modules/<name> but are published as @blacklight/module-<name>.
@@ -243,8 +261,13 @@ function engineDependency(name: string, options: ScaffoldOptions): string {
  */
 export function scaffold(options: ScaffoldOptions): string {
   const target = resolve(options.dir);
-  const templates = listTemplates(options.templatesDir);
-  if (!templates.includes(options.template)) {
+  const templates = options.templateDir ? [] : listTemplates(options.templatesDir);
+  if (options.templateDir && !existsSync(join(options.templateDir, 'package.json'))) {
+    throw new Error(
+      `The template "${options.template}" has no package.json in ${options.templateDir}: a market template keeps the whole game in its content/ folder.`,
+    );
+  }
+  if (!options.templateDir && !templates.includes(options.template)) {
     throw new Error(
       `Unknown template "${options.template}". Available templates: ${templates.join(', ')}.`,
     );
@@ -255,7 +278,7 @@ export function scaffold(options: ScaffoldOptions): string {
     );
   }
 
-  const source = join(options.templatesDir, options.template);
+  const source = options.templateDir ?? join(options.templatesDir, options.template);
   const skip = /[\\/](node_modules|dist|\.blacklight)([\\/]|$)/;
   cpSync(source, target, {
     recursive: true,
@@ -285,9 +308,27 @@ export function scaffold(options: ScaffoldOptions): string {
   manifest.packageManager ??= options.packageManager ?? DEFAULT_PACKAGE_MANAGER;
   for (const deps of [manifest.dependencies, manifest.devDependencies]) {
     for (const [name, range] of Object.entries(deps ?? {})) {
-      if (range.startsWith('workspace:')) deps![name] = engineDependency(name, options);
+      if (range.startsWith('workspace:') || (options.templateDir && isEngineRelease(name, range))) {
+        deps![name] = engineDependency(name, options);
+      }
     }
   }
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   return target;
 }
+
+export {
+  MARKET_REGISTRY,
+  fetchPackage,
+  marketTemplateSource,
+  prepareTemplate,
+  readMarketItem,
+  sourceOfItem,
+  type FetchedPackage,
+  type FetchOptions,
+  type MarketItem,
+  type MarketSource,
+  type PreparedTemplate,
+  type PrepareTemplateOptions,
+  type RunCommand,
+} from './market';

@@ -338,11 +338,18 @@ describe('blacklight search', () => {
     expect((await searchModules({ registry })).length).toBe(4);
     expect(formatModules(found)).toBe(
       [
-        'NAME               VERSION  PLATFORMS    DESCRIPTION',
-        'sqlite (official)  1.2.0    web,desktop  The sqlite module.',
+        'NAME    VERSION  KIND    TIER      PLATFORMS    DESCRIPTION',
+        'sqlite  1.2.0    module  official  web,desktop  The sqlite module.',
       ].join('\n'),
     );
-    expect(formatModules([])).toBe('No module found.');
+    expect(formatModules([])).toBe('Nothing found.');
+    expect((await searchModules({ registry, kind: 'module', tier: 'official' })).length).toBe(4);
+    expect(await searchModules({ registry, kind: 'assets' })).toEqual([]);
+    expect(await searchModules({ registry, tier: 'community' })).toEqual([]);
+    await expect(searchModules({ registry, kind: 'asset' })).rejects.toThrow(
+      '--kind asset is not a kind: use one of module, assets, object, template.',
+    );
+    await expect(searchModules({ registry, tier: 'gold' })).rejects.toThrow(/--tier gold/);
   });
 });
 

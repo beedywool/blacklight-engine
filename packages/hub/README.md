@@ -1,6 +1,6 @@
 # Blacklight Hub
 
-A desktop app that creates and manages Blacklight Engine projects: add or create a game, run its dev server, build it per target, add or remove plugins, change its engine version, open it in VS Code. Each action runs the project's own CLI in its folder. User guide: [docs/guide/hub.md](../../docs/guide/hub.md).
+A desktop app that creates and manages Blacklight Engine projects: add or create a game, run its dev server, build it per target, add or remove modules, asset packs and objects from the market, change its engine version, open it in VS Code. Each action runs the project's own CLI in its folder. User guide: [docs/guide/hub.md](../../docs/guide/hub.md).
 
 | Folder                    | What                                                                                                       |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |

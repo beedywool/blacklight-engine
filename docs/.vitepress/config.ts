@@ -129,6 +129,7 @@ const guide: DefaultTheme.SidebarItem[] = [
       { text: 'Modules', link: '/guide/modules' },
       { text: 'Native parts', link: '/guide/modules-native' },
       { text: 'Module registry', link: '/guide/modules-registry' },
+      { text: 'Publish to the market', link: '/guide/market-publish' },
       { text: 'Accounts', link: '/guide/accounts' },
       { text: 'Achievements', link: '/guide/achievements' },
       { text: 'Telemetry', link: '/guide/telemetry' },

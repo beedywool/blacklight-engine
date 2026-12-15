@@ -78,7 +78,22 @@ const projects: HubProject[] = params.has('empty')
             icon: iconOf('http'),
           },
         ],
-        content: [],
+        content: [
+          {
+            name: 'kenney-ui',
+            kind: 'assets',
+            source: 'blacklight-assets-kenney-ui',
+            version: '2.1.0',
+            files: ['assets/kenney-ui'],
+          },
+          {
+            name: 'mii-pack',
+            kind: 'assets',
+            source: 'github:someone/mii-pack#v1.2.0',
+            version: '1.2.0',
+            files: ['assets/mii-pack'],
+          },
+        ],
         packageManager: 'pnpm',
         installed: true,
         missing: false,
@@ -165,6 +180,113 @@ const registry: RegistryModule[] = [
   };
 });
 
+// Market items beyond the modules: asset packs, objects and templates, verified and community.
+// Their screenshots are drawn here (the Rust side reads real ones from the registry).
+const scene = (sky: string, ground: string, extra: string) =>
+  svg(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="${sky}"/><rect y="128" width="320" height="52" fill="${ground}"/>${extra}</svg>`,
+  );
+const previews: Record<string, string> = {
+  'kenney-ui': scene(
+    '#2b2d42',
+    '#1d1e2c',
+    '<rect x="40" y="40" width="110" height="34" rx="10" fill="#8d99ae"/><rect x="40" y="84" width="110" height="34" rx="10" fill="#edf2f4"/><circle cx="220" cy="80" r="34" fill="#ef233c"/>',
+  ),
+  'mii-pack': scene(
+    '#3a3a3a',
+    '#262626',
+    '<circle cx="90" cy="86" r="30" fill="#f2d0a4"/><circle cx="160" cy="86" r="30" fill="#c99b72"/><circle cx="230" cy="86" r="30" fill="#8a5a3b"/>',
+  ),
+  'dungeon-crawler': scene(
+    '#1b1b2f',
+    '#3c2a21',
+    '<rect x="60" y="60" width="40" height="68" fill="#6b4f3a"/><rect x="220" y="70" width="40" height="58" fill="#6b4f3a"/><circle cx="160" cy="108" r="14" fill="#e8c547"/>',
+  ),
+  'rhythm-starter': scene(
+    '#240046',
+    '#10002b',
+    '<rect x="70" y="30" width="30" height="98" rx="6" fill="#c77dff"/><rect x="130" y="60" width="30" height="68" rx="6" fill="#e0aaff"/><rect x="190" y="45" width="30" height="83" rx="6" fill="#9d4edd"/>',
+  ),
+};
+const marketItem = (
+  item: Pick<RegistryModule, 'name' | 'kind' | 'tier' | 'description'> & Partial<RegistryModule>,
+): RegistryModule => ({
+  package: `blacklight-${item.kind}-${item.name}`,
+  version: '1.0.0',
+  platforms: [],
+  permissions: [],
+  official: false,
+  license: 'MIT',
+  hasPreview: item.name in previews,
+  source: { type: 'npm', package: `blacklight-${item.kind}-${item.name}` },
+  ...item,
+});
+registry.push(
+  marketItem({
+    name: 'kenney-ui',
+    kind: 'assets',
+    tier: 'verified',
+    description: 'Buttons, panels and input prompts in four colours, CC0.',
+    version: '2.1.0',
+    repository: 'https://github.com/example/blacklight-assets-kenney-ui',
+  }),
+  marketItem({
+    name: 'door-switch',
+    kind: 'object',
+    tier: 'verified',
+    description: 'A door and a floor switch that opens it, with their behaviors.',
+    version: '1.3.0',
+    repository: 'https://github.com/example/blacklight-object-door-switch',
+  }),
+  marketItem({
+    name: 'dungeon-crawler',
+    kind: 'template',
+    tier: 'verified',
+    description: 'Rooms, keys and a turn-based fight: a top-down dungeon to start from.',
+    version: '1.1.0',
+    repository: 'https://github.com/example/blacklight-template-dungeon-crawler',
+  }),
+  marketItem({
+    name: 'mii-pack',
+    kind: 'assets',
+    tier: 'community',
+    description: 'Round avatar faces in three skin tones, CC-BY-4.0.',
+    version: '1.2.0',
+    license: 'CC-BY-4.0',
+    source: { type: 'github', repo: 'someone/mii-pack', ref: 'v1.2.0' },
+    package: 'blacklight-assets-mii-pack',
+    downloads: 310,
+  }),
+  marketItem({
+    name: 'discord-presence',
+    kind: 'module',
+    tier: 'community',
+    description: 'Shows the current scene as Discord rich presence on desktop.',
+    version: '0.4.2',
+    platforms: ['desktop'],
+    permissions: ['native', 'network'],
+    downloads: 820,
+    repository: 'https://github.com/someone/blacklight-module-discord-presence',
+  }),
+  marketItem({
+    name: 'wobbly-camera',
+    kind: 'object',
+    tier: 'community',
+    description: 'A camera behavior that shakes and lags behind its target.',
+    version: '0.2.0',
+    downloads: 95,
+  }),
+  marketItem({
+    name: 'rhythm-starter',
+    kind: 'template',
+    tier: 'community',
+    description: 'A four-lane rhythm game with a chart format and a song select.',
+    version: '0.9.0',
+    downloads: 1240,
+    repository: 'https://github.com/someone/blacklight-template-rhythm-starter',
+  }),
+);
+
 const templates: TemplateInfo[] = [
   { name: 'empty', label: 'Empty', hint: 'One scene and nothing else.' },
   { name: 'platformer', label: 'Platformer', hint: 'A character that runs, jumps and collects.' },
@@ -230,7 +352,44 @@ const COMMAND: Record<TaskKind, (arg?: string) => string> = {
   doctor: () => 'pnpm exec blacklight doctor',
 };
 
-function startTask(projectId: string, kind: TaskKind, arg?: string): TaskInfo {
+const itemOf = (name?: string) => registry.find((m) => m.name === name);
+const copied = (name?: string) => ['assets', 'object'].includes(itemOf(name)?.kind ?? '');
+/** What the CLI prints for an add or remove of copied content, and when it refuses. */
+function contentScript(
+  p: HubProject | undefined,
+  kind: TaskKind,
+  name: string,
+  confirmed: boolean,
+): { lines: string[]; fails: boolean } {
+  const item = itemOf(name);
+  const folder = item?.kind === 'object' ? `objects/${name}` : `assets/${name}`;
+  if (kind === 'add') {
+    if (item?.tier === 'community' && !confirmed)
+      return {
+        lines: [
+          `Not reviewed: ${name} is listed automatically. Read its source before you use it.`,
+          'Run again with --yes to add it anyway.',
+        ],
+        fails: true,
+      };
+    return {
+      lines: [`[blacklight] Fetching ${item?.package ?? name}`, `[blacklight] Copied ${folder}/`],
+      fails: false,
+    };
+  }
+  // The pretend mii-pack was edited after it was copied: removing it asks for --force.
+  if (name === 'mii-pack' && !confirmed)
+    return {
+      lines: [
+        `blacklight: assets/mii-pack/faces.png changed since ${name} was added. Run blacklight remove ${name} --force to delete it anyway.`,
+      ],
+      fails: true,
+    };
+  const files = p?.content.find((c) => c.name === name)?.files ?? [folder];
+  return { lines: files.map((f) => `[blacklight] Removed ${f}/`), fails: false };
+}
+
+function startTask(projectId: string, kind: TaskKind, arg?: string, confirmed = false): TaskInfo {
   for (const t of tasks.values())
     if (t.projectId === projectId && t.kind === kind && t.arg === arg && t.state === 'running')
       return t;
@@ -239,13 +398,21 @@ function startTask(projectId: string, kind: TaskKind, arg?: string): TaskInfo {
     projectId,
     kind,
     ...(arg && { arg }),
-    command: COMMAND[kind](arg),
+    command:
+      COMMAND[kind](arg) +
+      (confirmed && kind === 'add' ? ' --yes' : confirmed && kind === 'remove' ? ' --force' : ''),
     state: 'running',
     startedAt: Date.now(),
     output: '',
   };
   tasks.set(task.id, task);
-  const lines = SCRIPTS[kind](arg);
+  const p0 = projects.find((x) => x.id === projectId);
+  const content =
+    (kind === 'add' || kind === 'remove') &&
+    (copied(arg) || p0?.content.some((c) => c.name === arg))
+      ? contentScript(p0, kind, arg ?? '', confirmed)
+      : undefined;
+  const lines = content?.lines ?? SCRIPTS[kind](arg);
   let i = 0;
   const step = () => {
     if (task.state !== 'running') return;
@@ -257,18 +424,39 @@ function startTask(projectId: string, kind: TaskKind, arg?: string): TaskInfo {
       return;
     }
     if (kind === 'dev') return;
+    task.endedAt = Date.now();
+    if (content?.fails) {
+      task.state = 'failed';
+      task.exitCode = 1;
+      void emit('hub:task', { ...task });
+      return;
+    }
     task.state = 'done';
     task.exitCode = 0;
-    task.endedAt = Date.now();
     const p = projects.find((x) => x.id === projectId);
+    if (p && content && kind === 'add' && arg) {
+      const item = itemOf(arg);
+      const kindOf = item?.kind === 'object' ? 'object' : 'assets';
+      p.content.push({
+        name: arg,
+        kind: kindOf,
+        source: item?.package,
+        version: item?.version,
+        files: [kindOf === 'object' ? `objects/${arg}` : `assets/${arg}`],
+      });
+      void emit('hub:task', { ...task });
+      return;
+    }
+    if (p && kind === 'remove') p.content = p.content.filter((x) => x.name !== arg);
     if (p && kind === 'install') p.installed = true;
     if (p && kind === 'upgrade' && arg) p.engine = { kind: 'release', version: arg };
     if (p && kind === 'add' && arg)
       p.plugins.push({
         name: arg,
-        package: `@blacklight/module-${arg}`,
+        package: itemOf(arg)?.package ?? `@blacklight/module-${arg}`,
         enabled: true,
         installed: true,
+        icon: itemOf(arg)?.icon,
       });
     if (p && kind === 'remove') p.plugins = p.plugins.filter((x) => x.name !== arg);
     void emit('hub:task', { ...task });
@@ -308,9 +496,18 @@ mockIPC(
           parent: string;
           template: string;
           engineVersion: string;
+          confirmed?: boolean;
         };
+        const market = registry.find((m) => m.name === r.template && m.kind === 'template');
+        if (market?.tier === 'community' && !r.confirmed)
+          throw `${r.template} is a community template nobody reviewed: run create-blacklight with --yes to use it.`;
         if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(r.name))
           throw 'Use letters, digits, dots, dashes or underscores for the folder name.';
+        if (
+          !templates.some((t) => t.name === r.template) &&
+          !registry.some((m) => m.name === r.template && m.kind === 'template')
+        )
+          throw `Unknown template "${r.template}".`;
         const project: HubProject = {
           id: crypto.randomUUID(),
           path: `${r.parent}/${r.name}`,
@@ -341,7 +538,10 @@ mockIPC(
         if (params.has('offline')) throw 'Cannot reach beedywool.github.io: check the connection.';
         return registry;
       case 'registry_preview':
-        return null;
+        // A screenshot takes a moment to come, as from the network
+        return new Promise((done) =>
+          setTimeout(() => done(previews[a.name as string] ?? null), 300),
+        );
       case 'tools':
         return params.has('missing-tools')
           ? { node: '24.22.3', git: '2.53.0' }
@@ -356,7 +556,7 @@ mockIPC(
         const kind = a.kind as TaskKind;
         if (!['install', 'upgrade'].includes(kind) && !p.installed)
           throw 'Install the project first: its packages are missing.';
-        return startTask(p.id, kind, (a.arg as string | null) ?? undefined);
+        return startTask(p.id, kind, (a.arg as string | null) ?? undefined, a.confirmed === true);
       }
       case 'stop_task': {
         const t = tasks.get(a.id as string);
