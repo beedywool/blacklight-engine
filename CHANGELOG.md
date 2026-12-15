@@ -3,6 +3,20 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.6.0 (2026-12-15)
+
+### cli, vscode
+
+- fix the CI failures left after 83d903c (f565c8c)
+
+### vscode, cli, e2e
+
+- fix the four CI failures on main (83d903c)
+
+### vscode, core, ui, cli
+
+- scene preview, Go to Scene, previews never leave their scene (75a2669)
+
 ## 1.5.0 (2026-12-14)
 
 ### modules, vscode, registry, cli
