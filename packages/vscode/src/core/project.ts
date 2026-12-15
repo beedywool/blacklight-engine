@@ -73,6 +73,19 @@ export function listScenes(root: string): string[] {
     .sort();
 }
 
+/** The scene a project file belongs to (`scenes/<name>/…`, the folder itself included), if any. */
+export function sceneOfPath(root: string, path: string): string | undefined {
+  const name = /^scenes\/([^/]+)(\/|$)/.exec(rel(root, path))?.[1];
+  return name && listScenes(root).includes(name) ? name : undefined;
+}
+
+/** The `.scene.ts` (or `.scene.js`) file of a scene. */
+export function sceneFile(root: string, scene: string): string {
+  const ts = join(root, 'scenes', scene, `${scene}.scene.ts`);
+  const js = join(root, 'scenes', scene, `${scene}.scene.js`);
+  return existsSync(ts) || !existsSync(js) ? ts : js;
+}
+
 /** One object class found in the project. */
 export interface ObjectInfo {
   /** Registry name (`BigEnemy`). */

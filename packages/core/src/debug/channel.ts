@@ -312,7 +312,15 @@ function apiNames(api: unknown): string[] {
 export function installDebugChannel(
   game: Game,
   hot: HotChannel,
-  options: { client?: string } = {},
+  options: {
+    client?: string;
+    /**
+     * Answer only the requests addressed to this game (`target`): the VS Code previews and the
+     * scene editor set it, so tools that ask "any game" (the Live Objects view) reach the game
+     * itself, not a preview frame.
+     */
+    targetedOnly?: boolean;
+  } = {},
 ): {
   /** Id of this game on the channel (from `?blacklight-client=` or random). */
   client: string;
@@ -332,7 +340,7 @@ export function installDebugChannel(
   hot.on(DEBUG_EVENT, (data) => {
     const message = data as DebugMessage;
     if (!active || message?.kind !== 'request') return;
-    if (message.target && message.target !== client) return;
+    if (message.target ? message.target !== client : options.targetedOnly) return;
     const method = methods[message.method];
     if (!method) {
       reply({

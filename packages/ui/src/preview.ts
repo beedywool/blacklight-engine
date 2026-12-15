@@ -3,6 +3,7 @@
 // other component alone, without a scene. The engine and the UI layer run either way, so
 // components that use the game, the theme, i18n or focus work as in the game.
 import type { Game, SceneName } from '@blacklight/core';
+import { lockScene } from '@blacklight/core/debug';
 import {
   defineComponent,
   h,
@@ -60,7 +61,7 @@ export interface PreviewState {
   variants: string[];
   /** UI theme the component is shown in. */
   theme: string;
-  /** Registered UI themes. */
+  /** The game's own UI themes (the engine's `blacklight` and `persona` are left out). */
   themes: string[];
   /** How the component is shown. */
   mode: PreviewMode;
@@ -95,6 +96,8 @@ export interface ComponentPreview {
 }
 
 const NO_FILE = 'default';
+/** Themes the engine registers for every game: not offered by the preview's theme picker. */
+const ENGINE_THEMES = new Set(['blacklight', 'persona']);
 /** How long a scene may take to open its screen (loading included) before the preview opens it. */
 const SCENE_WAIT_MS = 8000;
 
@@ -158,6 +161,8 @@ export async function installPreview(
   const owner = /^scenes\/([^/]+)\/ui\//.exec(path)?.[1];
   const scene = owner && game.sceneNames.includes(owner) ? owner : undefined;
   const mode: PreviewMode = scene && options.mode !== 'alone' ? 'scene' : 'alone';
+  // A preview stays where it is: the component, or its scene, never sends the game elsewhere.
+  const goto = lockScene(game);
 
   if (mode === 'alone') {
     // The world stays empty without a scene: hide it and show the component on a checkerboard,
@@ -212,7 +217,7 @@ export async function installPreview(
         variant: current,
         variants: names,
         theme: runtime.theme,
-        themes: themeNames(),
+        themes: themeNames().filter((name) => !ENGINE_THEMES.has(name)),
         mode,
         ...(scene && { scene }),
         fromScene,
@@ -222,7 +227,7 @@ export async function installPreview(
       });
       if (mode === 'scene') {
         sceneOpened ??= (async () => {
-          await game.goto(scene as SceneName);
+          await goto(scene as SceneName);
           return waitFor(() =>
             runtime.entries.some((entry) => sameComponent(entry.component, component)),
           );

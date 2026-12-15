@@ -10,19 +10,20 @@ pnpm --filter blacklight-vscode package   # writes packages/vscode/dist/blacklig
 code --install-extension packages/vscode/dist/blacklight.vsix
 ```
 
-| Feature                                             | Opens with                                                                                      |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [New scene, new object](#new-scene-and-new-object)  | **Blacklight: New Scene / New Object**, or right-click `scenes/` or a folder                    |
-| [Snippets and completion](#snippets-and-completion) | Typing in `.ts` files                                                                           |
-| [Sprite-sheet slicer](#sprite-sheet-slicer)         | Right-click a `.png` > **Slice Sprite Sheet**                                                   |
-| [Animation editor](#animation-editor)               | **Open Animation Editor** in the title bar of an `.anim.json`                                   |
-| [Scene editor](#scene-editor)                       | Opening a `.layout.json`, or **Open Scene Editor** on a scene                                   |
-| [UI preview](#ui-component-preview)                 | **Preview UI Component** in the title bar of a `.vue` file                                      |
-| [UI timeline editor](#ui-timeline-editor)           | Opening a `.timeline.json`, or **New UI Timeline**                                              |
-| [Configuration form](#configuration-form)           | **Edit Game Configuration** in the title bar of `game.config.ts`                                |
-| [Asset browser](#asset-browser)                     | **Blacklight: Open Asset Browser**                                                              |
-| [Debugging](#debugging)                             | **Blacklight: Debug Game in Browser**, the **Live Objects** view in the Blacklight activity bar |
-| [Plugins](#plugins)                                 | The **Plugins** view in the Blacklight activity bar                                             |
+| Feature                                             | Opens with                                                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [New scene, new object](#new-scene-and-new-object)  | **Blacklight: New Scene / New Object**, or right-click `scenes/` or a folder                      |
+| [Snippets and completion](#snippets-and-completion) | Typing in `.ts` files                                                                             |
+| [Sprite-sheet slicer](#sprite-sheet-slicer)         | Right-click a `.png` > **Slice Sprite Sheet**                                                     |
+| [Animation editor](#animation-editor)               | **Open Animation Editor** in the title bar of an `.anim.json`                                     |
+| [Scene editor](#scene-editor)                       | Opening a `.layout.json`, or **Open Scene Editor** on a scene                                     |
+| [UI preview](#ui-component-preview)                 | **Preview UI Component** in the title bar of a `.vue` file                                        |
+| [Scene preview](#scene-preview)                     | **Preview Scene** in the title bar of a `.scene.ts` file, a scene folder, or a Live Objects scene |
+| [UI timeline editor](#ui-timeline-editor)           | Opening a `.timeline.json`, or **New UI Timeline**                                                |
+| [Configuration form](#configuration-form)           | **Edit Game Configuration** in the title bar of `game.config.ts`                                  |
+| [Asset browser](#asset-browser)                     | **Blacklight: Open Asset Browser**                                                                |
+| [Debugging](#debugging)                             | **Blacklight: Debug Game in Browser**, the **Live Objects** view in the Blacklight activity bar   |
+| [Plugins](#plugins)                                 | The **Plugins** view in the Blacklight activity bar                                               |
 
 The editors use the BlackLight look: black surfaces, grey containers, white focus outlines.
 
@@ -153,7 +154,9 @@ The inspector edits the type, position, scale per axis, angle, layer (from `stat
 
 ## UI component preview
 
-Shows one `.vue` file in the running game (`?blacklight-preview=<path>`), with the engine, the theme, i18n and focus working as in the game. A scene's screen (`scenes/<scene>/ui/`) is shown in its scene: the preview starts that scene, which draws its world and opens the screen with its own props, so the screen looks as it does in the game; if the scene does not open it within 8 s, the preview opens it over the scene. **Show: Alone** shows it by itself instead (`blacklight-preview-mode=alone`). Any other component is shown alone, on a checkerboard, without a scene. The frame renders at a screen size and is scaled to the panel: the game's design resolution, HD, Full HD, QHD, a handheld (1280 × 800), a tablet or a phone, in landscape or portrait, fitted or at 25, 50 or 100 %. The toolbar switches the UI theme (`blacklight`, `persona` or one you register) and opens the page in the browser.
+Shows one `.vue` file in the running game (`?blacklight-preview=<path>`), with the engine, the theme, i18n and focus working as in the game. A scene's screen (`scenes/<scene>/ui/`) is shown in its scene: the preview starts that scene, which draws its world and opens the screen with its own props, so the screen looks as it does in the game; if the scene does not open it within 8 s, the preview opens it over the scene. **Show: Alone** shows it by itself instead (`blacklight-preview-mode=alone`). Any other component is shown alone, on a checkerboard, without a scene. The frame renders at a screen size and is scaled to the panel: the game's design resolution, HD, Full HD, QHD, a handheld (1280 × 800), a tablet or a phone, in landscape or portrait, fitted or at 25, 50 or 100 %. The toolbar switches between the UI themes the game registers (the engine's `blacklight` and `persona` are not offered; the picker shows when the game has two themes or more) and opens the page in the browser.
+
+A preview never leaves its scene: in the frame, `goto()` does nothing and resolves at once, whether the component, its scene, a pause menu's **Quit** or the debug channel asks for it, and the browser console says which scene was asked for. A component shown alone never starts a scene. Overlays still open. Open the game in the browser to follow scene changes. When the dev server stops, the panel says so; when it runs again (restarted from a terminal, a task or the panel's button), the panel loads the frame again by itself.
 
 When the preview opens the component (alone, or over a scene that did not open it), props come from the component's `.preview.ts` file: each export is a set of props (a variant) picked in the toolbar, and its `$slots` key gives the component's slots (`{ $slots: { default: 'Play' } }`, a text or a render function). When a component with required props has no `.preview.ts` file, the preview shows it with placeholder values and asks what to do: **Create Preview File** writes the file next to the component with sample data and opens it, and the frame reloads with it; **Continue Anyway** keeps the placeholders (the side card still has **Create preview file**); **Don't Show Again** sets `blacklight.preview.missingFile` to `continue`. Set that setting to `create` to write the file without asking, or back to `ask`. **Create Preview File with Sample Data** (right-click a `.vue` file in the explorer) does the same without a running game. The values come from the TypeScript type of `defineProps<…>()`, including interfaces and type aliases of the component and of the files it imports by relative path, and are chosen by prop name and type: a `title` gets `'Title'`, a `playerName` a first name, a `score` `1250`, a `progress` `0.6`, a `color` a hex colour, an image prop the first image of the game, a union of literals its first member, a `Date` a fixed date, and a list three entries that differ from each other (`[{ name: 'Alex', points: 1250 }, { name: 'Sam', points: 980 }, …]`). Required props are set, optional ones and props with a default are written commented out. A runtime declaration (`defineProps({ count: Number })`) gets a value of its runtime type.
 
@@ -266,6 +269,10 @@ Click a file to open it. The list follows file changes.
 
 Start `blacklight dev` first: the configuration reads its URL from `.blacklight/dev-server.json`.
 
+## Scene preview
+
+**Preview Scene** shows one scene in the running game (`?blacklight-preview-scene=<scene>`), in the same panel as the component preview: the scene starts as the game starts it, with its world, its screens and focus, and stays there, because `goto()` does nothing in a preview (see above). Run it from the title bar of a `.scene.ts` file, from the explorer (right-click a `.scene.ts` file or a folder of `scenes/`), from a scene row of the **Live Objects** view, or from the command palette (the scene of the active file, else a list). The toolbar has the screen sizes, zoom, mobile view and **Open in the browser**; the side card lists the focusable elements of the top screen. Props, variants, themes and backgrounds belong to the component preview and are not shown. Saving the scene's files updates the frame through hot reload.
+
 ### Live objects and variables
 
 The **Live Objects** view (Blacklight activity bar) is laid out like the debugger of a game editor. Its first row says whether the game is **Running** or **Paused**, with the fixed step, the game time, the frame rate and the number of objects. Under it, each scene lists its object types with the number of instances (`Coin ×5`), each type its instances (`Coin #12` with position and tags), and each instance its properties in groups:
@@ -283,7 +290,7 @@ The **Live Objects** view (Blacklight activity bar) is laid out like the debugge
 
 Variables keep the names they have in code: the view does not number values or directions. Click a value (or its pencil) to change it (type a JSON value: `12`, `true`, `"text"`); tick or untick a flag or a behavior. The game applies the change at once. The list refreshes every second while the view is visible.
 
-The title bar holds the controls that apply now: **Pause** while the game runs; **Resume** and **Step One Frame** while it is paused; **Restart Scene** (the scene starts again with the parameters it was given); **Filter Objects…** (words matched against type, tags, layer and `#id`; the filter shows next to the view's name and the clear button removes it); **Refresh**; and, in its `…` menu, **Debug Game in Browser**. The same Pause, Resume, Step and Restart buttons sit on the Running/Paused row. A type or an instance has a button that opens its source file.
+The title bar holds the controls that apply now: **Pause** while the game runs; **Resume** and **Step One Frame** while it is paused; **Restart Scene** (the scene starts again with the parameters it was given); **Go to Scene…** (a list of the game's scenes: the running game goes to the one you pick); **Filter Objects…** (words matched against type, tags, layer and `#id`; the filter shows next to the view's name and the clear button removes it); **Refresh**; and, in its `…` menu, **Debug Game in Browser**. The same Pause, Resume, Step and Restart buttons sit on the Running/Paused row. A type or an instance has a button that opens its source file; a scene has a button that opens its [scene preview](#scene-preview). The view asks the game itself: preview frames and the scene editor answer only their own panel (`targetedOnly` of `installDebugChannel`).
 
 ### Debug channel
 

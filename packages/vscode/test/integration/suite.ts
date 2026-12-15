@@ -525,6 +525,76 @@ test('Live UI component preview with simulated focus states', async () => {
   await closeAll();
 });
 
+test('Scene preview: one scene in a frame, back by itself after a dev server restart', async () => {
+  const { controllers } = await api();
+  const info = await devServer();
+  await vscode.commands.executeCommand('blacklight.previewScene', 'arena');
+  const preview = await waitFor(() => {
+    const latest = controllers.latest<UiPreviewController>('ui-preview');
+    return latest?.sceneName === 'arena' ? latest : undefined;
+  }, 'scene preview');
+  const url = preview.state().url ?? '';
+  assert(
+    url.includes(`:${info.port}`) &&
+      url.includes(`blacklight-client=${preview.clientId}`) &&
+      url.includes('blacklight-preview-scene=arena') &&
+      !url.includes('blacklight-preview='),
+    `frame URL ${url}`,
+  );
+  const handlers = { 'ui.focusables': () => [{ index: 0, label: 'Start', focused: true }] };
+  let game = await fakeGame(preview.clientId, handlers);
+  await waitFor(() => preview.state().ready, 'the scene to show in the frame game');
+  equal(preview.state().kind, 'scene', 'scene preview state');
+  equal(
+    preview.state().focusables.map((f) => f.label),
+    ['Start'],
+    'focus states of the scene',
+  );
+  // The scene preview never asks the game to show a component.
+  assert(!game.calls.some((c) => c.method === 'preview.show'), 'no preview.show');
+  let refused = '';
+  await preview
+    .receive({ type: 'variant', variant: 'x' })
+    .catch((e: Error) => (refused = e.message));
+  assert(refused.includes('previews the scene arena'), `variant refused: ${refused}`);
+  game.close();
+
+  // The dev server stops: the panel says so, then loads the frame again once it is back.
+  stopDevServer();
+  await waitFor(() => preview.state().devServer === 'missing', 'the panel to see the server gone');
+  await devServer();
+  await waitFor(
+    () =>
+      preview.state().devServer === 'running' && preview.state().url?.includes('blacklight-run=1'),
+    'the panel to load the frame again',
+    30_000,
+  );
+  game = await fakeGame(preview.clientId, handlers);
+  await waitFor(() => preview.state().ready, 'the scene to show again');
+  game.close();
+  await closeAll();
+});
+
+test('Live Objects: Go to Scene sends the running game to another scene', async () => {
+  await api();
+  await devServer();
+  const game = await fakeGame('game-goto', {
+    goto: ({ scene }) => ({ scene }),
+    objects: () => ({ scene: 'arena', objects: [] }),
+  });
+  equal(
+    await vscode.commands.executeCommand('blacklight.gotoScene', 'arena'),
+    { scene: 'arena' },
+    'goto answered',
+  );
+  equal(
+    game.calls.find((c) => c.method === 'goto')?.params,
+    { scene: 'arena' },
+    'the game received goto',
+  );
+  game.close();
+});
+
 test('UI component preview offers a preview file with sample props when needed', async () => {
   const { controllers } = await api();
   await devServer();

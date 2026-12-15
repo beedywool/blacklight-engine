@@ -1,4 +1,5 @@
 // Component preview: one .vue file in a frame, a scene's screen in its scene or any component alone,
+// or a whole scene (the scene preview, same panel without the props and theme tools),
 // its prop variants from the .preview.ts file, its focus states (each focusable element in turn), and
 // the screen sizes it must fit. The frame renders at the device's size and is scaled to the panel,
 // or zoomed: the zoom buttons and menu, Ctrl/Cmd + wheel (a trackpad pinch) around the pointer, and
@@ -118,10 +119,15 @@ function fit(): void {
   device.style.height = `${height * scale}px`;
   stage.classList.toggle('preview-stage--scroll', ui.zoom !== 'fit');
   device.dataset.scale = scale.toFixed(3);
+  const scene = state?.kind === 'scene';
   status.textContent = `${Math.round(width)} × ${Math.round(height)} at ${Math.round(scale * 100)} % · ${
     state?.ready
-      ? "saving the component's files or its .preview.ts updates the preview"
-      : 'waiting for the component…'
+      ? scene
+        ? "saving the scene's files updates the preview; it stays in this scene"
+        : "saving the component's files or its .preview.ts updates the preview"
+      : scene
+        ? 'waiting for the scene…'
+        : 'waiting for the component…'
   }`;
 }
 new ResizeObserver(fit).observe(stage);
@@ -242,7 +248,8 @@ function toolbar(current: UiPreviewState): void {
     iconButton('zoom-in', 'Zoom in (Ctrl + =)', () => step(1)),
     mobileButton(current),
   ];
-  if (current.scene)
+  const component = current.kind !== 'scene';
+  if (component && current.scene)
     parts.push(
       h('span', { class: 'toolbar__label' }, 'Show'),
       select(
@@ -256,7 +263,13 @@ function toolbar(current: UiPreviewState): void {
         (mode) => send('mode', { mode }),
       ),
     );
-  if (current.ready && !current.fromScene && current.hasPreviewFile && current.variants.length > 0)
+  if (
+    component &&
+    current.ready &&
+    !current.fromScene &&
+    current.hasPreviewFile &&
+    current.variants.length > 0
+  )
     parts.push(
       h('span', { class: 'toolbar__label' }, 'Props'),
       select(
@@ -267,7 +280,7 @@ function toolbar(current: UiPreviewState): void {
         (variant) => send('variant', { variant }),
       ),
     );
-  if (current.themes.length > 1)
+  if (component && current.themes.length > 1)
     parts.push(
       h('span', { class: 'toolbar__label' }, 'Theme'),
       select(
@@ -278,7 +291,7 @@ function toolbar(current: UiPreviewState): void {
         (theme) => send('theme', { theme }),
       ),
     );
-  if (current.mode === 'alone')
+  if (component && current.mode === 'alone')
     parts.push(
       h('span', { class: 'toolbar__label' }, 'Background'),
       select(
@@ -339,11 +352,14 @@ function cover(current: UiPreviewState): void {
       ),
     );
   overlay.hidden = false;
+  const what = current.kind === 'scene' ? 'scene' : 'component';
   if (current.devServer === 'starting') message('loading', 'Starting the dev server…');
-  else if (!current.url)
+  else if (!current.url || current.devServer === 'missing')
     message(
       'debug-disconnect',
-      'The preview runs the real game: no dev server runs for this game.',
+      current.url
+        ? `The dev server stopped. The ${what} shows again as soon as it runs.`
+        : 'The preview runs the real game: no dev server runs for this game.',
       h(
         'button',
         { class: 'primary', onclick: () => send('startDevServer') },
@@ -355,17 +371,18 @@ function cover(current: UiPreviewState): void {
   else if (current.error && !current.ready)
     message(
       'error',
-      'The component could not be shown.',
+      `The ${what} could not be shown.`,
       h('button', { onclick: () => send('reopen') }, icon('refresh'), 'Try again'),
     );
-  else if (!current.ready) message('loading', 'Loading the component…');
+  else if (!current.ready) message('loading', `Loading the ${what}…`);
   else overlay.hidden = true;
   stage.classList.toggle('preview-stage--empty', !current.url);
 }
 
 function view(): void {
   if (!state) return;
-  title.textContent = `Preview · ${state.screen}`;
+  title.textContent =
+    state.kind === 'scene' ? `Preview · scene ${state.screen}` : `Preview · ${state.screen}`;
   file.textContent = state.file;
   error.textContent = state.error ?? '';
   error.hidden = !state.error;
@@ -374,7 +391,8 @@ function view(): void {
     frame = h('iframe', {
       src: state.url,
       'data-url': state.url,
-      title: `Preview of ${state.screen}`,
+      title:
+        state.kind === 'scene' ? `Preview of scene ${state.screen}` : `Preview of ${state.screen}`,
     });
     device.append(frame);
   } else if (!state.url && frame) {
@@ -391,8 +409,15 @@ function view(): void {
 function sidebar(current: UiPreviewState): void {
   const empty = current.ready ? 'No focusable element on the top screen.' : '—';
   side.replaceChildren(
-    h('h2', {}, 'Props'),
-    ...props(current),
+    ...(current.kind === 'scene'
+      ? [
+          h(
+            'p',
+            { class: 'muted' },
+            `The scene ${current.screen} runs as in the game, but stays here: goto() does nothing in a preview.`,
+          ),
+        ]
+      : [h('h2', {}, 'Props'), ...props(current)]),
     h('h2', { style: 'margin-top:16px' }, 'Focus states'),
     ...(current.focusables.length === 0 ? [h('p', { class: 'muted' }, empty)] : []),
     h(

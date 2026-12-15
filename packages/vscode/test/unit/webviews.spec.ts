@@ -349,6 +349,56 @@ describe('webview pages', () => {
     expect(posted.at(-1)).toEqual({ type: 'mode', mode: 'alone' });
   });
 
+  it('Scene preview: the whole scene, without the component tools', async () => {
+    const app = await page('ui-preview', {
+      kind: 'scene',
+      file: 'scenes/battle/battle.scene.ts',
+      screen: 'battle',
+      url: 'http://localhost:5371/?blacklight-client=preview-6&blacklight-preview-scene=battle',
+      clientId: 'preview-6',
+      ready: true,
+      focusables: [{ index: 0, label: 'Attack', focused: true }],
+      variants: [],
+      hasPreviewFile: false,
+      themes: ['dark', 'light'],
+      mode: 'scene',
+      scene: 'battle',
+      fromScene: true,
+      resolution: { width: 1280, height: 720 },
+      devServer: 'running',
+    });
+    expect(app.querySelector('h1')?.textContent).toBe('Preview · scene battle');
+    for (const key of ['mode', 'variant', 'theme', 'background'])
+      expect(app.querySelector(`[data-key="${key}"]`)).toBeNull();
+    expect(app.textContent).toContain('goto() does nothing in a preview');
+    expect(app.textContent).not.toContain('Props');
+    expect(app.querySelector('[data-key="device"]')).not.toBeNull();
+    click([...app.querySelectorAll('.list__item')].find((e) => e.textContent?.includes('Attack')));
+    expect(posted.at(-1)).toEqual({ type: 'focus', index: 0 });
+  });
+
+  it('UI preview says when the dev server stopped and waits for it', async () => {
+    const app = await page('ui-preview', {
+      kind: 'component',
+      file: 'ui/Menu.vue',
+      screen: 'Menu',
+      url: 'http://localhost:5371/?blacklight-client=preview-7',
+      clientId: 'preview-7',
+      ready: false,
+      focusables: [],
+      variants: [],
+      hasPreviewFile: false,
+      themes: [],
+      resolution: { width: 1280, height: 720 },
+      devServer: 'missing',
+    });
+    expect(app.textContent).toContain(
+      'The dev server stopped. The component shows again as soon as it runs.',
+    );
+    click(button(app, 'Start the dev server'));
+    expect(posted.at(-1)).toEqual({ type: 'startDevServer' });
+  });
+
   it('UI preview without a dev server offers to start one instead of a blank panel', async () => {
     const app = await page('ui-preview', {
       file: 'ui/Menu.vue',

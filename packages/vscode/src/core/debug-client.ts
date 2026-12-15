@@ -107,6 +107,7 @@ export class DebugClient {
   private readonly listeners = new Set<
     (event: { client: string; type: string; data?: unknown }) => void
   >();
+  private readonly closeListeners = new Set<() => void>();
   private next = 0;
   closed = false;
 
@@ -117,6 +118,7 @@ export class DebugClient {
       for (const [, pending] of this.pending)
         pending.reject(new Error('The dev server closed the connection.'));
       this.pending.clear();
+      for (const listener of this.closeListeners) listener();
     });
   }
 
@@ -213,6 +215,12 @@ export class DebugClient {
   onEvent(listener: (event: { client: string; type: string; data?: unknown }) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Called once the connection is gone (the dev server stopped or restarted). */
+  onClose(listener: () => void): () => void {
+    this.closeListeners.add(listener);
+    return () => this.closeListeners.delete(listener);
   }
 
   close(): void {

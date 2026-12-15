@@ -5,7 +5,16 @@ import { defineProject } from 'vitest/config';
 export default defineProject({
   plugins: [vue()],
   resolve: {
-    alias: { '@blacklight/core': fileURLToPath(new URL('../core/src/index.ts', import.meta.url)) },
+    alias: [
+      {
+        find: /^@blacklight\/core\/debug$/,
+        replacement: fileURLToPath(new URL('../core/src/debug/index.ts', import.meta.url)),
+      },
+      {
+        find: /^@blacklight\/core$/,
+        replacement: fileURLToPath(new URL('../core/src/index.ts', import.meta.url)),
+      },
+    ],
   },
   test: {
     name: 'ui',

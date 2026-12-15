@@ -5,7 +5,7 @@ import { AnimationEditorProvider } from './editors/animation';
 import { openSceneEditor, SceneEditorProvider } from './editors/scene';
 import { SlicerEditorProvider } from './editors/slicer';
 import { TimelineEditorProvider } from './editors/timeline';
-import { listScenes } from './core/project';
+import { listScenes, sceneFile, sceneOfPath } from './core/project';
 import { gameRoot, guarded } from './game';
 import { LiveGame, registerLive, type LaunchProvider, type ObjectsTree } from './live';
 import { registerPlugins, type PluginsTree } from './modules-view';
@@ -103,6 +103,49 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
       }),
     ),
     vscode.commands.registerCommand(
+      'blacklight.previewScene',
+      guarded(async (target?: unknown) => {
+        // From the explorer or an editor (a file or folder of the scene), the Live Objects view (a
+        // scene node), a script (the scene's name), or the palette (the active file, else a list).
+        const uri = target instanceof vscode.Uri ? target : undefined;
+        const root = gameRoot(uri);
+        const active = vscode.window.activeTextEditor?.document.uri.fsPath;
+        let scene =
+          typeof target === 'string'
+            ? target
+            : isSceneNode(target)
+              ? target.name
+              : uri
+                ? sceneOfPath(root, uri.fsPath)
+                : active && sceneOfPath(root, active);
+        if (uri && !scene)
+          throw new Error(
+            `${vscode.workspace.asRelativePath(uri)} is not in a scene folder: preview a scenes/<scene>/ file or folder.`,
+          );
+        if (!scene) {
+          scene = await vscode.window.showQuickPick(listScenes(root), {
+            placeHolder: 'Scene to preview',
+          });
+          if (!scene) return undefined;
+        }
+        if (!listScenes(root).includes(scene))
+          throw new Error(
+            `No scene "${scene}" in this game: scenes are the folders with scenes/<name>/<name>.scene.ts.`,
+          );
+        const controller = new UiPreviewController(
+          vscode.Uri.file(sceneFile(root, scene)),
+          live,
+          scene,
+        );
+        openPanel(extension, controller, 'blacklight.uiPreview', `Preview scene ${scene}`, {
+          frames: LOCAL_FRAMES,
+          column: vscode.ViewColumn.Beside,
+        });
+        await controller.start();
+        return controller;
+      }),
+    ),
+    vscode.commands.registerCommand(
       'blacklight.previewUi',
       guarded(async (uri?: vscode.Uri) => {
         const file = uri ?? vscode.window.activeTextEditor?.document.uri;
@@ -152,3 +195,13 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
 }
 
 export function deactivate(): void {}
+
+/** A scene node of the Live Objects view. */
+function isSceneNode(value: unknown): value is { kind: 'scene'; name: string } {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    (value as { kind?: unknown }).kind === 'scene' &&
+    typeof (value as { name?: unknown }).name === 'string'
+  );
+}

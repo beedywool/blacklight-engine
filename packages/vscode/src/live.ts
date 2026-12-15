@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { DebugClient, readDevServer, type DevServerInfo } from './core/debug-client';
 import { resolveLaunch, type BlacklightLaunch } from './core/launch';
-import { listObjects } from './core/project';
+import { listObjects, listScenes } from './core/project';
 import { gameRoot, guarded } from './game';
 
 /** Connection to the games of the running dev server (one at a time). */
@@ -13,6 +13,12 @@ export class LiveGame implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   /** Fires when the connection opens or closes. */
   readonly onDidChange = this.changed.event;
+  private readonly gameEvents = new vscode.EventEmitter<GameEvent>();
+  /**
+   * Events of the games (`hello`, `scene`, `error`), whichever connection brought them: listeners
+   * stay subscribed when the dev server restarts and the connection is opened again.
+   */
+  readonly onGameEvent = this.gameEvents.event;
 
   get connected(): boolean {
     return !!this.client && !this.client.closed;
@@ -39,12 +45,19 @@ export class LiveGame implements vscode.Disposable {
     )
       return this.client;
     this.client?.close();
-    this.client = await DebugClient.connect(info);
+    const client = await DebugClient.connect(info);
+    this.client = client;
     this.info = info;
     this.root = root;
-    this.client.onEvent(() => this.changed.fire());
+    client.onEvent((event) => {
+      this.changed.fire();
+      this.gameEvents.fire(event);
+    });
+    client.onClose(() => {
+      if (this.client === client) this.changed.fire();
+    });
     this.changed.fire();
-    return this.client;
+    return client;
   }
 
   disconnect(): void {
@@ -56,7 +69,15 @@ export class LiveGame implements vscode.Disposable {
   dispose(): void {
     this.disconnect();
     this.changed.dispose();
+    this.gameEvents.dispose();
   }
+}
+
+/** An event a game sent on the debug channel. */
+export interface GameEvent {
+  client: string;
+  type: string;
+  data?: unknown;
 }
 
 /** A node of the Live Objects view. */
@@ -575,6 +596,34 @@ export function registerLive(
     vscode.commands.registerCommand('blacklight.resumeGame', call('resume')),
     vscode.commands.registerCommand('blacklight.stepGame', call('step', { count: 1 })),
     vscode.commands.registerCommand('blacklight.restartScene', call('restart')),
+    vscode.commands.registerCommand(
+      'blacklight.gotoScene',
+      guarded(async (target?: unknown) => {
+        // A view title button passes its own argument: only a string names the scene.
+        let scene = typeof target === 'string' ? target : undefined;
+        if (!scene) {
+          const root = live.root ?? gameRoot();
+          const current = tree.frame?.scene;
+          const picked = await vscode.window.showQuickPick(
+            listScenes(root).map((name) => ({
+              label: name,
+              ...(name === current && { description: 'running now: starts it again' }),
+            })),
+            { placeHolder: 'Scene the running game goes to' },
+          );
+          if (!picked) return undefined;
+          scene = picked.label;
+        }
+        const client = await live.connect();
+        const result = await client.request<{ scene?: string }>(
+          'goto',
+          { scene },
+          { timeout: 15000 },
+        );
+        tree.refresh();
+        return result;
+      }),
+    ),
     vscode.commands.registerCommand('blacklight.filterObjects', async (text?: unknown) => {
       // A view title button passes its own argument: only a string is a filter.
       const next =

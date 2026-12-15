@@ -27,6 +27,7 @@ export {
   type DebugResponse,
   type HotChannel,
 } from './channel';
+export { lockScene, sceneLocked, type PreviewGoto } from './preview';
 
 const HELP = 'F3 overlay · F4 hitboxes · F6 pause · F7 step · F8 slow motion';
 

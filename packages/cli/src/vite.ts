@@ -103,6 +103,11 @@ function fail(error: unknown): never {
 const editor = import.meta.env.DEV
   ? new URLSearchParams(location.search).get('blacklight-editor')
   : null;
+// The VS Code extension's scene preview opens ?blacklight-preview-scene=<scene>: that scene only,
+// which never leaves it (goto does nothing).
+const previewScene = import.meta.env.DEV
+  ? new URLSearchParams(location.search).get('blacklight-preview-scene')
+  : null;
 
 ${
   withUi
@@ -116,11 +121,11 @@ const previewMode =
     ? 'alone'
     : undefined;
 // The preview's mobile view (blacklight-preview-touch): the page looks like a touch screen to the game.
-if (preview && new URLSearchParams(location.search).has('blacklight-preview-touch')) {
+if ((preview || previewScene) && new URLSearchParams(location.search).has('blacklight-preview-touch')) {
   (await import('@blacklight/ui/preview')).emulateTouch();
 }
 // Ctrl/Cmd + wheel and the zoom keys over the component zoom the preview panel, not the page.
-if (preview) (await import('@blacklight/ui/preview')).forwardZoomGestures();
+if (preview || previewScene) (await import('@blacklight/ui/preview')).forwardZoomGestures();
 
 `
     : ''
@@ -135,7 +140,9 @@ ${
     : ''
 }  const plugins = [${withUi ? 'ui({ screens })' : ''}];
   const game = await createGame(config, { scenes, objects, assets, mount, plugins, modules, release: import.meta.env.PROD${
-    withUi ? ', startScene: !preview && !editor' : ', startScene: !editor'
+    withUi
+      ? ', startScene: !preview && !editor && !previewScene'
+      : ', startScene: !editor && !previewScene'
   } });
   if (import.meta.env.DEV) {
     // Console and test access in dev: the running game and the engine module itself.
@@ -167,8 +174,13 @@ ${
     }`
     : ''
 }
+    if (previewScene) await debug.lockScene(game)(previewScene as never);
     if (import.meta.hot) {
-      const channel = debug.installDebugChannel(game, import.meta.hot);${
+      // Previews and the scene editor answer only their own panel: the Live Objects view, which
+      // asks any game, reaches the game itself.
+      const channel = debug.installDebugChannel(game, import.meta.hot, {
+        targetedOnly: !!(editor || previewScene${withUi ? ' || preview' : ''}),
+      });${
         withUi
           ? `
       channel.methods['ui.timeline'] = ({ timeline }) =>

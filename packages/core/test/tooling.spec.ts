@@ -1,6 +1,7 @@
 import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { installDebugChannel, type DebugMessage } from '../src/debug/channel';
+import { lockScene, sceneLocked } from '../src/debug/preview';
 import { editorMethods } from '../src/debug/editor';
 import { layoutIndex } from '../src/layout';
 import { hotReplaceObject, hotReplaceScene, patchClass } from '../src/debug/hot';
@@ -325,5 +326,43 @@ describe('debug channel', () => {
     channel.methods.custom = () => 42;
     expect(await call('custom')).toMatchObject({ result: 42 });
     channel.dispose();
+  });
+});
+
+describe('preview scene lock', () => {
+  it('ignores goto once locked; the returned goto still switches', async () => {
+    const calls: unknown[][] = [];
+    const game = {
+      goto: async (...args: unknown[]) => void calls.push(args),
+    } as unknown as Game;
+    const info = console.info;
+    const logged: string[] = [];
+    console.info = (message: string) => void logged.push(message);
+    const goto = lockScene(game);
+    expect(sceneLocked(game)).toBe(true);
+    expect(lockScene(game)).toBe(goto);
+    await game.goto('title' as never);
+    await goto('battle' as never, { level: 1 }, { transition: 'fade' });
+    console.info = info;
+    expect(calls).toEqual([['battle', { level: 1 }, { transition: 'fade' }]]);
+    expect(logged[0]).toMatch(/goto\('title'\) ignored/);
+  });
+
+  it('a targeted-only channel ignores requests sent to every game', async () => {
+    const { game } = testGame({});
+    class Level extends Scene {}
+    await game.start('level', Level);
+    const sent: DebugMessage[] = [];
+    let listener: (data: unknown) => void = () => {};
+    installDebugChannel(
+      game as unknown as Game,
+      { on: (_, l) => (listener = l), send: (_, data) => sent.push(data as DebugMessage) },
+      { client: 'preview-1', targetedOnly: true },
+    );
+    listener({ kind: 'request', id: 'a', method: 'objects' });
+    listener({ kind: 'request', id: 'b', method: 'objects', target: 'preview-1' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const answered = sent.filter((m) => m.kind === 'response').map((m) => m.id);
+    expect(answered).toEqual(['b']);
   });
 });

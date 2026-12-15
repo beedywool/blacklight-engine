@@ -79,6 +79,12 @@
         "icon": "$(open-preview)"
       },
       {
+        "command": "blacklight.previewScene",
+        "title": "Preview Scene",
+        "category": "Blacklight",
+        "icon": "$(open-preview)"
+      },
+      {
         "command": "blacklight.createPreviewFile",
         "title": "Create Preview File with Sample Data",
         "category": "Blacklight",
@@ -130,6 +136,12 @@
         "title": "Restart Scene",
         "category": "Blacklight",
         "icon": "$(debug-restart)"
+      },
+      {
+        "command": "blacklight.gotoScene",
+        "title": "Go to Scene…",
+        "category": "Blacklight",
+        "icon": "$(go-to-file)"
       },
       {
         "command": "blacklight.filterObjects",
@@ -249,6 +261,11 @@
           "command": "blacklight.openSceneEditor",
           "when": "resourceFilename =~ /\\.(scene\\.ts|layout\\.json)$/",
           "group": "1_blacklight"
+        },
+        {
+          "command": "blacklight.previewScene",
+          "when": "resourceFilename =~ /\\.scene\\.[jt]s$/ || explorerResourceIsFolder && resourceDirname =~ /[\\\\/]scenes$/",
+          "group": "1_blacklight"
         }
       ],
       "editor/title": [
@@ -260,6 +277,11 @@
         {
           "command": "blacklight.previewUi",
           "when": "resourceExtname == .vue",
+          "group": "navigation"
+        },
+        {
+          "command": "blacklight.previewScene",
+          "when": "resourceFilename =~ /\\.scene\\.[jt]s$/",
           "group": "navigation"
         },
         {
@@ -286,6 +308,11 @@
         },
         {
           "command": "blacklight.restartScene",
+          "when": "view == blacklight.objects && blacklight.live.connected",
+          "group": "navigation@2"
+        },
+        {
+          "command": "blacklight.gotoScene",
           "when": "view == blacklight.objects && blacklight.live.connected",
           "group": "navigation@2"
         },
@@ -400,6 +427,16 @@
           "command": "blacklight.removeModule",
           "when": "view == blacklight.modules && viewItem =~ /^module/",
           "group": "2_remove@0"
+        },
+        {
+          "command": "blacklight.previewScene",
+          "when": "view == blacklight.objects && viewItem == scene",
+          "group": "inline"
+        },
+        {
+          "command": "blacklight.previewScene",
+          "when": "view == blacklight.objects && viewItem == scene",
+          "group": "1_edit"
         }
       ],
       "commandPalette": [

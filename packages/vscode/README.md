@@ -13,7 +13,8 @@ Tools for games made with [Blacklight Engine](https://github.com/beedywool/black
 | UI timeline editor            | `.timeline.json` files open in it; **New UI Timeline**                                                                                          |
 | Game configuration form       | Open `game.config.ts` > **Edit Game Configuration**                                                                                             |
 | Asset browser                 | **Open Asset Browser**: thumbnails, unused files, preload weight per scene                                                                      |
-| Debugging                     | **Debug Game in Browser** (breakpoints), the **Live Objects** view (objects, variables, pause)                                                  |
+| Scene preview                 | Open a `.scene.ts` > **Preview Scene**, or the button of a scene in **Live Objects**; the scene never leaves itself (`goto` does nothing)       |
+| Debugging                     | **Debug Game in Browser** (breakpoints), the **Live Objects** view (objects, variables, pause, **Go to Scene…**)                                |
 
 `.anim.json`, `.layout.json` and `.timeline.json` files are validated against the engine's JSON Schemas.
 

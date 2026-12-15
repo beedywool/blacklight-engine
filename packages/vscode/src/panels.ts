@@ -25,6 +25,8 @@ import { Controller, replaceDocument, type WebviewMessage } from './panel';
 // ---------------------------------------------------------------- UI component preview
 
 export interface UiPreviewState {
+  /** What the panel previews: one `.vue` component, or a whole scene. */
+  kind: 'component' | 'scene';
   file: string;
   screen: string;
   /** Page the preview frame shows: the dev server with this preview's client id. */
@@ -39,7 +41,7 @@ export interface UiPreviewState {
   /** Project path of the `.preview.ts` file, and whether it exists. */
   previewFile?: string;
   hasPreviewFile: boolean;
-  /** UI theme shown, and the game's themes. */
+  /** UI theme shown, and the game's own themes (not the engine's `blacklight` and `persona`). */
   theme?: string;
   themes: string[];
   /** How the component is shown: in its scene (a scene's screen) or alone. */
@@ -79,16 +81,38 @@ interface PreviewShown {
   background?: 'checker' | 'white' | 'black';
 }
 
+/** How often a preview whose dev server went away checks that it is back. */
+const RECONNECT_MS = 1000;
+
+/** Messages that only make sense for a component, not for a whole scene. */
+const COMPONENT_MESSAGES = new Set([
+  'mode',
+  'variant',
+  'theme',
+  'background',
+  'createPreviewFile',
+  'openPreviewFile',
+  'addMissingProps',
+]);
+
 /**
  * Live preview of one Vue component: the dev server in a frame (`?blacklight-preview=`), showing a
  * scene's screen in its scene and any other component alone (`blacklight-preview-mode=alone` shows a
  * scene's screen alone too), with props from its `.preview.ts` file and its focus states listed so
  * each can be shown. Saving the component's files updates the frame (Vue hot reload).
+ *
+ * With a scene name it previews that whole scene instead (`?blacklight-preview-scene=`). Either way
+ * the frame's game stays in its scene: `goto` does nothing there. When the dev server stops or
+ * restarts, the panel waits for it and loads the frame again by itself.
  */
 export class UiPreviewController extends Controller<UiPreviewState> {
   readonly kind = 'ui-preview';
   readonly clientId = `preview-${randomBytes(4).toString('hex')}`;
   readonly screen: string;
+  /** Times the frame was loaded again after the dev server came back (a new page URL each time). */
+  private run = 0;
+  /** Waiting for the dev server to come back after the connection closed. */
+  private reconnecting = false;
   url: string | undefined;
   ready = false;
   focusables: UiPreviewState['focusables'] = [];
@@ -154,10 +178,58 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   constructor(
     readonly file: vscode.Uri,
     private readonly live: LiveGame,
+    /** The scene to preview, for a scene preview (`file` is then its `.scene.ts`). */
+    readonly sceneName?: string,
   ) {
     super();
-    this.screen = basename(file.fsPath, '.vue');
+    this.screen = sceneName ?? basename(file.fsPath, '.vue');
     this.root = gameRoot(file);
+    this.disposables.push(
+      // Subscribed once, on the connection's owner: a dev server that restarts opens another
+      // connection, and the frame's hello still reaches this panel.
+      live.onGameEvent((event) => {
+        if (event.client !== this.clientId) return;
+        // The frame reloaded (a saved .preview.ts, a restarted server): show the same variant again.
+        if (event.type === 'hello') void this.open(this.shown?.variant, this.shown?.theme);
+        if (event.type === 'error') {
+          this.ready = false;
+          this.error = `The game did not start: ${String((event.data as { message?: string })?.message ?? '')}`;
+          void this.push();
+        }
+      }),
+      live.onDidChange(() => this.connectionChanged()),
+    );
+  }
+
+  /**
+   * The dev server went away (stopped, restarted): wait for it and load the frame again. The
+   * connection closes while the stopping server still has its info file, so the panel retries
+   * until a connection opens instead of trusting the file.
+   */
+  private connectionChanged(): void {
+    if (this.reconnecting || this.disposed || this.devServer !== 'running' || !this.url) return;
+    if (this.live.connected) return;
+    this.reconnecting = true;
+    this.ready = false;
+    this.run++;
+    this.devServer = 'missing';
+    void this.push();
+    void (async () => {
+      try {
+        while (!this.disposed) {
+          await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS));
+          if (!readDevServer(this.root)) continue;
+          try {
+            await this.start();
+            return;
+          } catch {
+            // Still stopping, or not listening yet: try again.
+          }
+        }
+      } finally {
+        this.reconnecting = false;
+      }
+    })();
   }
 
   /** Connects to the dev server and waits for the frame's game. */
@@ -177,36 +249,43 @@ export class UiPreviewController extends Controller<UiPreviewState> {
       }
       return;
     }
-    this.devServer = 'running';
-    this.error = undefined;
     const external = await vscode.env.asExternalUri(vscode.Uri.parse(info.url));
     const page = new URL(external.toString(true));
     page.searchParams.set('blacklight-client', this.clientId);
-    page.searchParams.set(
-      'blacklight-preview',
-      relative(root, this.file.fsPath).split(sep).join('/'),
-    );
-    if (this.mode === 'alone') page.searchParams.set('blacklight-preview-mode', 'alone');
+    if (this.sceneName) page.searchParams.set('blacklight-preview-scene', this.sceneName);
+    else {
+      page.searchParams.set(
+        'blacklight-preview',
+        relative(root, this.file.fsPath).split(sep).join('/'),
+      );
+      if (this.mode === 'alone') page.searchParams.set('blacklight-preview-mode', 'alone');
+    }
     if (this.touch) page.searchParams.set('blacklight-preview-touch', '1');
+    // Another URL makes the panel load the frame again, so its hello comes on the new connection.
+    if (this.run > 0) page.searchParams.set('blacklight-run', String(this.run));
+    // Connected before the frame loads, so its hello is not missed.
+    await this.live.connect(this.file);
+    this.devServer = 'running';
+    this.error = undefined;
     this.url = page.toString();
-    const client = await this.live.connect(this.file);
-    this.disposables.push({
-      dispose: client.onEvent((event) => {
-        if (event.client !== this.clientId) return;
-        // The frame reloaded (a saved .preview.ts, a restarted server): show the same variant again.
-        if (event.type === 'hello') void this.open(this.shown?.variant, this.shown?.theme);
-        if (event.type === 'error') {
-          this.ready = false;
-          this.error = `The game did not start: ${String((event.data as { message?: string })?.message ?? '')}`;
-          void this.push();
-        }
-      }),
-    });
     await this.push();
   }
 
   /** Shows the component (a variant of its props) in the frame and lists its focusable elements. */
   async open(variant?: string, theme?: string): Promise<void> {
+    if (this.sceneName) {
+      // The frame's game started the scene before saying hello: only its focus targets to read.
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await this.refreshFocus();
+        this.ready = true;
+        this.error = undefined;
+      } catch (error) {
+        this.error = (error as Error).message;
+      }
+      await this.push();
+      return;
+    }
     try {
       const client = await this.live.connect(this.file);
       this.shown = await client.request<PreviewShown>(
@@ -286,7 +365,30 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   }
 
   state(): UiPreviewState {
+    if (this.sceneName)
+      return {
+        kind: 'scene',
+        file: vscode.workspace.asRelativePath(this.file),
+        screen: this.screen,
+        ...(this.url && { url: this.url }),
+        clientId: this.clientId,
+        ready: this.ready,
+        focusables: this.focusables,
+        variants: [],
+        hasPreviewFile: false,
+        themes: [],
+        mode: 'scene',
+        scene: this.sceneName,
+        fromScene: true,
+        placeholders: [],
+        background: this.background,
+        touch: this.touch,
+        resolution: this.resolution(),
+        devServer: this.devServer,
+        ...(this.error && { error: this.error }),
+      };
     return {
+      kind: 'component',
       file: vscode.workspace.asRelativePath(this.file),
       screen: this.screen,
       ...(this.url && { url: this.url }),
@@ -339,6 +441,10 @@ export class UiPreviewController extends Controller<UiPreviewState> {
   }
 
   protected async handle(message: WebviewMessage): Promise<unknown> {
+    if (this.sceneName && COMPONENT_MESSAGES.has(message.type))
+      throw new Error(
+        `"${message.type}" applies to a component preview; this panel previews the scene ${this.sceneName}.`,
+      );
     switch (message.type) {
       case 'startDevServer':
         return this.startDevServer();

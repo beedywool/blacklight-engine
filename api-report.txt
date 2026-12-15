@@ -1505,13 +1505,16 @@ interface HotUpdate
 type DebugMessage = DebugRequest | DebugResponse | DebugEvent
 type DebugMethod = (params: Record<string, unknown>) => unknown
 type HotResult = "replaced" | "patched" | "stored" | "reload"
+type PreviewGoto = (name: SceneName, params?: unknown, options?: GotoOptions) => Promise<void>
 const DEBUG_EVENT: "blacklight:debug"
 function hotReplaceObject(game: Game, update: { name: string; path: string; scene?: string }, next: typeof GameObject): Promise<HotResult>
 function hotReplaceScene(game: Game, name: string, next: typeof Scene): Promise<HotResult>
 function installDebug(game: Game): () => void
-function installDebugChannel(game: Game, hot: HotChannel, options?: { client?: string }): { client: string; methods: Record<string, DebugMethod>; dispose(): void }
+function installDebugChannel(game: Game, hot: HotChannel, options?: { client?: string; targetedOnly?: boolean }): { client: string; methods: Record<string, DebugMethod>; dispose(): void }
 function installHotReload(game: Game): () => void
+function lockScene(game: Game): PreviewGoto
 function patchClass(previous: Constructor, next: Constructor): void
+function sceneLocked(game: Game): boolean
 
 ## @blacklight/core/schema
 

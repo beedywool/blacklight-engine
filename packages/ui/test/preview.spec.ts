@@ -198,7 +198,7 @@ describe('installPreview', () => {
       variant: 'default',
       variants: ['default', 'big'],
       theme: 'blacklight',
-      themes: expect.arrayContaining(['blacklight']),
+      themes: expect.not.arrayContaining(['blacklight', 'persona']),
       mode: 'alone',
       fromScene: false,
       background: 'checker',
@@ -253,6 +253,12 @@ describe('installPreview', () => {
     // Shown again (a reloaded frame, another variant): the scene is not started twice.
     await preview.show();
     expect(gone).toEqual(['battle']);
+    // The scene's own code cannot leave it: the preview stays in battle.
+    const info = console.info;
+    console.info = () => {};
+    await game.goto('title' as never);
+    console.info = info;
+    expect(gone).toEqual(['battle']);
   });
 
   it("shows a scene's screen alone on request, and alone when the game has no such scene", async () => {
@@ -274,6 +280,11 @@ describe('installPreview', () => {
       await settle();
       expect(shown).toMatchObject({ mode: 'alone', fromScene: false });
       expect(runtime.element.querySelector('.badge')?.textContent).toBe('VARIANT×1');
+      // A component shown alone cannot start a scene either (goto resolves, nothing starts).
+      const info = console.info;
+      console.info = () => {};
+      await game.goto('battle' as never);
+      console.info = info;
     }
   });
 

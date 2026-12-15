@@ -37,8 +37,34 @@ describe('prepareProject', () => {
     expect(main.indexOf('await createGame(')).toBeGreaterThan(touch);
     expect(main).toContain("background: background as 'checker'");
     expect(main).toContain(
-      "if (preview) (await import('@blacklight/ui/preview')).forwardZoomGestures();",
+      "if (preview || previewScene) (await import('@blacklight/ui/preview')).forwardZoomGestures();",
     );
+  });
+
+  it('previews one scene that cannot leave, and keeps previews out of untargeted requests', () => {
+    for (const ui of [true, false]) {
+      const dir = game();
+      if (ui)
+        writeFileSync(
+          join(dir, 'package.json'),
+          JSON.stringify({ name: 'g', dependencies: { '@blacklight/ui': '*' } }),
+        );
+      const main = readFileSync(join(prepareProject(dir), 'main.ts'), 'utf8');
+      expect(main).toContain(".get('blacklight-preview-scene')");
+      expect(main).toMatch(/startScene: [^}]*!previewScene/);
+      const lock = main.indexOf(
+        'if (previewScene) await debug.lockScene(game)(previewScene as never);',
+      );
+      expect(lock).toBeGreaterThan(-1);
+      // The scene runs before the channel says hello: the panel shows it at once.
+      expect(main.indexOf('debug.installDebugChannel(')).toBeGreaterThan(lock);
+      expect(main).toContain(
+        ui
+          ? 'targetedOnly: !!(editor || previewScene || preview)'
+          : 'targetedOnly: !!(editor || previewScene)',
+      );
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('tells the dev tools why the game did not start', () => {
