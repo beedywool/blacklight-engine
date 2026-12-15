@@ -1,17 +1,20 @@
 // One palette for every line of code in the docs: the CodeMirror theme of the live examples
 // (`editor.ts`) and the Shiki theme of the static snippets (`config.ts`) read these colours, so a
-// keyword is the same violet in an editor and in a code block. Hues, one per kind of token, on a
-// near-black surface: keywords violet, strings green, numbers amber, calls blue, types gold,
-// properties rose, comments muted italic.
+// keyword is the same violet in an editor and in a code block. Hues, one per kind of token, on the
+// card surface of the BlackLight theme (--sc): keywords violet, strings green, numbers amber, calls
+// blue, types gold, properties rose, comments muted italic. Token hues are the one place the docs
+// leave the monochrome roles: code has no M3 role, and one hue per kind reads faster.
 
 /** Colours of code tokens, by the kind of token. */
 export const syntaxColors = {
-  background: '#0f1115',
-  text: '#d6dbe4',
+  /** --sc: Shiki needs the value itself, not the CSS variable. */
+  background: '#1f1f1f',
+  /** --on-surface. */
+  text: '#e2e2e2',
   keyword: '#c792ea',
   string: '#9ec879',
   regexp: '#56b6c2',
-  comment: '#7d8797',
+  comment: '#8b95a5',
   number: '#e0a86b',
   constant: '#56b6c2',
   type: '#e5c07b',

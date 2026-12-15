@@ -13,6 +13,7 @@ export default tseslint.config(
       '**/.blacklight/**',
       'packages/vscode/{dist-webview,dist-test,schema,.vscode-test}/**',
       'docs/.vitepress/cache/**',
+      'packages/hub/src-tauri/{target,gen,resources}/**',
       'docs/.vitepress/dist/**',
       'docs/public/runner/**',
       'docs/api/**',

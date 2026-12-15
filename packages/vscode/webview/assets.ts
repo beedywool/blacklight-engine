@@ -1,17 +1,34 @@
 // Asset browser: thumbnails, unused files, what each scene preloads.
 import type { AssetBrowserState } from '../src/panels';
-import { connect, formatBytes, h, memory, render, send } from './common';
+import {
+  button,
+  card,
+  connect,
+  fold,
+  formatBytes,
+  h,
+  icon,
+  memory,
+  note,
+  pageTitle,
+  render,
+  send,
+  switchRow,
+  tabs,
+  tip,
+  type IconName,
+} from './common';
 
 const ui = memory({ tab: 'assets', unusedOnly: false, filter: '' });
 let state: AssetBrowserState | undefined;
 
-const ICONS: Record<string, string> = {
-  audio: '♪',
-  font: 'Aa',
-  video: '▶',
-  model: '◆',
-  data: '{ }',
-  image: '',
+const ICONS: Record<string, IconName> = {
+  audio: 'music_note',
+  font: 'text_fields',
+  video: 'movie',
+  model: 'view_in_ar',
+  data: 'data_object',
+  image: 'image',
 };
 
 function assets(): HTMLElement {
@@ -22,93 +39,104 @@ function assets(): HTMLElement {
   );
   return h(
     'div',
-    {},
+    { class: 'stack' },
     h(
       'div',
-      { class: 'row', style: 'margin-bottom:12px' },
-      h('input', {
-        placeholder: 'Filter',
-        'data-key': 'filter',
-        value: ui.filter,
-        class: 'grow',
-        oninput: (e: Event) => ((ui.filter = (e.target as HTMLInputElement).value), view()),
-      }),
+      { class: 'filters' },
       h(
         'label',
-        { class: 'row' },
+        { class: 'field' },
+        icon('search'),
         h('input', {
-          type: 'checkbox',
-          checked: ui.unusedOnly,
-          onchange: (e: Event) => (
-            (ui.unusedOnly = (e.target as HTMLInputElement).checked),
-            view()
-          ),
+          placeholder: 'Filter by path',
+          'aria-label': 'Filter by path',
+          'data-key': 'filter',
+          value: ui.filter,
+          autocomplete: 'off',
+          oninput: (e: Event) => ((ui.filter = (e.target as HTMLInputElement).value), view()),
         }),
-        'Unused only',
       ),
+      switchRow({
+        key: 'unused',
+        label: 'Unused only',
+        checked: ui.unusedOnly,
+        onChange: (checked) => ((ui.unusedOnly = checked), view()),
+      }),
     ),
-    h(
-      'div',
-      { class: 'thumbs' },
-      list.map((a) =>
-        h(
+    list.length === 0
+      ? note('search', ui.filter || ui.unusedOnly ? 'No file matches.' : 'No assets yet.')
+      : h(
           'div',
-          {
-            class: 'thumb',
-            title: a.used ? `Used by ${a.usedBy}` : 'Not referenced by code or data',
-            onclick: () => send('open', { path: a.path }),
-          },
-          h(
-            'div',
-            { class: 'thumb__image checker' },
-            state!.thumbnails[a.path]
-              ? h('img', { src: state!.thumbnails[a.path], alt: '' })
-              : h('span', { style: 'font-size:24px' }, ICONS[a.kind] ?? '?'),
-          ),
-          h('div', { class: 'thumb__name' }, a.path),
-          h(
-            'div',
-            { class: 'row' },
-            h('span', { class: 'muted' }, formatBytes(a.bytes)),
-            !a.used && h('span', { class: 'badge badge--warn' }, 'unused'),
+          { class: 'thumbs' },
+          list.map((a) =>
+            tip(
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'thumb st',
+                  onclick: () => send('open', { path: a.path }),
+                },
+                h(
+                  'span',
+                  { class: 'thumb__image checker' },
+                  state!.thumbnails[a.path]
+                    ? h('img', { src: state!.thumbnails[a.path], alt: '' })
+                    : icon(ICONS[a.kind] ?? 'description'),
+                ),
+                h('span', { class: 'thumb__name' }, a.path),
+                h(
+                  'span',
+                  { class: 'thumb__meta' },
+                  h('span', { class: 'muted num' }, formatBytes(a.bytes)),
+                  !a.used && h('span', { class: 'chip tone-warn' }, 'Unused'),
+                ),
+              ),
+              a.used ? `Used by ${a.usedBy}` : 'Not referenced by code or data.',
+            ),
           ),
         ),
-      ),
-    ),
   );
 }
 
 function scenes(): HTMLElement {
   const max = Math.max(1, ...state!.scenes.map((s) => s.bytes));
+  if (state!.scenes.length === 0) return note('movie', 'No scenes yet.');
   return h(
     'div',
-    {},
+    { class: 'cols' },
     state!.scenes.map((scene) =>
-      h(
-        'div',
-        { class: 'card' },
+      card(
+        {
+          icon: 'movie',
+          title: scene.scene,
+          actions: [
+            h('strong', { class: 'num' }, formatBytes(scene.bytes)),
+            h('span', { class: 'muted small' }, `${scene.files.length} files`),
+          ],
+        },
         h(
           'div',
-          { class: 'row' },
-          h('h3', { class: 'grow' }, scene.scene),
-          h('strong', {}, formatBytes(scene.bytes)),
-          h('span', { class: 'muted' }, `${scene.files.length} files`),
+          { class: 'bar-track' },
+          h('div', { class: 'bar', style: `width:${(scene.bytes / max) * 100}%` }),
         ),
-        h('div', { class: 'bar', style: `width:${(scene.bytes / max) * 100}%` }),
-        h(
-          'details',
-          {},
-          h('summary', { class: 'muted' }, 'Files loaded before the scene starts'),
+        fold(
+          `scene:${scene.scene}`,
+          'Files loaded before the scene starts',
           h(
             'div',
-            { class: 'list' },
+            { class: 'linked' },
             scene.files.map((f) =>
               h(
-                'div',
-                { class: 'list__item', onclick: () => send('open', { path: f.path }) },
-                h('span', { class: 'grow' }, f.path),
+                'button',
+                {
+                  type: 'button',
+                  class: 'item st',
+                  onclick: () => send('open', { path: f.path }),
+                },
+                h('span', { class: 'grow ellipsis' }, f.path),
                 h('span', { class: 'muted' }, f.reason),
-                formatBytes(f.bytes),
+                h('span', { class: 'num' }, formatBytes(f.bytes)),
               ),
             ),
           ),
@@ -122,36 +150,19 @@ function view(): void {
   if (!state) return;
   const unused = state.assets.filter((a) => !a.used);
   render(
-    h(
-      'div',
-      { class: 'row' },
-      h('h1', { class: 'grow' }, 'Assets'),
-      h(
-        'span',
-        { class: 'muted' },
-        `${state.assets.length} files · ${formatBytes(state.totalBytes)} · ${unused.length} unused (${formatBytes(unused.reduce((s, a) => s + a.bytes, 0))})`,
-      ),
-      h('button', { onclick: () => send('refresh') }, 'Refresh'),
+    pageTitle(
+      'Assets',
+      `${state.assets.length} files · ${formatBytes(state.totalBytes)} · ${unused.length} unused (${formatBytes(unused.reduce((s, a) => s + a.bytes, 0))})`,
+      button('Refresh', () => send('refresh'), { icon: 'refresh' }),
     ),
-    h(
-      'div',
-      { class: 'tabs' },
-      h(
-        'button',
-        {
-          class: ui.tab === 'assets' ? 'primary' : '',
-          onclick: () => ((ui.tab = 'assets'), view()),
-        },
-        'Files',
-      ),
-      h(
-        'button',
-        {
-          class: ui.tab === 'scenes' ? 'primary' : '',
-          onclick: () => ((ui.tab = 'scenes'), view()),
-        },
-        'Weight per scene',
-      ),
+    tabs(
+      'Assets',
+      [
+        { value: 'assets', label: 'Files', icon: 'folder' },
+        { value: 'scenes', label: 'Weight per scene', icon: 'bar_chart' },
+      ],
+      ui.tab,
+      (tab) => ((ui.tab = tab), view()),
     ),
     ui.tab === 'assets' ? assets() : scenes(),
   );

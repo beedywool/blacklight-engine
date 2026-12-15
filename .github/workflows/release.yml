@@ -5,6 +5,8 @@ name: Release
 #   (scripts/release-pack.mjs: engine dependencies point at this release's asset URLs), packages
 #   the VS Code extension and writes the release notes (`pnpm changelog --notes`). Everything is
 #   uploaded to the workflow run.
+# - `hub` builds Blacklight Hub's installers on the three systems (AppImage and .deb, NSIS .exe,
+#   .dmg), at the version of the tag, unsigned.
 # - `release` attaches the files to the GitHub Release of the tag.
 # A tag push `v*` runs both. A manual run is a dry run by default: `pack` only, the files stay on
 # the run (`gh run download <id>`).
@@ -82,6 +84,7 @@ jobs:
             echo
             echo "Create a game: \`pnpm dlx https://github.com/${GITHUB_REPOSITORY}/releases/download/v$VERSION/create-blacklight-$VERSION.tgz my-game\`."
             echo "Upgrade a game: \`pnpm blacklight upgrade $VERSION\`. VS Code: \`code --install-extension blacklight-vscode-$VERSION.vsix\`."
+            echo "Blacklight Hub: the blacklight-hub-$VERSION installer of your system (AppImage or .deb, -setup.exe, .dmg)."
           } >> notes.md
           mv notes.md release-notes.md
           ls -l release
@@ -93,8 +96,60 @@ jobs:
             release-notes.md
           if-no-files-found: error
 
-  release:
+  hub:
     needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            system: linux
+          - os: windows-latest
+            system: windows
+          - os: macos-latest
+            system: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: pnpm install --frozen-lockfile
+      # The hub and the create-blacklight it ships carry the release's version.
+      - run: |
+          pnpm --filter blacklight-hub --filter create-blacklight exec npm pkg set "version=${{ needs.pack.outputs.version }}"
+          pnpm --filter create-blacklight build
+          pnpm --filter blacklight-hub package
+      - shell: bash
+        env:
+          VERSION: ${{ needs.pack.outputs.version }}
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          mkdir -p hub
+          bundle=packages/hub/src-tauri/target/release/bundle
+          case "$SYSTEM" in
+            linux)
+              cp "$bundle"/appimage/*.AppImage "hub/blacklight-hub-$VERSION-linux-x86_64.AppImage"
+              cp "$bundle"/deb/*.deb "hub/blacklight-hub-$VERSION-linux-amd64.deb" ;;
+            windows) cp "$bundle"/nsis/*-setup.exe "hub/blacklight-hub-$VERSION-windows-x64-setup.exe" ;;
+            macos) cp "$bundle"/dmg/*.dmg "hub/blacklight-hub-$VERSION-macos-arm64.dmg" ;;
+          esac
+          ls -l hub
+      - uses: actions/upload-artifact@v5
+        with:
+          name: hub-${{ matrix.system }}-${{ needs.pack.outputs.version }}
+          path: hub/
+          if-no-files-found: error
+
+  release:
+    needs: [pack, hub]
     if: github.event_name == 'push' || !inputs.dry-run
     runs-on: ubuntu-latest
     permissions:
@@ -103,6 +158,12 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: release-${{ needs.pack.outputs.version }}
+      # Blacklight Hub's installers go next to the packages.
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: hub-*-${{ needs.pack.outputs.version }}
+          path: release
+          merge-multiple: true
       # --verify-tag: a manual real release needs the tag pushed first.
       - env:
           GH_TOKEN: ${{ github.token }}

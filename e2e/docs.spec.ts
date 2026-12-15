@@ -306,7 +306,7 @@ test('an example opens its code full screen, the panel under the preview', async
   await expect(dialog.locator('.cm-content')).toContainText('create()');
   await expect(dialog.locator('.bl-dialog__panel')).toContainText('Hint');
   // The solution is a button under the hint, not a block of code.
-  const hint = (await dialog.locator('.bl-dialog__panel summary').first().boundingBox())!;
+  const hint = (await dialog.locator('.bl-dialog__panel .bl-fold__head').first().boundingBox())!;
   const solution = (await dialog.getByRole('button', { name: 'Solution' }).boundingBox())!;
   expect(solution.y).toBeGreaterThan(hint.y);
 

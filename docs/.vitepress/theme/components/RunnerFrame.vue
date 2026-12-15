@@ -14,7 +14,8 @@ const props = defineProps<{
   mode: 'example' | 'project';
   /** Bumped by the parent to run again with the same files. */
   run: number;
-  title: string;
+  /** Accessible name of the frame. */
+  label: string;
 }>();
 const emit = defineEmits<{
   status: [status: 'loading' | 'running' | 'error', detail?: RenderReport | string];
@@ -63,7 +64,7 @@ defineExpose({ window: () => frame.value?.contentWindow ?? undefined });
     ref="frame"
     class="bl-runner"
     :src="src"
-    :title="title"
+    :aria-label="label"
     allow="autoplay; gamepad; fullscreen"
   />
 </template>
@@ -74,6 +75,6 @@ defineExpose({ window: () => frame.value?.contentWindow ?? undefined });
   width: 100%;
   height: 100%;
   border: 0;
-  background: #080808;
+  background: var(--scc);
 }
 </style>

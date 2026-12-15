@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-registry-preview"
+description = "Enables the registry_preview command without any pre-configured scope."
+commands.allow = ["registry_preview"]
+
+[[permission]]
+identifier = "deny-registry-preview"
+description = "Denies the registry_preview command without any pre-configured scope."
+commands.deny = ["registry_preview"]

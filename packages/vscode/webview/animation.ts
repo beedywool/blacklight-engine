@@ -1,7 +1,26 @@
 // `.anim.json` editor: form on the left, live preview on the right. Every change rewrites the
 // JSON document; the preview follows the document (also when it is edited as text).
 import type { AnimationState } from '../src/editors/animation';
-import { connect, field, h, image, memory, numberInput, render, send, textInput } from './common';
+import {
+  button,
+  card,
+  connect,
+  field,
+  h,
+  iconButton,
+  image,
+  levels,
+  memory,
+  note,
+  numberInput,
+  pageTitle,
+  render,
+  select,
+  send,
+  switchRow,
+  textInput,
+  tip,
+} from './common';
 
 const ui = memory({ selected: '', scale: 4, playing: true });
 let state: AnimationState | undefined;
@@ -62,7 +81,7 @@ function draw(): void {
   const label = document.getElementById('frame-label');
   const events = animation.events[frameIndex];
   if (label)
-    label.textContent = `frame ${frameIndex + 1}/${animation.frames.length}${events ? ` · ${events.join(', ')}` : ''}`;
+    label.textContent = `Frame ${frameIndex + 1} of ${animation.frames.length}${events ? ` · ${events.join(', ')}` : ''}`;
 }
 
 function tick(now: number): void {
@@ -92,12 +111,23 @@ function strip(): HTMLElement {
   const img = image(state.imageUrl);
   return h(
     'div',
-    { class: 'row' },
+    { class: 'frames' },
     animation.frames.map((frame, i) => {
-      const canvas = h('canvas', {
-        class: `checker${i === frameIndex ? ' selected' : ''}`,
-        title: `step ${i}`,
-      });
+      const canvas = tip(
+        h('canvas', {
+          class: `checker${i === frameIndex ? ' selected' : ''}`,
+          tabindex: 0,
+          role: 'button',
+          'aria-label': `Step ${i}`,
+          onkeydown: (event: KeyboardEvent) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              canvas.click();
+            }
+          },
+        }),
+        `Step ${i}`,
+      );
       const scale = Math.max(1, Math.floor(48 / Math.max(frame.width, frame.height)));
       canvas.width = frame.width * scale;
       canvas.height = frame.height * scale;
@@ -130,99 +160,94 @@ function strip(): HTMLElement {
 function animationForm(name: string, def: Record<string, unknown>): HTMLElement {
   const set = (key: string, value: unknown) => send('set', { animation: name, key, value });
   const names = Object.keys((state?.json?.animations as object) ?? {});
-  return h(
-    'div',
-    { class: 'card' },
+  return card(
+    {
+      icon: 'animation',
+      title: name,
+      actions: [iconButton('delete', `Remove ${name}`, () => send('remove', { name }))],
+    },
     h(
       'div',
-      { class: 'row' },
-      h('h3', { class: 'grow' }, name),
-      h('button', { class: 'small danger', onclick: () => send('remove', { name }) }, 'Remove'),
-    ),
-    field(
-      'Name',
-      textInput(
-        `${name}.name`,
-        name,
-        (to) => to && to !== name && send('rename', { from: name, to }),
+      { class: 'stack' },
+      field(
+        'Name',
+        textInput(
+          `${name}.name`,
+          name,
+          (to) => to && to !== name && send('rename', { from: name, to }),
+        ),
       ),
-    ),
-    field(
-      'Frames',
-      textInput(`${name}.frames`, printFrames(def.frames), (text) =>
-        set('frames', parseFrames(text)),
+      field(
+        'Frames',
+        textInput(`${name}.frames`, printFrames(def.frames), (text) =>
+          set('frames', parseFrames(text)),
+        ),
+        '0-3, a list (0, 2, 4) or an Aseprite tag',
       ),
-      '0-3, a list (0, 2, 4) or an Aseprite tag',
-    ),
-    field(
-      'FPS',
-      numberInput(`${name}.fps`, def.fps as number | undefined, (v) => set('fps', v), { min: 1 }),
-    ),
-    field(
-      'Loop',
-      h('input', {
-        type: 'checkbox',
-        checked: def.loop !== false && !def.next,
-        onchange: (e: Event) =>
-          set('loop', (e.target as HTMLInputElement).checked ? undefined : false),
-      }),
-    ),
-    field(
-      'Ping-pong',
-      h('input', {
-        type: 'checkbox',
-        checked: !!def.pingPong,
-        onchange: (e: Event) =>
-          set('pingPong', (e.target as HTMLInputElement).checked || undefined),
-      }),
-    ),
-    field(
-      'Reverse',
-      h('input', {
-        type: 'checkbox',
-        checked: !!def.reverse,
-        onchange: (e: Event) => set('reverse', (e.target as HTMLInputElement).checked || undefined),
-      }),
-    ),
-    field(
-      'Then play',
+      field(
+        'FPS',
+        numberInput(`${name}.fps`, def.fps as number | undefined, (v) => set('fps', v), { min: 1 }),
+      ),
       h(
-        'select',
-        {
-          'data-key': `${name}.next`,
-          onchange: (e: Event) => set('next', (e.target as HTMLSelectElement).value || undefined),
-        },
-        h('option', { value: '' }, '—'),
-        names
-          .filter((n) => n !== name)
-          .map((n) => h('option', { value: n, selected: def.next === n }, n)),
+        'div',
+        { class: 'linked' },
+        switchRow({
+          key: `${name}.loop`,
+          label: 'Loop',
+          checked: def.loop !== false && !def.next,
+          onChange: (on) => set('loop', on ? undefined : false),
+        }),
+        switchRow({
+          key: `${name}.pingPong`,
+          label: 'Ping-pong',
+          hint: 'Plays forward, then back',
+          checked: !!def.pingPong,
+          onChange: (on) => set('pingPong', on || undefined),
+        }),
+        switchRow({
+          key: `${name}.reverse`,
+          label: 'Reverse',
+          checked: !!def.reverse,
+          onChange: (on) => set('reverse', on || undefined),
+        }),
       ),
-    ),
-    field(
-      'Events',
-      textInput(
-        `${name}.events`,
-        Object.entries((def.events as Record<string, string | string[]>) ?? {})
-          .map(([frame, event]) => `${frame}:${[event].flat().join('|')}`)
-          .join(', '),
-        (text) => {
-          const events: Record<string, string | string[]> = {};
-          for (const part of text
-            .split(',')
-            .map((p) => p.trim())
-            .filter(Boolean)) {
-            const [frame, list] = part.split(':');
-            const names = (list ?? '')
-              .split('|')
-              .map((n) => n.trim())
-              .filter(Boolean);
-            if (frame && names.length)
-              events[frame.trim()] = names.length === 1 ? names[0]! : names;
-          }
-          set('events', Object.keys(events).length ? events : undefined);
-        },
+      select({
+        key: `${name}.next`,
+        label: 'Then play',
+        placeholder: 'Nothing',
+        options: [
+          { value: '', label: 'Nothing' },
+          ...names.filter((n) => n !== name).map((n) => ({ value: n, label: n })),
+        ],
+        value: (def.next as string | undefined) ?? '',
+        onChange: (v) => set('next', v || undefined),
+      }),
+      field(
+        'Events',
+        textInput(
+          `${name}.events`,
+          Object.entries((def.events as Record<string, string | string[]>) ?? {})
+            .map(([frame, event]) => `${frame}:${[event].flat().join('|')}`)
+            .join(', '),
+          (text) => {
+            const events: Record<string, string | string[]> = {};
+            for (const part of text
+              .split(',')
+              .map((p) => p.trim())
+              .filter(Boolean)) {
+              const [frame, list] = part.split(':');
+              const names = (list ?? '')
+                .split('|')
+                .map((n) => n.trim())
+                .filter(Boolean);
+              if (frame && names.length)
+                events[frame.trim()] = names.length === 1 ? names[0]! : names;
+            }
+            set('events', Object.keys(events).length ? events : undefined);
+          },
+        ),
+        'step:event, as in 1:step, 3:step|dust',
       ),
-      'step:event, e.g. 1:step, 3:step|dust',
     ),
   );
 }
@@ -234,10 +259,16 @@ function view(): void {
   if (!ui.selected || !animations[ui.selected])
     ui.selected = state.preview.default ?? Object.keys(animations)[0] ?? '';
   const selected = ui.selected;
+  const names = Object.keys(animations);
   render(
-    h('h1', {}, state.file),
-    state.preview.error && h('p', { class: 'error' }, state.preview.error),
-    !json && h('p', { class: 'error' }, 'The file is not valid JSON; fix it in the text editor.'),
+    pageTitle('Animations', state.file),
+    state.preview.error && h('p', { class: 'error', role: 'alert' }, state.preview.error),
+    !json &&
+      h(
+        'p',
+        { class: 'error', role: 'alert' },
+        'The file is not valid JSON: fix it in the text editor.',
+      ),
     h(
       'div',
       { class: 'layout' },
@@ -245,73 +276,68 @@ function view(): void {
         'div',
         {},
         json &&
-          h(
-            'div',
-            { class: 'card' },
-            h('h2', {}, 'File'),
-            field(
-              'Source',
-              textInput('source', json.source as string, (v) =>
-                send('set', { key: 'source', value: v || undefined }),
+          card(
+            { icon: 'description', title: 'File' },
+            h(
+              'div',
+              { class: 'stack' },
+              field(
+                'Source',
+                textInput('source', json.source as string, (v) =>
+                  send('set', { key: 'source', value: v || undefined }),
+                ),
+                'Sheet image or Aseprite JSON, relative to this folder',
               ),
-              'Sheet image or Aseprite JSON, relative to this folder',
-            ),
-            field(
-              'Default FPS',
-              numberInput('fps', json.fps as number | undefined, (v) =>
-                send('set', { key: 'fps', value: v }),
-              ),
-            ),
-            field(
-              'Default',
               h(
-                'select',
-                {
-                  'data-key': 'default',
-                  onchange: (e: Event) =>
-                    send('set', {
-                      key: 'default',
-                      value: (e.target as HTMLSelectElement).value || undefined,
-                    }),
-                },
-                Object.keys(animations).map((n) =>
+                'div',
+                { class: 'pair' },
+                field(
+                  'Default FPS',
+                  numberInput('fps', json.fps as number | undefined, (v) =>
+                    send('set', { key: 'fps', value: v }),
+                  ),
+                ),
+                select({
+                  key: 'default',
+                  label: 'Default',
+                  options: names.map((n) => ({ value: n, label: n })),
+                  value: (json.default as string | undefined) ?? names[0] ?? '',
+                  onChange: (v) => send('set', { key: 'default', value: v || undefined }),
+                }),
+              ),
+            ),
+          ),
+        card(
+          { icon: 'movie', title: 'Animations' },
+          names.length === 0
+            ? h('p', { class: 'muted small' }, 'No animations yet.')
+            : h(
+                'div',
+                { class: 'linked' },
+                names.map((name) =>
                   h(
-                    'option',
-                    { value: n, selected: (json.default ?? Object.keys(animations)[0]) === n },
-                    n,
+                    'button',
+                    {
+                      type: 'button',
+                      class: `item st${name === selected ? ' selected' : ''}`,
+                      'aria-pressed': String(name === selected),
+                      onclick: () => (
+                        (ui.selected = name),
+                        (frameIndex = 0),
+                        (ui.playing = true),
+                        view()
+                      ),
+                    },
+                    h('span', { class: 'grow ellipsis' }, name),
+                    name === (json?.default ?? names[0]) &&
+                      h('span', { class: 'chip chip-outline' }, 'Default'),
                   ),
                 ),
               ),
-            ),
-          ),
-        h(
-          'div',
-          { class: 'card' },
-          h('h2', {}, 'Animations'),
-          h(
-            'div',
-            { class: 'list' },
-            Object.keys(animations).map((name) =>
-              h(
-                'div',
-                {
-                  class: `list__item${name === selected ? ' selected' : ''}`,
-                  onclick: () => (
-                    (ui.selected = name),
-                    (frameIndex = 0),
-                    (ui.playing = true),
-                    view()
-                  ),
-                },
-                name,
-              ),
-            ),
-          ),
           h(
             'form',
             {
-              class: 'row',
-              style: 'margin-top:8px',
+              class: 'inline-form',
               onsubmit: (e: Event) => {
                 e.preventDefault();
                 const input = (e.target as HTMLFormElement).elements.namedItem(
@@ -321,46 +347,51 @@ function view(): void {
                 ui.selected = input.value.trim();
               },
             },
-            h('input', { name: 'name', placeholder: 'new animation', class: 'grow' }),
-            h('button', { type: 'submit' }, 'Add'),
+            field(
+              'New animation',
+              h('input', { name: 'name', placeholder: 'run', autocomplete: 'off' }),
+            ),
+            button('Add', () => {}, { icon: 'add', type: 'submit' }),
           ),
         ),
         animations[selected] && animationForm(selected, animations[selected]),
       ),
       h(
         'div',
-        { class: 'card' },
-        h('h2', {}, `Preview · ${selected}`),
-        h(
-          'div',
-          { class: 'checker', style: 'display:inline-block;border-radius:8px' },
-          h('canvas', { id: 'preview' }),
-        ),
-        h('p', { id: 'frame-label', class: 'muted' }),
-        h(
-          'div',
-          { class: 'row' },
+        {},
+        card(
+          {
+            icon: 'play_arrow',
+            title: selected ? `Preview · ${selected}` : 'Preview',
+            actions: [
+              select({
+                key: 'zoom',
+                label: 'Zoom',
+                compact: true,
+                options: levels([1, 2, 3, 4, 6, 8, 12, 16], ui.scale, (v) => `${v}×`),
+                value: String(ui.scale),
+                onChange: (v) => ((ui.scale = Number(v)), view()),
+              }),
+            ],
+          },
+          state.imageUrl
+            ? h('div', { class: 'picture checker' }, h('canvas', { id: 'preview' }))
+            : note('image', 'No picture: set the source of the file.'),
+          h('p', { id: 'frame-label', class: 'muted small num' }),
           h(
-            'button',
-            { class: 'primary', onclick: () => ((ui.playing = !ui.playing), view()) },
-            ui.playing ? 'Pause' : 'Play',
-          ),
-          h(
-            'button',
-            { onclick: () => ((frameIndex = 0), (elapsed = 0), (ui.playing = true)) },
-            'Restart',
-          ),
-          field(
-            'Zoom',
-            numberInput('zoom', ui.scale, (v) => ((ui.scale = Math.max(1, v ?? 1)), view()), {
-              min: 1,
-              max: 16,
+            'div',
+            { class: 'actions' },
+            button(ui.playing ? 'Pause' : 'Play', () => ((ui.playing = !ui.playing), view()), {
+              style: 'filled',
+              icon: ui.playing ? 'pause' : 'play_arrow',
             }),
+            button('Restart', () => ((frameIndex = 0), (elapsed = 0), (ui.playing = true)), {
+              icon: 'replay',
+            }),
+            button('Show JSON', () => send('source'), { style: 'text', icon: 'data_object' }),
           ),
-          h('button', { onclick: () => send('source') }, 'Show JSON'),
         ),
-        h('h2', { style: 'margin-top:12px' }, 'Frames'),
-        strip(),
+        card({ icon: 'grid_view', title: 'Frames' }, strip()),
       ),
     ),
   );

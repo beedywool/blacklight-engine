@@ -1,5 +1,8 @@
-/* BlackLight look (blacklight-website, blacklight-sso): black surface, grey M3 Expressive
-   containers, white bold links. Fonts are bundled: the sites ship a same-origin-only CSP. */
+/* The docs in the owner's UI rules (the kit's design rules, the app template), BlackLight theme:
+   seed #454545, Material monochrome scheme, always dark. VitePress reads its --vp-* variables, so
+   most of the site follows from mapping them onto the M3 roles below; the rest are the kit's
+   classes (buttons, fields, chips, segmented groups, tooltip) for the interactive components.
+   Fonts and icons are bundled: the sites ship a same-origin-only CSP. */
 @font-face {
   font-family: 'Google Sans Flex';
   font-style: normal;
@@ -20,112 +23,1012 @@
   unicode-range:
     U+0020-007E, U+00A0-00FF, U+0152-0153, U+2013-2014, U+2018-201E, U+2022, U+2026, U+20AC, U+2122;
 }
+/* Material Symbols Rounded, the kit's subset: only the ligatures the kit names are in it. */
+@font-face {
+  font-family: 'Material Symbols Rounded';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./fonts/material-symbols-rounded.woff2') format('woff2');
+}
 
+/* M3 roles of the BlackLight seed, computed once (no seed, mode or appearance control). */
 :root,
 .dark {
-  --bl-surface: #080808;
-  --bl-surface-container: #181818;
-  --bl-surface-high: #222222;
-  --bl-surface-highest: #2c2c2c;
-  --bl-primary-container: #303030;
-  --bl-on-surface: #ededed;
-  --bl-on-surface-variant: #c2c2c2;
-  --bl-outline: #8e8e8e;
-  --bl-outline-variant: #3a3a3a;
-  --bl-ease: cubic-bezier(0.2, 0, 0, 1);
+  color-scheme: dark;
+  --surface: #131313;
+  --scc: #0e0e0e;
+  --scl: #1b1b1b;
+  --sc: #1f1f1f;
+  --sch: #2a2a2a;
+  --schh: #353535;
+  --primary: #ffffff;
+  --on-primary: #1b1b1b;
+  --pc: #d4d4d4;
+  --on-pc: #000000;
+  --secc: #474747;
+  --on-secc: #e2e2e2;
+  --tertiary: #e2e2e2;
+  --on-tertiary: #1b1b1b;
+  --tc: #919191;
+  --on-tc: #000000;
+  --error: #ffb4ab;
+  --on-error: #690005;
+  --ec: #93000a;
+  --on-ec: #ffdad6;
+  --on-surface: #e2e2e2;
+  --on-sv: #c6c6c6;
+  --outline: #919191;
+  --outline-v: #474747;
+  /* Fixed status colors, the kit's dark values. */
+  --ok: #8fd694;
+  --on-ok: #0b3a12;
+  --warn: #f6c177;
+  --on-warn: #3a2600;
+  --bad: #f2b8b5;
+  --on-bad: #601410;
 
-  --vp-font-family-base: 'Google Sans Flex', 'Google Sans', 'Roboto Flex', system-ui, sans-serif;
-  --vp-font-family-mono:
-    'Google Sans Code', ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+  --sb: color-mix(in srgb, var(--on-surface) 28%, transparent);
+  --sb-hover: color-mix(in srgb, var(--on-surface) 45%, transparent);
+  --sb-active: var(--primary);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --font: 'Google Sans Flex', 'Google Sans', 'Roboto Flex', system-ui, sans-serif;
+  --mono: 'Google Sans Code', ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
 
-  --vp-c-bg: var(--bl-surface);
-  --vp-c-bg-alt: #0d0d0d;
-  --vp-c-bg-elv: var(--bl-surface-container);
-  --vp-c-bg-soft: var(--bl-surface-container);
-  --vp-c-text-1: var(--bl-on-surface);
-  --vp-c-text-2: var(--bl-on-surface-variant);
-  --vp-c-text-3: var(--bl-outline);
-  --vp-c-divider: var(--bl-outline-variant);
-  --vp-c-gutter: #000000;
-  --vp-c-border: var(--bl-outline-variant);
+  /* VitePress, mapped onto the roles. */
+  --vp-font-family-base: var(--font);
+  --vp-font-family-mono: var(--mono);
 
-  --vp-c-brand-1: #ffffff;
-  --vp-c-brand-2: #e6e6e6;
-  --vp-c-brand-3: var(--bl-primary-container);
-  --vp-c-brand-soft: rgba(255, 255, 255, 0.08);
+  --vp-c-bg: var(--surface);
+  --vp-c-bg-alt: var(--surface);
+  --vp-c-bg-elv: var(--sc);
+  --vp-c-bg-soft: var(--sc);
+  --vp-c-text-1: var(--on-surface);
+  --vp-c-text-2: var(--on-sv);
+  --vp-c-text-3: var(--outline);
+  --vp-c-divider: var(--sch);
+  --vp-c-border: var(--outline-v);
+  --vp-c-gutter: var(--sch);
+  --vp-c-neutral: var(--on-surface);
+  --vp-c-neutral-inverse: var(--surface);
 
-  --vp-c-default-soft: var(--bl-surface-high);
-  --vp-code-bg: var(--bl-surface-container);
-  /* Code blocks and the live editors share one surface and one palette (theme/syntax.ts). */
-  --vp-code-block-bg: #0f1115;
-  --vp-code-color: #f1f1f1;
+  --vp-c-brand-1: var(--primary);
+  --vp-c-brand-2: var(--pc);
+  --vp-c-brand-3: var(--pc);
+  --vp-c-brand-soft: color-mix(in srgb, var(--primary) 12%, transparent);
+  --vp-c-default-1: var(--on-sv);
+  --vp-c-default-2: var(--outline);
+  --vp-c-default-3: var(--outline-v);
+  --vp-c-default-soft: var(--sch);
+  --vp-c-tip-1: var(--primary);
+  --vp-c-tip-2: var(--pc);
+  --vp-c-tip-3: var(--pc);
+  --vp-c-tip-soft: var(--sc);
+  --vp-c-note-1: var(--on-surface);
+  --vp-c-note-soft: var(--sc);
+  --vp-c-important-1: var(--on-secc);
+  --vp-c-important-soft: var(--secc);
+  --vp-c-success-1: var(--ok);
+  --vp-c-success-soft: color-mix(in srgb, var(--ok) 14%, var(--sc));
+  --vp-c-warning-1: var(--warn);
+  --vp-c-warning-soft: color-mix(in srgb, var(--warn) 14%, var(--sc));
+  --vp-c-danger-1: var(--error);
+  --vp-c-danger-soft: var(--ec);
+  --vp-c-caution-1: var(--error);
+  --vp-c-caution-soft: var(--ec);
 
-  --vp-button-brand-bg: #ffffff;
-  --vp-button-brand-text: #080808;
-  --vp-button-brand-hover-bg: #e6e6e6;
-  --vp-button-brand-hover-text: #080808;
-  --vp-button-brand-active-bg: #c2c2c2;
-  --vp-button-alt-bg: var(--bl-primary-container);
-  --vp-button-alt-text: var(--bl-on-surface);
-  --vp-button-alt-hover-bg: var(--bl-surface-highest);
+  --vp-nav-bg-color: var(--surface);
+  --vp-nav-screen-bg-color: var(--surface);
+  --vp-local-nav-bg-color: var(--surface);
+  --vp-sidebar-bg-color: var(--surface);
+  --vp-backdrop-bg-color: rgb(0 0 0 / 0.45);
+  --vp-shadow-1: none;
+  --vp-shadow-2: none;
+  --vp-shadow-3: 0 8px 24px rgb(0 0 0 / 0.4);
+  --vp-shadow-4: 0 12px 32px rgb(0 0 0 / 0.45);
+  --vp-shadow-5: 0 16px 48px rgb(0 0 0 / 0.5);
 
-  --vp-home-hero-name-color: var(--bl-on-surface);
+  /* Code: blocks are cards (--sc), inline code a chip one step up. The live editors use the same
+     surface and palette (theme/syntax.ts, theme/editor.ts). */
+  --vp-code-font-size: 0.875em;
+  --vp-code-color: var(--on-surface);
+  --vp-code-bg: var(--sch);
+  --vp-code-block-bg: var(--sc);
+  --vp-code-block-color: var(--on-surface);
+  --vp-code-block-divider-color: var(--sch);
+  --vp-code-lang-color: var(--on-sv);
+  --vp-code-line-highlight-color: var(--sch);
+  --vp-code-line-number-color: var(--outline);
+  --vp-code-copy-code-bg: var(--sch);
+  --vp-code-copy-code-hover-bg: var(--schh);
+  --vp-code-copy-code-border-color: transparent;
+  --vp-code-copy-code-hover-border-color: transparent;
+  --vp-code-copy-code-active-text: var(--on-surface);
+  --vp-code-tab-bg: var(--sc);
+  --vp-code-tab-divider: var(--sch);
+  --vp-code-tab-text-color: var(--on-sv);
+  --vp-code-tab-hover-text-color: var(--on-surface);
+  --vp-code-tab-active-text-color: var(--on-surface);
+  --vp-code-tab-active-bar-color: var(--primary);
+
+  /* Home page actions: filled (primary) and tonal (secondary container) pills. */
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-text: var(--on-primary);
+  --vp-button-brand-bg: var(--primary);
+  --vp-button-brand-hover-border: transparent;
+  --vp-button-brand-hover-text: var(--on-primary);
+  --vp-button-brand-hover-bg: var(--primary);
+  --vp-button-brand-active-border: transparent;
+  --vp-button-brand-active-text: var(--on-primary);
+  --vp-button-brand-active-bg: var(--primary);
+  --vp-button-alt-border: transparent;
+  --vp-button-alt-text: var(--on-secc);
+  --vp-button-alt-bg: var(--secc);
+  --vp-button-alt-hover-border: transparent;
+  --vp-button-alt-hover-text: var(--on-secc);
+  --vp-button-alt-hover-bg: var(--secc);
+  --vp-button-alt-active-border: transparent;
+  --vp-button-alt-active-text: var(--on-secc);
+  --vp-button-alt-active-bg: var(--secc);
+
+  --vp-home-hero-name-color: var(--on-surface);
   --vp-home-hero-image-background-image: radial-gradient(
     circle,
-    rgba(255, 255, 255, 0.28) 0%,
-    rgba(255, 255, 255, 0) 62%
+    color-mix(in srgb, var(--primary) 28%, transparent) 0%,
+    transparent 62%
   );
   --vp-home-hero-image-filter: blur(48px);
 
-  --vp-custom-block-tip-bg: var(--bl-surface-container);
-  --vp-custom-block-tip-border: var(--bl-outline-variant);
-  --vp-custom-block-tip-text: var(--bl-on-surface);
-  --vp-custom-block-warning-bg: #2a1f10;
-  --vp-custom-block-danger-bg: #8c1d18;
-  --vp-custom-block-danger-text: #f9dedc;
+  /* Notes: tip, info and note on the card surface, important on the secondary container,
+     warning tinted with the fixed warning color, danger and caution on the error container. */
+  --vp-custom-block-font-size: 15px;
+  --vp-custom-block-code-font-size: 13px;
+  --vp-custom-block-info-border: transparent;
+  --vp-custom-block-info-text: var(--on-surface);
+  --vp-custom-block-info-bg: var(--sc);
+  --vp-custom-block-info-code-bg: var(--sch);
+  --vp-custom-block-note-border: transparent;
+  --vp-custom-block-note-text: var(--on-surface);
+  --vp-custom-block-note-bg: var(--sc);
+  --vp-custom-block-note-code-bg: var(--sch);
+  --vp-custom-block-tip-border: transparent;
+  --vp-custom-block-tip-text: var(--on-surface);
+  --vp-custom-block-tip-bg: var(--sc);
+  --vp-custom-block-tip-code-bg: var(--sch);
+  --vp-custom-block-important-border: transparent;
+  --vp-custom-block-important-text: var(--on-secc);
+  --vp-custom-block-important-bg: var(--secc);
+  --vp-custom-block-important-code-bg: var(--schh);
+  --vp-custom-block-warning-border: transparent;
+  --vp-custom-block-warning-text: var(--on-surface);
+  --vp-custom-block-warning-bg: color-mix(in srgb, var(--warn) 14%, var(--sc));
+  --vp-custom-block-warning-code-bg: var(--sch);
+  --vp-custom-block-danger-border: transparent;
+  --vp-custom-block-danger-text: var(--on-ec);
+  --vp-custom-block-danger-bg: var(--ec);
+  --vp-custom-block-danger-code-bg: color-mix(in srgb, var(--on-ec) 14%, var(--ec));
+  --vp-custom-block-caution-border: transparent;
+  --vp-custom-block-caution-text: var(--on-ec);
+  --vp-custom-block-caution-bg: var(--ec);
+  --vp-custom-block-caution-code-bg: color-mix(in srgb, var(--on-ec) 14%, var(--ec));
+  --vp-custom-block-details-border: transparent;
+  --vp-custom-block-details-text: var(--on-surface);
+  --vp-custom-block-details-bg: var(--sc);
+  --vp-custom-block-details-code-bg: var(--sch);
+
+  --vp-badge-info-border: transparent;
+  --vp-badge-info-text: var(--on-secc);
+  --vp-badge-info-bg: var(--secc);
+  --vp-badge-tip-border: transparent;
+  --vp-badge-tip-text: var(--on-primary);
+  --vp-badge-tip-bg: var(--primary);
+  --vp-badge-warning-border: transparent;
+  --vp-badge-warning-text: var(--on-warn);
+  --vp-badge-warning-bg: var(--warn);
+  --vp-badge-danger-border: transparent;
+  --vp-badge-danger-text: var(--on-ec);
+  --vp-badge-danger-bg: var(--ec);
+
+  --vp-input-border-color: transparent;
+  --vp-input-bg-color: var(--sch);
+  --vp-input-switch-bg-color: var(--sch);
+
+  --vp-local-search-bg: var(--sc);
+  --vp-local-search-result-bg: var(--sch);
+  --vp-local-search-result-border: transparent;
+  --vp-local-search-result-selected-bg: var(--secc);
+  --vp-local-search-result-selected-border: transparent;
+  --vp-local-search-highlight-bg: var(--primary);
+  --vp-local-search-highlight-text: var(--on-primary);
 }
 
-.vp-doc a {
-  color: #ffffff;
-  font-weight: 700;
-  text-decoration: none;
+/* Base (the kit's styles.css) */
+html {
+  overflow-x: clip;
+  scrollbar-gutter: stable;
+  -webkit-tap-highlight-color: transparent;
 }
-.vp-doc a:hover {
-  text-decoration: underline;
-}
-.vp-doc h1,
-.vp-doc h2,
-.vp-doc h3 {
-  font-weight: 500;
-}
-.VPHero .name,
-.VPHero .text {
-  font-weight: 500;
-  letter-spacing: -0.01em;
-}
-.VPHero .image-src {
-  /* The bulb glows like on blacklight-website. */
-  filter: drop-shadow(0 0 6px #ffffff5a) drop-shadow(0 0 26px #ffffff38);
-  max-width: 180px;
-}
-.VPButton,
-.VPFeature {
-  transition:
-    background-color 0.2s var(--bl-ease),
-    border-color 0.2s var(--bl-ease);
-}
-.VPFeature {
-  border-radius: 20px;
-  background: var(--bl-surface-container);
+body {
+  font-size: 15px;
+  line-height: 1.45;
 }
 :focus-visible {
-  outline: 2px solid #ffffff;
+  outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
 ::selection {
-  background: var(--bl-primary-container);
-  color: #f1f1f1;
+  background: var(--pc);
+  color: var(--on-pc);
 }
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+@media (hover: hover) and (pointer: fine) {
+  @supports (-moz-appearance: none) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--sb) transparent;
+    }
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--sb) padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    border-width: 2px;
+    background-color: var(--sb-hover);
+  }
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--sb-active);
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Icons: <span class="ms" aria-hidden="true">close</span>; .filled for a chosen state. */
+.ms {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+  font-family: 'Material Symbols Rounded';
+  font-size: 22px;
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  word-wrap: normal;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: 'FILL' 0;
+  user-select: none;
+}
+.ms.filled {
+  font-variation-settings: 'FILL' 1;
+}
+.btn .ms,
+.segmented .ms {
+  font-size: 18px;
+}
+.chip .ms {
+  font-size: 16px;
+}
+
+/* State layer: hover and press tint in the content color. */
+.st {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.st::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .st:hover:not(:disabled)::after {
+    opacity: 0.08;
+  }
+}
+.st:active:not(:disabled)::after {
+  opacity: 0.12;
+}
+
+/* Buttons, fields, chips, segmented group (the kit's classes, same values). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 20px;
+  border: none;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.btn-filled {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.btn-tonal {
+  background: var(--secc);
+  color: var(--on-secc);
+}
+.btn-text {
+  background: transparent;
+  color: var(--primary);
+  padding: 0 12px;
+}
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  border: none;
+  background: transparent;
+  color: var(--on-sv);
+}
+.icon-btn.btn-tonal {
+  background: var(--secc);
+  color: var(--on-secc);
+}
+.close-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--secc);
+  color: var(--on-secc);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--secc);
+  color: var(--on-secc);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.chip-outline {
+  background: transparent;
+  color: var(--on-sv);
+  border: 1px solid var(--outline-v);
+  font-weight: 500;
+}
+.chip.tone-bad {
+  background: var(--ec);
+  color: var(--on-ec);
+}
+.segmented {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.segmented::-webkit-scrollbar {
+  display: none;
+}
+.segmented > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 8px;
+  background: var(--secc);
+  color: var(--on-secc);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    border-radius 0.2s var(--ease),
+    background 0.2s var(--ease),
+    color 0.2s var(--ease);
+}
+.segmented > button:first-of-type {
+  border-radius: 20px 8px 8px 20px;
+}
+.segmented > button:last-of-type {
+  border-radius: 8px 20px 20px 8px;
+}
+.segmented > button:only-of-type,
+.segmented > button.on {
+  border-radius: 20px;
+}
+.segmented > button.on {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.segmented.sm > button {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.tf {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 16px;
+  border-radius: 12px 12px 4px 4px;
+  border-bottom: 2px solid var(--on-sv);
+  background: var(--sch);
+  transition: border-color 0.2s var(--ease);
+}
+.tf:focus-within {
+  border-bottom-color: var(--primary);
+}
+.tf .lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primary);
+}
+.tf input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--on-surface);
+  font-size: 15px;
+}
+.tf input::placeholder {
+  color: var(--on-sv);
+}
+/* The field carries the focus line: no ring around the bare input inside it. */
+.tf input:focus-visible {
+  outline: none;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* M3 plain tooltip (theme/tooltip.ts): mouse hover and keyboard focus only. */
+.m3-tooltip {
+  position: fixed;
+  z-index: 200;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--on-surface);
+  color: var(--surface);
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity 0.15s,
+    translate 0.15s var(--ease);
+}
+.m3-tooltip.show {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* Top bar and sidebar: one --surface band, 1 px --sch lines, the current page a --secc pill. */
+.VPNavBarMenuLink.VPNavBarMenuLink {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--on-sv);
+}
+.VPNavBarMenuLink.VPNavBarMenuLink.active {
+  color: var(--on-surface);
+  font-weight: 600;
+}
+.VPNavBarMenuLink.VPNavBarMenuLink:hover {
+  color: var(--on-surface);
+}
+.VPSidebar.VPSidebar {
+  border-right: 1px solid var(--sch);
+}
+.VPSidebarItem.is-link > .item {
+  margin-left: -12px;
+  padding-left: 12px;
+  border-radius: 20px;
+  transition: background-color 0.2s var(--ease);
+}
+.VPSidebarItem.is-link.is-active > .item {
+  background: var(--secc);
+}
+.VPSidebarItem.is-link.is-active > .item .text.text {
+  color: var(--on-secc);
+  font-weight: 600;
+}
+.VPSidebarItem .indicator.indicator {
+  display: none;
+}
+.VPSidebarItem.level-0 > .item .text.text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--on-sv);
+}
+.VPLocalNav.VPLocalNav {
+  border-bottom-color: var(--sch);
+}
+
+/* Search: the nav button is a rounded search field (.field), the panel a dialog card. */
+.DocSearch-Button.DocSearch-Button {
+  border-radius: 20px;
+}
+@media (min-width: 768px) {
+  .DocSearch-Button.DocSearch-Button {
+    gap: 8px;
+    height: 40px;
+    padding: 0 12px 0 16px;
+    border: none;
+    background: var(--sch);
+    transition: background-color 0.2s var(--ease);
+  }
+  .DocSearch-Button.DocSearch-Button:hover {
+    border: none;
+    background: var(--schh);
+  }
+  .DocSearch-Button .DocSearch-Button-Placeholder.DocSearch-Button-Placeholder {
+    font-size: 14px;
+    color: var(--on-sv);
+  }
+  .DocSearch-Button .DocSearch-Button-Key.DocSearch-Button-Key {
+    border-color: var(--outline-v);
+  }
+}
+.VPLocalSearchBox .backdrop.backdrop {
+  animation: bl-fade-in 0.2s var(--ease);
+}
+.VPLocalSearchBox .shell.shell {
+  gap: 12px;
+  padding: 16px;
+  border-radius: 28px;
+  animation: bl-dialog-in 0.3s var(--ease-decel);
+}
+@media (max-width: 767px) {
+  /* A floating card on a phone, never full screen or glued to an edge. */
+  .VPLocalSearchBox .shell.shell {
+    margin: 16px 12px;
+    width: calc(100vw - 24px);
+    height: auto;
+    max-height: calc(100dvh - 32px);
+  }
+}
+.VPLocalSearchBox .search-bar.search-bar {
+  min-height: 48px;
+  padding: 0 8px 0 12px;
+  border: none;
+  border-radius: 24px;
+  background: var(--sch);
+}
+.VPLocalSearchBox .search-bar.search-bar:focus-within {
+  background: var(--schh);
+}
+.VPLocalSearchBox .search-input:focus-visible {
+  outline: none;
+}
+.VPLocalSearchBox .search-actions button {
+  border-radius: 20px;
+}
+.VPLocalSearchBox .result.result {
+  border: none;
+  border-radius: 6px;
+}
+.VPLocalSearchBox .results > li:first-child .result {
+  border-radius: 20px 20px 6px 6px;
+}
+.VPLocalSearchBox .results > li:last-child .result {
+  border-radius: 6px 6px 20px 20px;
+}
+.VPLocalSearchBox .results > li:only-child .result {
+  border-radius: 20px;
+}
+.VPLocalSearchBox .results.results {
+  gap: 2px;
+}
+.VPLocalSearchBox .result.selected .titles,
+.VPLocalSearchBox .result.selected .title-icon {
+  color: var(--on-secc);
+}
+.VPLocalSearchBox .search-keyboard-shortcuts kbd {
+  border-color: var(--outline-v);
+  border-radius: 6px;
+  background: var(--sch);
+  box-shadow: none;
+}
+@keyframes bl-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bl-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* Article: the kit's type scale, white bold links, notes, tables and code as cards. */
+.vp-doc {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.6;
+}
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.vp-doc h4 {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.vp-doc h1 {
+  font-size: 30px;
+  line-height: 1.45;
+}
+.vp-doc h2 {
+  border-top-color: var(--sch);
+  font-size: 22px;
+  line-height: 32px;
+}
+.vp-doc h3 {
+  font-size: 18px;
+}
+.vp-doc h4 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.vp-doc a,
+.vp-doc a:hover {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.vp-doc a:hover {
+  color: var(--pc);
+}
+.vp-doc :not(pre, h1, h2, h3, h4, h5, h6) > code {
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.vp-doc blockquote {
+  border-left: none;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--sc);
+  color: var(--on-sv);
+}
+.vp-doc hr {
+  border-top-color: var(--sch);
+}
+.vp-doc table {
+  padding: 4px 12px;
+  border-collapse: collapse;
+  border-radius: 28px;
+  background: var(--sc);
+}
+.vp-doc tr {
+  border-top: 1px solid var(--sch);
+  background: transparent;
+}
+.vp-doc thead tr {
+  border-top: none;
+}
+.vp-doc tr:nth-child(2n) {
+  background: transparent;
+}
+.vp-doc th,
+.vp-doc td {
+  border: none;
+  padding: 12px 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.vp-doc th {
+  background: transparent;
+  color: var(--on-sv);
+  font-size: 13px;
+}
+.vp-doc .custom-block {
+  padding: 14px 18px;
+  border: none;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+.vp-doc .custom-block p {
+  line-height: 1.6;
+}
+.vp-doc .custom-block .custom-block-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.vp-doc .custom-block.tip .custom-block-title,
+.vp-doc .custom-block.info .custom-block-title,
+.vp-doc .custom-block.note .custom-block-title {
+  color: var(--on-sv);
+}
+.vp-doc .custom-block.warning .custom-block-title {
+  color: var(--warn);
+}
+.vp-doc .custom-block.tip a,
+.vp-doc .custom-block.tip code,
+.vp-doc .custom-block.warning a,
+.vp-doc .custom-block.warning code,
+.vp-doc .custom-block.info a,
+.vp-doc .custom-block.info code {
+  color: var(--primary);
+}
+.vp-doc .custom-block.danger a,
+.vp-doc .custom-block.danger code,
+.vp-doc .custom-block.caution a,
+.vp-doc .custom-block.caution code {
+  color: var(--on-ec);
+}
+.vp-doc div[class*='language-'],
+.vp-doc .vp-code-group .tabs {
+  border-radius: 28px;
+}
+.vp-doc .vp-code-group .tabs {
+  border-radius: 28px 28px 0 0;
+  padding: 0 16px;
+}
+.vp-doc .vp-code-group div[class*='language-'] {
+  border-radius: 0 0 28px 28px;
+}
+.vp-doc .custom-block div[class*='language-'] {
+  border-radius: 12px;
+  background: var(--sch);
+}
+.vp-doc div[class*='language-'] pre {
+  padding: 20px 0;
+}
+.vp-doc div[class*='language-'] code {
+  padding: 0 22px;
+}
+.vp-doc [class*='language-'] > button.copy {
+  top: 10px;
+  right: 10px;
+  border: none;
+  border-radius: 20px;
+  background-size: 18px;
+}
+.vp-doc [class*='language-'] > button.copy.copied::before,
+.vp-doc [class*='language-'] > button.copy:hover.copied::before {
+  margin-right: 4px;
+  border: none;
+  border-radius: 20px;
+  transform: translateX(-100%);
+}
+.vp-doc [class*='language-'] > span.lang {
+  top: 6px;
+  right: 22px;
+}
+@media (max-width: 639px) {
+  /* Inside the 16 px phone gutter, rounded like every card. */
+  .vp-doc div[class*='language-'],
+  .vp-doc .vp-code-group {
+    margin: 16px 0;
+  }
+  .vp-doc div[class*='language-'] {
+    border-radius: 28px;
+  }
+  .vp-doc .vp-code-group div[class*='language-'] {
+    border-radius: 0 0 28px 28px;
+  }
+}
+@media (max-width: 767px) {
+  .VPDoc.VPDoc {
+    padding: 24px 16px 96px;
+  }
+  .VPHero.VPHero,
+  .VPFeatures.VPFeatures {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .VPLocalNav .menu.menu {
+    padding-left: 16px;
+  }
+}
+
+/* Folds (BlFold, in place of ::: details and <details>). */
+.bl-fold {
+  margin: 16px 0;
+  border-radius: 12px;
+  background: var(--sc);
+}
+.bl-fold__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px 6px 18px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--on-surface);
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bl-fold__chev {
+  margin-left: auto;
+  transition: rotate 0.25s var(--ease);
+}
+.bl-fold.open > .bl-fold__head .bl-fold__chev {
+  rotate: 180deg;
+}
+.bl-fold__body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.3s var(--ease-decel),
+    opacity 0.3s var(--ease-decel);
+}
+.bl-fold.open > .bl-fold__body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.bl-fold__inner {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.bl-fold__content {
+  padding: 0 18px 14px;
+}
+.bl-fold__content > :first-child {
+  margin-top: 0;
+}
+.bl-fold__content > :last-child {
+  margin-bottom: 0;
+}
+.vp-doc .bl-fold div[class*='language-'] {
+  border-radius: 12px;
+  background: var(--sch);
+}
+
+/* Home page: the glowing bulb, filled and tonal actions, feature cards. */
+.VPHero .name,
+.VPHero .text {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.VPHero .tagline.tagline {
+  color: var(--on-sv);
+}
+.VPHero .image-src {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--primary) 35%, transparent))
+    drop-shadow(0 0 26px color-mix(in srgb, var(--primary) 22%, transparent));
+  max-width: 180px;
+}
+.VPButton.VPButton {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 40px;
+  transition: background-color 0.2s var(--ease);
+}
+.VPButton.big.big {
+  height: 48px;
+  padding: 0 28px;
+  border-radius: 24px;
+  font-size: 15px;
+  line-height: 48px;
+}
+.VPHero .actions.actions {
+  gap: 8px;
+  margin: 0;
+  padding-top: 24px;
+}
+.VPHero .action.action {
+  padding: 0;
+}
+.VPFeature.VPFeature {
+  border: none;
+  border-radius: 28px;
+  background: var(--sc);
+}
+.VPFeature .box.box {
+  padding: 20px 22px;
+  gap: 8px;
+}
+.VPFeature .title.title {
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.VPFeature .details.details {
+  padding-top: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--on-sv);
+}
+
+/* Prev / next pager, outline, footer. */
+.VPDocFooter .pager-link.pager-link {
+  border: none;
+  border-radius: 28px;
+  padding: 14px 22px;
+  background: var(--sc);
+  transition: background-color 0.2s var(--ease);
+}
+.VPDocFooter .pager-link.pager-link:hover {
+  background: var(--sch);
+}
+.VPDocFooter .pager-link .title.title {
+  color: var(--primary);
+  font-weight: 600;
+}
+.VPDocAsideOutline .outline-link.active {
+  font-weight: 600;
+}
+.VPFooter.VPFooter {
+  border-top-color: var(--sch);
+}
+
 /* A live example opens its code full screen: the page behind must not scroll. */
 html.bl-dialog-open {
   overflow: hidden;

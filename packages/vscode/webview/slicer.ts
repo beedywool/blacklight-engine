@@ -1,7 +1,24 @@
 // Sprite-sheet slicer: set the frame grid, select frames into named animations, preview them,
 // save as `<name>@WxH.png` + `<folder>.anim.json`.
 import type { SlicerState } from '../src/editors/slicer';
-import { connect, field, h, image, memory, numberInput, render, send } from './common';
+import {
+  button,
+  card,
+  connect,
+  field,
+  h,
+  iconButton,
+  image,
+  levels,
+  memory,
+  numberInput,
+  pageTitle,
+  render,
+  role,
+  select,
+  send,
+  switchRow,
+} from './common';
 
 const ui = memory({
   zoom: 3,
@@ -28,7 +45,12 @@ function toggle(index: number, range: boolean): void {
 
 function sheet(): HTMLElement {
   if (!state) return h('div');
-  const canvas = h('canvas', { class: 'checker', style: 'cursor:crosshair' });
+  const canvas = h('canvas', {
+    class: 'checker',
+    style: 'cursor:crosshair',
+    'aria-label': 'Sprite sheet: click frames to add them to the selected animation',
+  });
+  const [line, text, shade] = [role('primary'), role('on-surface'), role('outline')];
   canvas.width = state.width * ui.zoom;
   canvas.height = state.height * ui.zoom;
   const selected = new Set(ui.animations[ui.current] ?? []);
@@ -37,17 +59,21 @@ function sheet(): HTMLElement {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image(state!.imageUrl), 0, 0, canvas.width, canvas.height);
-    ctx.font = '11px system-ui';
+    ctx.font = "600 11px 'Google Sans Flex', system-ui, sans-serif";
     state!.slice.frames.forEach((f, i) => {
       const [x, y, w, hgt] = [f.x * ui.zoom, f.y * ui.zoom, f.width * ui.zoom, f.height * ui.zoom];
-      ctx.strokeStyle = selected.has(i) ? '#ffffff' : 'rgba(255,255,255,0.35)';
-      ctx.lineWidth = selected.has(i) ? 2 : 1;
+      const on = selected.has(i);
+      ctx.globalAlpha = on ? 1 : 0.5;
+      ctx.strokeStyle = on ? line : shade;
+      ctx.lineWidth = on ? 2 : 1;
       ctx.strokeRect(x + 0.5, y + 0.5, w - 1, hgt - 1);
-      if (selected.has(i)) {
-        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      if (on) {
+        ctx.globalAlpha = 0.15;
+        ctx.fillStyle = line;
         ctx.fillRect(x, y, w, hgt);
       }
-      ctx.fillStyle = '#fff';
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = text;
       ctx.fillText(String(i), x + 3, y + 12);
     });
   };
@@ -98,11 +124,9 @@ function view(): void {
   const grid = (key: 'width' | 'height' | 'spacing', value: number | undefined) =>
     send('grid', { ...spec, [key]: value ?? 0 });
   render(
-    h('h1', {}, state.file),
-    h(
-      'p',
-      { class: 'muted' },
-      `${state.width} × ${state.height} px · ${state.slice.frames.length} frames (${state.slice.columns} × ${state.slice.rows})`,
+    pageTitle(
+      'Slice sprite sheet',
+      `${state.file} · ${state.width} × ${state.height} px · ${state.slice.frames.length} frames (${state.slice.columns} × ${state.slice.rows})`,
     ),
     h(
       'div',
@@ -110,74 +134,70 @@ function view(): void {
       h(
         'div',
         {},
-        h(
-          'div',
-          { class: 'card' },
-          h('h2', {}, 'Grid'),
-          field(
-            'Frame width',
-            numberInput('width', spec.width, (v) => grid('width', v), { min: 1 }),
-          ),
-          field(
-            'Frame height',
-            numberInput('height', spec.height, (v) => grid('height', v), { min: 1 }),
-          ),
-          field(
-            'Spacing',
-            numberInput('spacing', spec.spacing, (v) => grid('spacing', v), { min: 0 }),
-            'Margin and gap between frames, in pixels',
-          ),
-          field(
-            'Zoom',
-            numberInput('zoom', ui.zoom, (v) => ((ui.zoom = Math.max(1, v ?? 1)), view()), {
-              min: 1,
-              max: 12,
-            }),
-          ),
-        ),
-        h(
-          'div',
-          { class: 'card' },
-          h('h2', {}, 'Animations'),
-          h(
-            'p',
-            { class: 'muted' },
-            'Click frames to add them to the selected animation; Shift-click adds a range.',
-          ),
+        card(
+          { icon: 'grid_on', title: 'Grid' },
           h(
             'div',
-            { class: 'list' },
-            Object.entries(ui.animations).map(([name, frames]) =>
-              h(
-                'div',
-                {
-                  class: `list__item${name === ui.current ? ' selected' : ''}`,
-                  onclick: () => ((ui.current = name), view()),
-                },
-                h('span', { class: 'grow' }, name),
-                h('span', { class: 'muted' }, frames.join(', ') || 'no frames'),
+            { class: 'stack' },
+            h(
+              'div',
+              { class: 'pair' },
+              field(
+                'Frame width',
+                numberInput('width', spec.width, (v) => grid('width', v), { min: 1 }),
+              ),
+              field(
+                'Frame height',
+                numberInput('height', spec.height, (v) => grid('height', v), { min: 1 }),
+              ),
+            ),
+            field(
+              'Spacing',
+              numberInput('spacing', spec.spacing, (v) => grid('spacing', v), { min: 0 }),
+              'Margin and gap between frames, in pixels',
+            ),
+          ),
+        ),
+        card(
+          { icon: 'movie', title: 'Animations' },
+          h('p', { class: 'muted small' }, 'Click frames to add them; Shift-click adds a range.'),
+          Object.keys(ui.animations).length > 0 &&
+            h(
+              'div',
+              { class: 'linked' },
+              Object.entries(ui.animations).map(([name, frames]) =>
                 h(
-                  'button',
+                  'div',
                   {
-                    class: 'small danger',
-                    onclick: (e: Event) => {
-                      e.stopPropagation();
-                      ui.animations = Object.fromEntries(
-                        Object.entries(ui.animations).filter(([n]) => n !== name),
-                      );
-                      view();
+                    class: `item st${name === ui.current ? ' selected' : ''}`,
+                    role: 'button',
+                    tabindex: 0,
+                    'aria-pressed': String(name === ui.current),
+                    onclick: () => ((ui.current = name), view()),
+                    onkeydown: (e: KeyboardEvent) => {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        ui.current = name;
+                        view();
+                      }
                     },
                   },
-                  '×',
+                  h('span', { class: 'grow ellipsis' }, name),
+                  h('span', { class: 'muted ellipsis' }, frames.join(', ') || 'No frames'),
+                  iconButton('close', `Remove ${name}`, (e: Event) => {
+                    e.stopPropagation();
+                    ui.animations = Object.fromEntries(
+                      Object.entries(ui.animations).filter(([n]) => n !== name),
+                    );
+                    view();
+                  }),
                 ),
               ),
             ),
-          ),
           h(
             'form',
             {
-              class: 'row',
-              style: 'margin-top:8px',
+              class: 'inline-form',
               onsubmit: (e: Event) => {
                 e.preventDefault();
                 const input = (e.target as HTMLFormElement).elements.namedItem(
@@ -190,51 +210,65 @@ function view(): void {
                 view();
               },
             },
-            h('input', { name: 'name', placeholder: 'idle, run, jump…', class: 'grow' }),
-            h('button', { type: 'submit' }, 'Add'),
-          ),
-          field(
-            'FPS',
-            numberInput('fps', ui.fps, (v) => (ui.fps = Math.max(1, v ?? 10)), { min: 1 }),
+            field(
+              'New animation',
+              h('input', { name: 'name', placeholder: 'idle, run, jump…', autocomplete: 'off' }),
+            ),
+            button('Add', () => {}, { icon: 'add', type: 'submit' }),
           ),
           h(
             'div',
-            { class: 'checker', style: 'display:inline-block;border-radius:8px;margin-top:8px' },
-            h('canvas', { id: 'preview' }),
+            { class: 'pair' },
+            field(
+              'FPS',
+              numberInput('fps', ui.fps, (v) => (ui.fps = Math.max(1, v ?? 10)), { min: 1 }),
+            ),
+            h('div', { class: 'picture checker' }, h('canvas', { id: 'preview' })),
           ),
         ),
-        h(
-          'div',
-          { class: 'card' },
-          h(
-            'label',
-            { class: 'row' },
-            h('input', {
-              type: 'checkbox',
-              checked: ui.rename,
-              onchange: (e: Event) => (ui.rename = (e.target as HTMLInputElement).checked),
-            }),
-            `Rename the image to ${state.gridName}`,
-          ),
+        card(
+          { icon: 'save', title: 'Save' },
+          switchRow({
+            key: 'rename',
+            label: `Rename to ${state.gridName}`,
+            checked: ui.rename,
+            onChange: (on) => (ui.rename = on),
+          }),
           h(
             'p',
-            { class: 'muted' },
+            { class: 'muted small' },
             state.animFile
               ? `Saving replaces the animations of ${state.animFile}.`
               : 'Saving writes the .anim.json of this folder.',
           ),
           h(
-            'button',
-            {
-              class: 'primary',
-              onclick: () =>
-                send('save', { animations: ui.animations, fps: ui.fps, rename: ui.rename }),
-            },
-            'Save',
+            'div',
+            { class: 'actions' },
+            button(
+              'Save',
+              () => send('save', { animations: ui.animations, fps: ui.fps, rename: ui.rename }),
+              { style: 'filled', icon: 'save' },
+            ),
           ),
         ),
       ),
-      h('div', { class: 'card', style: 'overflow:auto' }, sheet()),
+      card(
+        {
+          icon: 'image',
+          title: 'Sheet',
+          actions: [
+            select({
+              key: 'zoom',
+              label: 'Zoom',
+              compact: true,
+              options: levels([1, 2, 3, 4, 6, 8, 12], ui.zoom, (v) => `${v}×`),
+              value: String(ui.zoom),
+              onChange: (v) => ((ui.zoom = Number(v)), view()),
+            }),
+          ],
+        },
+        h('div', { class: 'sheet' }, sheet()),
+      ),
     ),
   );
 }

@@ -1,15 +1,58 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, extname, join } from 'node:path';
 import semver from 'semver';
 import {
   MODULE_NAME,
   moduleNameOf,
   validatePackage,
+  type MarketKind,
   type ModuleManifest,
   type ModulePermission,
   type ModulePlatform,
   type PackageJson,
 } from './manifest';
+
+/**
+ * How far an item of the market is trusted:
+ *
+ * - `official`: maintained with the engine.
+ * - `verified`: an entry file in the index repository, merged by the maintainer after CI checked it.
+ * - `community`: found automatically by its npm keyword or GitHub topic, not reviewed.
+ */
+export type MarketTier = 'official' | 'verified' | 'community';
+
+/**
+ * Where an item is fetched from: an npm package, or a tag of a public GitHub repository.
+ *
+ * @example
+ * ```ts
+ * const npm: ItemSource = { type: 'npm', package: 'blacklight-assets-pixel-forest' };
+ * const github: ItemSource = { type: 'github', repo: 'me/pixel-forest', ref: 'v1.2.0' };
+ * ```
+ */
+export type ItemSource =
+  | {
+      /** An npm package. */
+      type: 'npm';
+      /** Its package name. */
+      package: string;
+    }
+  | {
+      /** A public GitHub repository. */
+      type: 'github';
+      /** `owner/name`. */
+      repo: string;
+      /** The tag of the listed version (`v1.2.0`). */
+      ref: string;
+    };
 
 /**
  * One file of the index repository, `entries/<name>.json`.
@@ -41,37 +84,57 @@ export interface Packument {
   };
   /** The `package.json` of every published version, by version. */
   versions: Record<string, PackageJson>;
+  /**
+   * The package's folder, for a packument read from disk ({@link localPackuments}); not part of
+   * npm's format. Its icon is copied into the static API instead of linked on a CDN.
+   */
+  dir?: string;
 }
 
 /** Returns the packument of a package, `undefined` when it is not published. */
 export type PackumentSource = (packageName: string) => Promise<Packument | undefined>;
 
-/** One module in `v1/index.json`. */
+/**
+ * One item in `v1/index.json` (the list keeps the name `modules` for older clients). The build lists
+ * Verified and official modules; `kind` and `tier` leave room for the other market kinds.
+ */
 export interface ModuleSummary {
-  /** Module name, as in `blacklight add <name>`. */
+  /** Item name, as in `blacklight add <name>`. */
   name: string;
-  /** npm package that holds the module. */
+  /** Package name (npm), or the `name` of the `package.json` of a GitHub repository. */
   package: string;
+  /** What the package holds. Absent in indexes built before 1.7: read it as `module`. */
+  kind?: MarketKind;
+  /** How far it is trusted. Absent in indexes built before 1.7: `official` decides. */
+  tier?: MarketTier;
+  /** Where it is fetched from. Absent in indexes built before 1.7: npm `package`. */
+  source?: ItemSource;
   /** Latest version with a valid manifest. */
   version: string;
   /** The package's description (empty when it has none). */
   description: string;
   /** The package's keywords. */
   keywords: string[];
-  /** Platforms the module runs on. */
+  /** Platforms the module runs on (empty for copied kinds, which run as part of the game). */
   platforms: ModulePlatform[];
-  /** What the module may do, shown before it is installed. */
+  /** What the module may do, shown before it is installed (empty for copied kinds). */
   permissions: ModulePermission[];
-  /** Semver range of `@blacklight/core` versions the module works with. */
+  /** Semver range of `@blacklight/core` versions the item works with. */
   engine: string;
   /** Other modules it needs. */
   dependencies: string[];
-  /** Maintained with the engine. */
+  /** Maintained with the engine (`tier` is `official`); kept for older clients. */
   official: boolean;
   /** Source repository URL, from the package or the index entry. */
   repository?: string;
   /** SPDX license expression of the package. */
   license: string;
+  /**
+   * The module's icon (`blacklight.icon` of the package): a URL relative to `v1/index.json`
+   * (`icons/sqlite.svg`, copied there by the build) or an absolute one (the file inside the npm
+   * package on jsDelivr). Resolve it with `new URL(icon, indexUrl)`.
+   */
+  icon?: string;
   /**
    * URL of the package tarball of `version`, when the module is installed from a release asset
    * instead of npm (the official modules, from the engine's GitHub release).
@@ -132,7 +195,7 @@ export interface ModuleDetail extends ModuleSummary {
 export interface RegistryIndex {
   /** ISO date of the build. */
   generatedAt: string;
-  /** Every listed module, sorted by name. */
+  /** Every listed item (every kind and tier), sorted by name. */
   modules: ModuleSummary[];
 }
 
@@ -208,6 +271,7 @@ export function localPackuments(dirs: string[]): PackumentSource {
         name: pkg.name,
         'dist-tags': { latest: pkg.version },
         versions: { [pkg.version]: pkg },
+        dir,
       });
     }
     return true;
@@ -313,6 +377,27 @@ function repositoryOf(pkg: PackageJson, entry: IndexEntry): string | undefined {
 interface Loaded {
   entry: IndexEntry;
   detail: ModuleDetail;
+  /** The icon file to copy into `v1/icons/`, for a package read from disk. */
+  iconFile?: string;
+}
+
+/** Where the icon of a package version is: copied from its folder, or on jsDelivr's npm CDN. */
+function iconOf(
+  doc: Packument,
+  name: string,
+  version: string,
+  icon: string | undefined,
+): { icon?: string; iconFile?: string } {
+  if (!icon) return {};
+  if (doc.dir) {
+    const file = join(doc.dir, icon);
+    return existsSync(file)
+      ? { icon: `icons/${name}${extname(icon).toLowerCase()}`, iconFile: file }
+      : {};
+  }
+  return {
+    icon: `https://cdn.jsdelivr.net/npm/${doc.name}@${version}/${icon.replace(/^\.\//, '')}`,
+  };
 }
 
 async function load(
@@ -381,8 +466,10 @@ async function load(
       );
       continue;
     }
+    const { icon, iconFile } = iconOf(doc, entry.name, latest, manifest.icon);
     loaded.push({
       entry,
+      ...(iconFile ? { iconFile } : {}),
       detail: {
         name: entry.name,
         package: entry.package,
@@ -393,9 +480,13 @@ async function load(
         permissions: manifest.permissions,
         engine: manifest.engine,
         dependencies: manifest.dependencies ?? [],
+        kind: 'module',
+        tier: entry.official === true ? 'official' : 'verified',
+        source: { type: 'npm', package: entry.package },
         official: entry.official === true,
         ...(repositoryOf(latestPkg, entry) ? { repository: repositoryOf(latestPkg, entry) } : {}),
         license: latestPkg.license ?? '',
+        ...(icon ? { icon } : {}),
         ...(tarball(entry.package, latest) ? { tarball: tarball(entry.package, latest) } : {}),
         versions,
       },
@@ -473,6 +564,11 @@ export async function buildIndex(
       join(outDir, 'v1', 'modules', `${detail.name}.json`),
       `${JSON.stringify(detail, null, 2)}\n`,
     );
+  }
+  for (const { detail, iconFile } of loaded) {
+    if (!iconFile || !detail.icon) continue;
+    mkdirSync(join(outDir, 'v1', 'icons'), { recursive: true });
+    copyFileSync(iconFile, join(outDir, 'v1', detail.icon));
   }
   return index;
 }

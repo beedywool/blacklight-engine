@@ -143,6 +143,7 @@ const guide: DefaultTheme.SidebarItem[] = [
       { text: 'Command line tools', link: '/guide/tooling' },
       { text: 'Hot reload', link: '/guide/hot-reload' },
       { text: 'VS Code extension', link: '/guide/vscode' },
+      { text: 'Blacklight Hub', link: '/guide/hub' },
     ],
   },
   {
@@ -224,13 +225,27 @@ export default defineConfig({
   metaChunk: true,
   appearance: 'force-dark',
   lastUpdated: true,
-  // Static snippets use the palette of the live editors (theme/syntax.ts).
-  markdown: { theme: shikiTheme },
+  markdown: {
+    // Static snippets use the palette of the live editors (theme/syntax.ts).
+    theme: shikiTheme,
+    codeCopyButtonTitle: 'Copy code',
+    config(md) {
+      // `::: details Title` folds like the kit's M3Expand (theme/components/BlFold.vue) instead
+      // of opening a native <details> at once.
+      md.renderer.rules.container_details_open = (tokens, idx, _options, env) => {
+        const info = tokens[idx]!.info.trim().slice('details'.length).trim();
+        const title = md.renderInline(info || 'Details', env);
+        return `<BlFold><template #title><span>${title}</span></template>\n`;
+      };
+      md.renderer.rules.container_details_close = () => '</BlFold>\n';
+    },
+  },
   // The API reference is generated; its pages link to each other by file name.
   ignoreDeadLinks: [/^\.\.?\/api\//],
   head: [
     ['link', { rel: 'icon', type: 'image/png', href: `${base}logo_bulb_only.png` }],
-    ['meta', { name: 'theme-color', content: '#080808' }],
+    // --surface of the BlackLight theme (theme/style.css).
+    ['meta', { name: 'theme-color', content: '#131313' }],
   ],
   themeConfig: {
     logo: { src: '/logo_bulb_only.png', alt: '' },

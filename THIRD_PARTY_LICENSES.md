@@ -26,12 +26,13 @@ Every dependency that ships inside a game or a published package, and every asse
 
 ## Documentation site
 
-| Package or asset              | Version | License                                         |
-| ----------------------------- | ------- | ----------------------------------------------- |
-| vitepress                     | 1.6.4   | MIT                                             |
-| vue                           | 3.5.44  | MIT                                             |
-| Google Sans Flex (font files) | —       | SIL Open Font License 1.1                       |
-| BlackLight logo               | —       | © BlackLight, used with permission of the owner |
+| Package or asset                       | Version | License                                         |
+| -------------------------------------- | ------- | ----------------------------------------------- |
+| vitepress                              | 1.6.4   | MIT                                             |
+| vue                                    | 3.5.44  | MIT                                             |
+| Google Sans Flex (font files)          | —       | SIL Open Font License 1.1                       |
+| Material Symbols Rounded (subset font) | —       | Apache License 2.0                              |
+| BlackLight logo                        | —       | © BlackLight, used with permission of the owner |
 
 ## Mobile (inside Android and iOS apps, `@blacklight/mobile`)
 
@@ -103,13 +104,41 @@ Every dependency that ships inside a game or a published package, and every asse
 
 ## Tooling added by phase 3g (CLI and VS Code extension)
 
-| Package                  | Version | License    | Used by                                                              |
-| ------------------------ | ------- | ---------- | -------------------------------------------------------------------- |
-| magic-string             | 1.4.5   | MIT        | @blacklight/cli (hot reload transform, dev only)                     |
-| typescript               | 6.0.3   | Apache-2.0 | VS Code extension (bundled: `game.config.ts` form, scene code edits) |
-| @blacklight/core (parts) | —       | MIT        | VS Code extension (bundled: animation and sheet resolution)          |
+| Package                                                  | Version | License                   | Used by                                                              |
+| -------------------------------------------------------- | ------- | ------------------------- | -------------------------------------------------------------------- |
+| magic-string                                             | 1.4.5   | MIT                       | @blacklight/cli (hot reload transform, dev only)                     |
+| typescript                                               | 6.0.3   | Apache-2.0                | VS Code extension (bundled: `game.config.ts` form, scene code edits) |
+| @blacklight/core (parts)                                 | —       | MIT                       | VS Code extension (bundled: animation and sheet resolution)          |
+| Google Sans Flex (font files, `media/fonts`)             | —       | SIL Open Font License 1.1 | VS Code extension (webview text)                                     |
+| Material Symbols Rounded (55-icon subset, `media/fonts`) | —       | Apache License 2.0        | VS Code extension (webview icons)                                    |
 
 Development tools of the extension, not shipped: @vscode/test-electron 3.1.0 (MIT), @vscode/vsce 4.0.0 (MIT), ovsx 1.3.0 (EPL-2.0, publishing CLI only), @types/vscode 1.125.0 (MIT), happy-dom 21.0.4 (MIT).
+
+## Blacklight Hub (`packages/hub`, desktop app)
+
+Inside the app:
+
+| Package or asset                            | Version          | License                                       | Used by                              |
+| ------------------------------------------- | ---------------- | --------------------------------------------- | ------------------------------------ |
+| tauri, tauri-build                          | 2.13.1, 2.8.1    | Apache-2.0 OR MIT                             | the app shell                        |
+| tauri-plugin-dialog                         | 2.9.0            | Apache-2.0 OR MIT                             | folder dialog (Rust side only)       |
+| tauri-plugin-opener                         | 2.7.3            | Apache-2.0 OR MIT                             | browser and file manager (Rust side) |
+| @tauri-apps/api                             | 2.13.0           | Apache-2.0 OR MIT                             | the window's IPC calls               |
+| serde, serde_json                           | 1.0.230, 1.0.157 | MIT OR Apache-2.0                             | hub-core                             |
+| ureq                                        | 3.6.0            | MIT OR Apache-2.0                             | hub-core (GitHub releases, registry) |
+| regex                                       | 1.13.2           | MIT OR Apache-2.0                             | hub-core                             |
+| uuid                                        | 1.29.3           | Apache-2.0 OR MIT                             | hub-core                             |
+| dirs                                        | 7.0.0            | MIT OR Apache-2.0                             | hub-core                             |
+| libc                                        | 0.2.191          | MIT OR Apache-2.0                             | hub-core (process-group Stop, Unix)  |
+| @beedywool/kit                              | 0.7.4            | MIT                                           | the window's components and styles   |
+| vue, vue-router                             | 3.5.44, 4.6.4    | MIT                                           | the window                           |
+| @material/material-color-utilities          | 0.3.0            | Apache-2.0                                    | BlackLight theme roles               |
+| Google Sans Flex (font files, from the kit) | —                | SIL Open Font License 1.1                     | text                                 |
+| Material Symbols Rounded (141-icon subset)  | —                | Apache License 2.0                            | icons and the app icon's glyph       |
+| Pixellita (font file, from BlackLight SSO)  | —                | BlackLight asset, used at the owner's request | page titles                          |
+| create-blacklight (this repository)         | —                | MIT                                           | project creation (bundled resource)  |
+
+The Rust crates bring their own dependencies (Tauri's tree: tao, wry, webkit2gtk on Linux, WebView2 on Windows), under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0 or Unlicense, with two exceptions inside Tauri's own tree: cssparser, cssparser-macros, selectors, dtoa-short and option-ext under MPL-2.0 (file-level copyleft, used unmodified; DECISIONS.md 2026-12-15) and webpki-roots under CDLA-Permissive-2.0 (root certificate data, through ureq). `cargo metadata` in `packages/hub/src-tauri` lists every crate with its license. Development only: @tauri-apps/cli 2.13.1 (Apache-2.0 OR MIT), tempfile 3.27.0 (MIT OR Apache-2.0).
 
 ## Added in phase 3a (UI complete)
 

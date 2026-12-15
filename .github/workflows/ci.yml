@@ -4,7 +4,8 @@ name: CI
 # - Fast (every push and pull request, must stay green): lint, type checks, unit tests with the
 #   coverage gate, api:check and the docs build on Linux; unit tests and the VS Code extension
 #   tests on Windows and macOS; the e2e suite on Linux, without the tests tagged @flaky; the
-#   desktop packages of the three systems.
+#   desktop packages of the three systems; Blacklight Hub (its Rust tests and a Tauri build) on
+#   the three systems.
 # - Full (nightly, and workflow_dispatch): also e2e on macOS with one more retry for the specs that
 #   draw a lot (e2e/tiers.ts) and the @flaky tests, the benchmarks on Linux and macOS (absolute
 #   limits only), the Android emulator and the iOS Simulator. It never blocks a push.
@@ -20,8 +21,8 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: 'Jobs to run, comma-separated: check, e2e, bench, android, ios, desktop-packages'
-        default: 'check,e2e,bench,android,ios,desktop-packages'
+        description: 'Jobs to run, comma-separated: check, e2e, bench, android, ios, desktop-packages, hub'
+        default: 'check,e2e,bench,android,ios,desktop-packages,hub'
       os:
         description: 'Operating systems of the check and desktop-packages jobs, and of e2e and bench except Windows (JSON list)'
         default: '["ubuntu-latest","windows-latest","macos-latest"]'
@@ -322,4 +323,43 @@ jobs:
             e2e/fixtures/desktop/release/${{ matrix.target }}/*.zip
             e2e/fixtures/desktop/release/${{ matrix.target }}/*.AppImage
             e2e/fixtures/desktop/release/${{ matrix.target }}/*.deb
+          retention-days: 7
+
+  # Blacklight Hub (packages/hub): the Rust side's tests (hub-core, no window), then the Tauri app
+  # built and bundled, as the release does. Its window is tested in Chromium by e2e/hub.spec.ts.
+  hub:
+    if: github.event_name != 'workflow_dispatch' || contains(inputs.jobs, 'hub')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/hub/src-tauri
+      # Tauri's WebKitGTK window and its tray library on Linux.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter blacklight-hub test:rust
+      - run: pnpm --filter create-blacklight build
+      - run: pnpm --filter blacklight-hub package
+      - uses: actions/upload-artifact@v5
+        with:
+          name: hub-${{ runner.os }}
+          path: |
+            packages/hub/src-tauri/target/release/bundle/appimage/*.AppImage
+            packages/hub/src-tauri/target/release/bundle/deb/*.deb
+            packages/hub/src-tauri/target/release/bundle/nsis/*.exe
+            packages/hub/src-tauri/target/release/bundle/dmg/*.dmg
           retention-days: 7

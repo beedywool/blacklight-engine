@@ -57,6 +57,10 @@ The installed extension shows in the Extensions view; `@installed` in the search
 
 The extension stays idle until you open a folder with a `game.config.ts`. It then adds the Blacklight icon (a hanging bulb) to the activity bar on the left, completion for animation, action, scene, object and screen names, and the editors listed in [VS Code extension](./vscode).
 
+## Blacklight Hub (optional)
+
+Blacklight Hub is a desktop app that creates your projects, runs their dev server and builds, and manages their plugins and engine version from one window. Download `blacklight-hub-<version>-…` for your system from the same release; [Blacklight Hub](./hub) describes it. The command line does everything it does.
+
 ## Next
 
 [Getting started](./getting-started) creates a project, opens it in VS Code and builds a small game in eight steps.

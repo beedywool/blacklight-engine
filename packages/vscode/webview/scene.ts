@@ -7,7 +7,25 @@
 // element itself stays, so it keeps the keyboard focus (arrow nudges, Delete) across edits.
 import type { DrawnObject, SceneEditorState } from '../src/editors/scene';
 import type { LayoutEdit, Placement } from '../src/core/layout';
-import { connect, h, memory, send } from './common';
+import {
+  button,
+  connect,
+  group,
+  h,
+  icon,
+  iconButton,
+  keepFocus,
+  levels,
+  loader,
+  memory,
+  numberInput,
+  pageTitle,
+  role,
+  select as menu,
+  send,
+  tip,
+  type IconName,
+} from './common';
 import {
   aabb,
   angleTo,
@@ -85,21 +103,26 @@ function forgetPictures(keep: Set<string>): void {
 const objects = (): Placement[] => state?.layout?.objects ?? [];
 const placement = (i: number): Placement | undefined => preview?.get(i) ?? objects()[i];
 const edits = (list: LayoutEdit[]) => list.length && send('edits', { edits: list });
-const icon = (name: string, spin = false) =>
-  h('span', { class: `codicon codicon-${name}${spin ? ' codicon-modifier-spin' : ''}` });
 
-function iconButton(
-  name: string,
-  title: string,
-  onclick: () => void,
-  attrs: Record<string, unknown> = {},
-): HTMLButtonElement {
-  return h(
-    'button',
-    { class: 'icon-button', title, 'aria-label': title, onclick, ...attrs },
-    icon(name),
-  );
+/** Theme roles for the canvas, read once from the stylesheet. */
+let paint: Record<
+  'stage' | 'world' | 'line' | 'design' | 'text' | 'fill' | 'mark' | 'onMark',
+  string
+>;
+function colors(): typeof paint {
+  paint ??= {
+    stage: role('scc'),
+    world: role('surface'),
+    line: role('outline-v'),
+    design: role('outline'),
+    text: role('on-surface'),
+    fill: role('secc'),
+    mark: role('primary'),
+    onMark: role('on-primary'),
+  };
+  return paint;
 }
+const FONT = "'Google Sans Flex', system-ui, sans-serif";
 
 // ——— What each object looks like ———
 
@@ -174,9 +197,9 @@ function worldBox(index: number, p: Placement): Rect {
 // ——— Page ———
 
 const app = document.getElementById('app')!;
-const title = h('h1', { class: 'grow' });
-const file = h('span', { class: 'muted' });
-const errorBox = h('div', { class: 'card scene-error', hidden: true });
+const title = h('h1', {});
+const file = h('span', { class: 'muted ellipsis' });
+const errorBox = h('section', { class: 'card scene-error', role: 'alert', hidden: true });
 const toolbar = h('div', { class: 'toolbar' });
 const status = h('div', { class: 'scene-status' });
 const canvas = h('canvas', {
@@ -187,14 +210,14 @@ const canvas = h('canvas', {
 const empty = h('div', { class: 'scene-empty', hidden: true });
 const frameBox = h('div', { class: 'scene-game', hidden: true });
 const stage = h('div', { class: 'scene-stage' }, canvas, empty, frameBox);
-const palette = h('div', { class: 'card scene-palette' });
-const hierarchy = h('div', { class: 'card scene-tree' });
-const inspector = h('div', { class: 'card scene-inspector' });
+const palette = h('section', { class: 'card scene-palette' });
+const hierarchy = h('section', { class: 'card scene-tree' });
+const inspector = h('section', { class: 'card scene-inspector' });
 const footer = h('div', { class: 'muted scene-footer' });
 let frame: HTMLIFrameElement | undefined;
 
 app.replaceChildren(
-  h('div', { class: 'row' }, title, file),
+  pageTitle(title, file),
   errorBox,
   toolbar,
   h(
@@ -243,7 +266,8 @@ function draw(): void {
   if (!ctx) return;
   const v = view();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#060606';
+  const c = colors();
+  ctx.fillStyle = c.stage;
   ctx.fillRect(0, 0, size.width, size.height);
   // World coordinates from here.
   ctx.save();
@@ -251,17 +275,17 @@ function draw(): void {
   ctx.translate(-v.x, -v.y);
   ctx.imageSmoothingEnabled = v.zoom < 1;
   const world = state.world;
-  ctx.fillStyle = '#101010';
+  ctx.fillStyle = c.world;
   ctx.fillRect(0, 0, world.width, world.height);
   const backdrop = state.live.image ? image(state.live.image, redraw) : undefined;
   if (backdrop?.complete && backdrop.naturalWidth)
     ctx.drawImage(backdrop, 0, 0, world.width, world.height);
   if (ui.grid) drawGrid(ctx, v);
   ctx.lineWidth = 1 / v.zoom;
-  ctx.strokeStyle = '#5a5a5a';
+  ctx.strokeStyle = c.line;
   ctx.strokeRect(0, 0, world.width, world.height);
   ctx.setLineDash([6 / v.zoom, 4 / v.zoom]);
-  ctx.strokeStyle = '#8e8e8e';
+  ctx.strokeStyle = c.design;
   ctx.strokeRect(0, 0, state.resolution.width, state.resolution.height);
   ctx.setLineDash([]);
 
@@ -285,10 +309,12 @@ function draw(): void {
     const a = toScreen(v, marquee.from);
     const b = toScreen(v, marquee.to);
     const r = rectFrom(a, b);
-    ctx.fillStyle = 'rgba(237,237,237,0.08)';
-    ctx.strokeStyle = '#ededed';
-    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.08;
+    ctx.fillStyle = c.text;
     ctx.fillRect(r.x, r.y, r.width, r.height);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = c.mark;
+    ctx.lineWidth = 1;
     ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.width, r.height);
   }
 }
@@ -309,28 +335,35 @@ function drawGrid(ctx: CanvasRenderingContext2D, v: View): void {
     ctx.moveTo(x0, y);
     ctx.lineTo(x1, y);
   }
-  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.save();
+  ctx.globalAlpha = 0.06;
+  ctx.strokeStyle = colors().text;
   ctx.stroke();
+  ctx.restore();
 }
 
 function drawObject(ctx: CanvasRenderingContext2D, index: number, p: Placement, v: View): void {
-  const { bounds, draw: paint } = look(index, p);
+  const { bounds, draw: picture } = look(index, p);
   const s = scaleOf(p);
+  const c = colors();
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(((p.angle ?? 0) * Math.PI) / 180);
   ctx.scale(s.x, s.y);
-  if (!paint?.(ctx)) {
+  if (!picture?.(ctx)) {
     // Nothing to draw yet (no sprite, no dev server): a labelled box.
-    ctx.fillStyle = 'rgba(90,90,90,0.55)';
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * 0.6;
+    ctx.fillStyle = c.fill;
     ctx.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
-    ctx.strokeStyle = '#8e8e8e';
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = c.design;
     ctx.lineWidth = 1 / v.zoom / Math.max(Math.abs(s.x), 0.01);
     ctx.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
     const font = 12 / v.zoom / Math.max(Math.abs(s.x), 0.01);
     if (font < bounds.height) {
-      ctx.fillStyle = '#ededed';
-      ctx.font = `${font}px sans-serif`;
+      ctx.fillStyle = c.text;
+      ctx.font = `600 ${font}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(p.type, bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, bounds.width);
@@ -339,7 +372,9 @@ function drawObject(ctx: CanvasRenderingContext2D, index: number, p: Placement, 
   ctx.restore();
   // Origin cross.
   const r = 4 / v.zoom;
-  ctx.strokeStyle = 'rgba(237,237,237,0.5)';
+  ctx.save();
+  ctx.globalAlpha *= 0.5;
+  ctx.strokeStyle = c.text;
   ctx.lineWidth = 1 / v.zoom;
   ctx.beginPath();
   ctx.moveTo(p.x - r, p.y);
@@ -347,17 +382,19 @@ function drawObject(ctx: CanvasRenderingContext2D, index: number, p: Placement, 
   ctx.moveTo(p.x, p.y - r);
   ctx.lineTo(p.x, p.y + r);
   ctx.stroke();
+  ctx.restore();
 }
 
 const HANDLE = 8;
 const LIFT = 28;
 
 function drawSelection(ctx: CanvasRenderingContext2D, v: View): void {
+  const c = colors();
   const selected = ui.selected.filter((i) => placement(i));
   for (const i of selected) {
     const p = placement(i)!;
     const points = corners(p, look(i, p).bounds).map((c) => toScreen(v, c));
-    ctx.strokeStyle = '#ededed';
+    ctx.strokeStyle = c.mark;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     points.forEach((c, k) => (k ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
@@ -368,8 +405,8 @@ function drawSelection(ctx: CanvasRenderingContext2D, v: View): void {
   const i = selected[0]!;
   const p = placement(i)!;
   for (const [name, point] of Object.entries(screenHandles(i, p, v))) {
-    ctx.fillStyle = name === 'rotate' ? '#080808' : '#ededed';
-    ctx.strokeStyle = name === 'rotate' ? '#ededed' : '#080808';
+    ctx.fillStyle = name === 'rotate' ? c.onMark : c.mark;
+    ctx.strokeStyle = name === 'rotate' ? c.mark : c.onMark;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     if (name === 'rotate') ctx.arc(point.x, point.y, HANDLE / 2 + 1, 0, Math.PI * 2);
@@ -744,123 +781,130 @@ new ResizeObserver(() => {
 
 // ——— Toolbar ———
 
-const zoomLabel = h('span', { class: 'toolbar__value', title: 'Zoom' });
+const zoomLabel = h('span', { class: 'toolbar__value', 'aria-live': 'polite' });
 function toolbarZoom(): void {
   zoomLabel.textContent = `${Math.round(view().zoom * 100)} %`;
+}
+
+/** Where the editor's pictures come from: the running game, or the sprites alone. */
+function liveChip(live: SceneEditorState['live']): HTMLElement {
+  const chip = (name: IconName | null, text: string, hint?: string, tone = '') => {
+    const element = h(
+      'span',
+      { class: `chip${tone ? ` ${tone}` : ''}`, tabindex: hint ? 0 : undefined },
+      name ? icon(name) : loader(),
+      text,
+    );
+    return hint ? tip(element, hint) : element;
+  };
+  if (live.status === 'ready')
+    return chip(
+      'check_circle',
+      'Drawn by the game',
+      'The world and the objects are drawn by the running game.',
+      'tone-ok',
+    );
+  if (live.status === 'loading' || live.status === 'starting')
+    return chip(
+      null,
+      live.status === 'starting' ? 'Starting the dev server…' : 'Loading the scene…',
+    );
+  if (live.status === 'error')
+    return chip('warning', 'Game view failed', live.error ?? undefined, 'tone-warn');
+  return chip(
+    'link_off',
+    'Sprites only',
+    'Start the dev server to see the scene as the game draws it and edit the running game live.',
+    'chip-outline',
+  );
 }
 
 function buildToolbar(): void {
   if (!state) return;
   const live = state.live;
-  const liveChip =
-    live.status === 'ready'
-      ? h(
-          'span',
-          { class: 'chip', title: 'The world and the objects are drawn by the running game' },
-          icon('pass'),
-          'Drawn by the game',
-        )
-      : live.status === 'loading' || live.status === 'starting'
-        ? h(
-            'span',
-            { class: 'chip' },
-            icon('loading', true),
-            live.status === 'starting' ? 'Starting the dev server…' : 'Loading the scene…',
-          )
-        : live.status === 'error'
-          ? h(
-              'span',
-              { class: 'chip chip--warn', title: live.error ?? '' },
-              icon('warning'),
-              'Game view failed',
-            )
-          : h(
-              'span',
-              {
-                class: 'chip',
-                title:
-                  'Start the dev server to see the scene as the game draws it, and edit the running game live',
-              },
-              icon('debug-disconnect'),
-              'Sprites only',
-            );
-  toolbar.replaceChildren(
-    ...nodes(
-      iconButton('discard', 'Undo (Ctrl+Z)', () => send('undo')),
-      iconButton('redo', 'Redo (Ctrl+Shift+Z)', () => send('redo')),
-      h('span', { class: 'toolbar__sep' }),
-      iconButton('zoom-out', 'Zoom out', () => setZoom(view().zoom / 1.25)),
-      zoomLabel,
-      iconButton('zoom-in', 'Zoom in', () => setZoom(view().zoom * 1.25)),
-      iconButton('screen-full', 'Fit the scene (0)', fit),
-      iconButton('target', 'Frame the selection (F)', frameSelection),
-      h('span', { class: 'toolbar__sep' }),
-      iconButton(
-        'symbol-numeric',
-        ui.grid ? 'Hide the grid' : 'Show the grid',
-        () => {
-          ui.grid = !ui.grid;
-          buildToolbar();
-          redraw();
-        },
-        { class: `icon-button${ui.grid ? ' on' : ''}` },
-      ),
-      h('span', { class: 'toolbar__label' }, 'Snap'),
-      h(
-        'select',
-        {
-          'data-key': 'snap',
-          title: 'Snap positions to this grid (Alt while dragging: no snap)',
-          onchange: (e: Event) => {
-            ui.snap = Number((e.target as HTMLSelectElement).value);
+  keepFocus(toolbar, () =>
+    toolbar.replaceChildren(
+      ...nodes(
+        group(
+          'History',
+          iconButton('undo', 'Undo (Ctrl+Z)', () => send('undo')),
+          iconButton('redo', 'Redo (Ctrl+Shift+Z)', () => send('redo')),
+        ),
+        group(
+          'View',
+          iconButton('zoom_out', 'Zoom out', () => setZoom(view().zoom / 1.25)),
+          iconButton('zoom_in', 'Zoom in', () => setZoom(view().zoom * 1.25)),
+          iconButton('fit_screen', 'Fit the scene (0)', () => fit()),
+          iconButton('center_focus_strong', 'Frame the selection (F)', frameSelection),
+        ),
+        zoomLabel,
+        iconButton(
+          'grid_on',
+          ui.grid ? 'Hide the grid' : 'Show the grid',
+          () => {
+            ui.grid = !ui.grid;
+            buildToolbar();
             redraw();
           },
-        },
-        [1, 4, 8, 16, 32, 64].map((n) =>
-          h('option', { value: n, selected: n === ui.snap }, n === 1 ? 'off' : `${n} px`),
+          { pressed: ui.grid },
+        ),
+        menu({
+          key: 'snap',
+          label: 'Snap',
+          tip: 'Snap positions to this grid (Alt while dragging: no snap)',
+          compact: true,
+          options: levels([1, 4, 8, 16, 32, 64], ui.snap, (n) =>
+            n === 1 ? 'No snap' : `Snap ${n} px`,
+          ),
+          value: String(ui.snap),
+          onChange: (value) => {
+            ui.snap = Number(value);
+            buildToolbar();
+            redraw();
+          },
+        }),
+        group(
+          'Selection',
+          iconButton(
+            'content_copy',
+            'Duplicate (Ctrl+D)',
+            () =>
+              duplicate(
+                ui.selected.map((i) => objects()[i]!),
+                Math.max(16, ui.snap * 2),
+              ),
+            { disabled: !ui.selected.length },
+          ),
+          iconButton('delete', 'Delete (Del)', removeSelected, { disabled: !ui.selected.length }),
+        ),
+        h('span', { class: 'grow' }),
+        liveChip(live),
+        live.status === 'missing'
+          ? button('Start dev server', () => send('startDevServer'), {
+              icon: 'play_arrow',
+              style: 'tonal',
+            })
+          : null,
+        group(
+          'Game',
+          iconButton('refresh', 'Draw the scene again', () => send('refresh')),
+          live.url
+            ? iconButton(
+                ui.showGame ? 'visibility' : 'visibility_off',
+                ui.showGame ? 'Hide the game view' : 'Show the game view',
+                () => {
+                  ui.showGame = !ui.showGame;
+                  buildToolbar();
+                  gameFrame();
+                },
+                { pressed: ui.showGame },
+              )
+            : null,
+          state!.sceneFile
+            ? iconButton('code', `Open ${state!.sceneFile}`, () => send('openSceneCode'))
+            : null,
         ),
       ),
-      h('span', { class: 'toolbar__sep' }),
-      iconButton(
-        'copy',
-        'Duplicate (Ctrl+D)',
-        () =>
-          duplicate(
-            ui.selected.map((i) => objects()[i]!),
-            Math.max(16, ui.snap * 2),
-          ),
-        { disabled: !ui.selected.length },
-      ),
-      iconButton('trash', 'Delete (Del)', removeSelected, { disabled: !ui.selected.length }),
-      h('span', { class: 'grow' }),
-      liveChip,
-      live.status === 'missing' || live.status === 'error'
-        ? h(
-            'button',
-            {
-              class: 'small',
-              onclick: () => send('startDevServer'),
-              hidden: live.status === 'error',
-            },
-            icon('play'),
-            'Start dev server',
-          )
-        : null,
-      iconButton('refresh', 'Draw the scene again', () => send('refresh')),
-      live.url
-        ? iconButton(
-            ui.showGame ? 'eye' : 'eye-closed',
-            ui.showGame ? 'Hide the game view' : 'Show the game view',
-            () => {
-              ui.showGame = !ui.showGame;
-              buildToolbar();
-              gameFrame();
-            },
-          )
-        : null,
-      state.sceneFile
-        ? iconButton('code', `Open ${state.sceneFile}`, () => send('openSceneCode'))
-        : null,
     ),
   );
   toolbarZoom();
@@ -871,6 +915,7 @@ function gameFrame(): void {
   const url = state?.live.url;
   if (url && frame?.dataset.url !== url) {
     frame?.remove();
+    // The frame's title is its accessible name; Chromium shows no tooltip for it.
     frame = h('iframe', { src: url, 'data-url': url, title: `Scene ${state!.scene} in the game` });
     frameBox.replaceChildren(frame, h('span', { class: 'scene-game__label' }, 'Game'));
   } else if (!url && frame) {
@@ -901,37 +946,49 @@ function panels(): void {
   buildToolbar();
 }
 
+/** A card's head: icon, title and actions. */
+const head = (name: IconName, text: string, ...actions: (Node | null)[]) =>
+  h('div', { class: 'card-head' }, icon(name), h('h2', {}, text), ...nodes(...actions));
+
 function buildPalette(): void {
   const s = state!;
   palette.replaceChildren(
     ...nodes(
-      h('h2', {}, 'Objects'),
+      head('category', 'Objects'),
       s.palette.length === 0
-        ? h('p', { class: 'muted' }, 'No objects yet: create one with "Blacklight: New Object".')
+        ? h(
+            'p',
+            { class: 'muted small' },
+            'No objects yet: create one with Blacklight: New Object.',
+          )
         : h(
             'div',
-            { class: 'list' },
+            { class: 'linked' },
             s.palette.map((entry) =>
-              h(
-                'div',
-                {
-                  class: `list__item${ui.tool === entry.name ? ' selected' : ''}`,
-                  title: `Click, then click the scene to place ${entry.name} (Shift keeps placing)`,
-                  onclick: () => {
-                    ui.tool = ui.tool === entry.name ? '' : entry.name;
-                    panels();
-                    canvas.focus();
+              tip(
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: `item st scene-palette__item${ui.tool === entry.name ? ' selected' : ''}`,
+                    'aria-pressed': String(ui.tool === entry.name),
+                    onclick: () => {
+                      ui.tool = ui.tool === entry.name ? '' : entry.name;
+                      panels();
+                      canvas.focus();
+                    },
                   },
-                },
-                thumb(entry.name),
-                entry.name,
+                  thumb(entry.name),
+                  h('span', { class: 'grow ellipsis' }, entry.name),
+                ),
+                `Click, then click the scene to place ${entry.name} (Shift keeps placing)`,
               ),
             ),
           ),
       ui.tool
         ? h(
             'p',
-            { class: 'muted' },
+            { class: 'muted small' },
             `Click the scene to place ${ui.tool} (Shift keeps placing, Esc stops).`,
           )
         : null,
@@ -946,10 +1003,10 @@ function thumb(type: string): HTMLElement {
   const entry = state!.palette.find((e) => e.name === type);
   const url = live?.image ?? entry?.imageUrl;
   if (!url) {
-    box.append(icon('symbol-class'));
+    box.append(icon('category', { size: 20 }));
     return box;
   }
-  const c = h('canvas', { width: 28, height: 28 });
+  const c = h('canvas', { width: 32, height: 32 });
   box.append(c);
   const img = image(url, () => paint());
   const paint = () => {
@@ -958,7 +1015,7 @@ function thumb(type: string): HTMLElement {
     const f = live
       ? { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight }
       : (entry?.frame ?? { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight });
-    const k = Math.min(28 / f.width, 28 / f.height);
+    const k = Math.min(32 / f.width, 32 / f.height);
     ctx.imageSmoothingEnabled = k < 1;
     ctx.drawImage(
       img,
@@ -966,8 +1023,8 @@ function thumb(type: string): HTMLElement {
       f.y,
       f.width,
       f.height,
-      (28 - f.width * k) / 2,
-      (28 - f.height * k) / 2,
+      (32 - f.width * k) / 2,
+      (32 - f.height * k) / 2,
       f.width * k,
       f.height * k,
     );
@@ -988,27 +1045,24 @@ function buildTree(): void {
     list.includes(layer) ? list.filter((l) => l !== layer) : [...list, layer];
   hierarchy.replaceChildren(
     ...nodes(
-      h('h2', {}, 'Hierarchy'),
-      ...[...byLayer].reverse().map(([layer, indices]) =>
-        h(
+      head('layers', 'Hierarchy'),
+      ...[...byLayer].reverse().map(([layer, indices]) => {
+        const known = s.layers.includes(layer);
+        return h(
           'div',
           { class: 'tree-layer' },
           h(
             'div',
             { class: 'tree-row tree-row--layer' },
-            icon('layers'),
-            h(
-              'span',
-              {
-                class: 'grow',
-                title: s.layers.includes(layer) ? 'Layer' : 'Not in `static layers` of the scene',
-              },
-              layer,
-              s.layers.includes(layer) ? '' : ' ⚠',
-            ),
-            h('span', { class: 'muted' }, String(indices.length)),
+            h('span', { class: 'grow' }, layer),
+            !known &&
+              tip(
+                h('span', { class: 'ms', 'data-icon': 'warning', tabindex: 0, role: 'img' }),
+                'Not in the static layers of the scene',
+              ),
+            h('span', { class: 'count' }, String(indices.length)),
             iconButton(
-              ui.hidden.includes(layer) ? 'eye-closed' : 'eye',
+              ui.hidden.includes(layer) ? 'visibility_off' : 'visibility',
               ui.hidden.includes(layer) ? `Show ${layer}` : `Hide ${layer}`,
               () => {
                 ui.hidden = toggle(ui.hidden, layer);
@@ -1016,7 +1070,7 @@ function buildTree(): void {
               },
             ),
             iconButton(
-              ui.locked.includes(layer) ? 'lock' : 'unlock',
+              ui.locked.includes(layer) ? 'lock' : 'lock_open',
               ui.locked.includes(layer) ? `Unlock ${layer}` : `Lock ${layer}`,
               () => {
                 ui.locked = toggle(ui.locked, layer);
@@ -1047,7 +1101,7 @@ function buildTree(): void {
                   },
                   ondblclick: () => frameSelection(),
                 },
-                icon('symbol-class'),
+                icon('category', { filled: ui.selected.includes(i) }),
                 h(
                   'span',
                   { class: 'grow' },
@@ -1057,14 +1111,14 @@ function buildTree(): void {
                 h('span', { class: 'muted' }, `${Math.round(p.x)}, ${Math.round(p.y)}`),
               );
             }),
-        ),
-      ),
-      objects().length === 0 ? h('p', { class: 'muted' }, 'Nothing placed yet.') : null,
+        );
+      }),
+      objects().length === 0 ? h('p', { class: 'muted small' }, 'Nothing placed yet.') : null,
     ),
   );
 }
 
-/** A number field that commits on change (Enter or leaving it). */
+/** A number field that commits on change (Enter or leaving it); arrows step it. */
 function num(
   key: string,
   label: string,
@@ -1074,19 +1128,16 @@ function num(
 ): HTMLElement {
   return h(
     'label',
-    { class: 'prop' },
-    h('span', { class: 'prop__label' }, label),
-    h('input', {
-      type: 'number',
-      step,
-      'data-key': key,
-      value: Math.round(value * 1000) / 1000,
-      onchange: (e: Event) => {
-        const n = Number((e.target as HTMLInputElement).value);
-        if (Number.isFinite(n)) commit(n);
-      },
-    }),
+    { class: 'tf' },
+    h('span', { class: 'lbl' }, label),
+    numberInput(key, value, (n) => n !== undefined && commit(n), { step }),
   );
+}
+
+/** A text field of the inspector. */
+function text(key: string, label: string, input: HTMLInputElement): HTMLElement {
+  input.dataset.key = key;
+  return h('label', { class: 'tf' }, h('span', { class: 'lbl' }, label), input);
 }
 
 function typeOf(value: unknown): string {
@@ -1105,90 +1156,75 @@ function parseValue(text: string, previous: unknown): unknown {
 
 function buildInspector(): void {
   const s = state!;
-  const focused = document.activeElement as HTMLElement | null;
-  const key = inspector.contains(focused) ? focused?.dataset.key : undefined;
   const selected = ui.selected.filter((i) => objects()[i]);
   const update = (index: number, patch: Partial<Placement>) =>
     edits([{ op: 'update', index, patch }]);
+  const actions = (...items: Node[]) => h('div', { class: 'actions' }, items);
   let body: (Node | null)[];
   if (!s.layout)
-    body = [h('p', { class: 'muted' }, 'The layout file has an error: fix it to edit the scene.')];
+    body = [
+      head('error', 'Layout'),
+      h('p', { class: 'muted small' }, 'The layout file has an error: fix it to edit the scene.'),
+    ];
   else if (selected.length === 0) {
     body = [
-      h('h2', {}, 'Scene'),
+      head('movie', 'Scene'),
       h(
         'p',
-        {},
+        { class: 'small' },
         `World ${s.world.width} × ${s.world.height} · design ${s.resolution.width} × ${s.resolution.height}`,
       ),
       h(
         'p',
-        { class: 'muted' },
+        { class: 'muted small' },
         `${objects().length} placed objects · layers ${s.layers.join(', ')}`,
       ),
-      h('h2', { style: 'margin-top:16px' }, 'Keys'),
+      head('keyboard', 'Keys'),
       h(
         'dl',
         { class: 'keys' },
         ...[
-          ['Click / Shift+click', 'select / add to the selection'],
-          ['Drag on empty space', 'select an area'],
-          ['Arrows (Shift ×10)', 'move by the snap step'],
-          ['Wheel', 'zoom · Space or middle drag: pan'],
-          ['Shift while rotating', 'steps of 15°'],
-          ['Ctrl+D · Ctrl+C/V · Del', 'duplicate · copy/paste · delete'],
-          ['F · 0 · 1', 'frame selection · fit · 100 %'],
-          ['Double-click', "open the object's code"],
+          ['Click, Shift+click', 'Select, add to the selection'],
+          ['Drag on empty space', 'Select an area'],
+          ['Arrows (Shift ×10)', 'Move by the snap step'],
+          ['Wheel', 'Zoom · Space or middle drag: pan'],
+          ['Shift while rotating', 'Steps of 15°'],
+          ['Ctrl+D · Ctrl+C/V · Del', 'Duplicate · copy, paste · delete'],
+          ['F · 0 · 1', 'Frame selection · fit · 100 %'],
+          ['Double-click', "Open the object's code"],
         ].flatMap(([k, d]) => [h('dt', {}, k), h('dd', {}, d)]),
       ),
     ];
   } else if (selected.length > 1) {
     const layers = new Set(selected.map((i) => layerOf(objects()[i]!)));
     body = [
-      h('h2', {}, `${selected.length} objects`),
-      h(
-        'label',
-        { class: 'prop' },
-        h('span', { class: 'prop__label' }, 'Layer'),
-        h(
-          'select',
-          {
-            'data-key': 'layer',
-            onchange: (e: Event) => {
-              const layer = (e.target as HTMLSelectElement).value;
-              edits(
-                selected.map((index) => ({
-                  op: 'update',
-                  index,
-                  patch: { layer: layer === defaultLayer() ? undefined : layer },
-                })),
-              );
-            },
-          },
-          layers.size > 1
-            ? h('option', { value: '', selected: true, disabled: true }, 'mixed')
-            : null,
-          s.layers.map((l) =>
-            h('option', { value: l, selected: layers.size === 1 && layers.has(l) }, l),
+      head('select_all', `${selected.length} objects`),
+      menu({
+        key: 'layer',
+        label: 'Layer',
+        placeholder: 'Mixed',
+        options: s.layers.map((l) => ({ value: l, label: l })),
+        value: layers.size === 1 ? [...layers][0]! : '',
+        onChange: (layer) =>
+          edits(
+            selected.map((index) => ({
+              op: 'update',
+              index,
+              patch: { layer: layer === defaultLayer() ? undefined : layer },
+            })),
           ),
-        ),
-      ),
-      h(
-        'div',
-        { class: 'row', style: 'margin-top:8px' },
-        h(
-          'button',
-          {
-            onclick: () =>
-              duplicate(
-                selected.map((i) => objects()[i]!),
-                Math.max(16, ui.snap * 2),
-              ),
-          },
-          icon('copy'),
+      }),
+      actions(
+        button(
           'Duplicate',
+          () =>
+            duplicate(
+              selected.map((i) => objects()[i]!),
+              Math.max(16, ui.snap * 2),
+            ),
+          { icon: 'content_copy' },
         ),
-        h('button', { class: 'danger', onclick: removeSelected }, icon('trash'), 'Delete'),
+        button('Delete', removeSelected, { icon: 'delete', style: 'danger' }),
       ),
     ];
   } else {
@@ -1199,89 +1235,101 @@ function buildInspector(): void {
     const props = Object.entries(p.props ?? {});
     const setProps = (next: Record<string, unknown>) => update(index, { props: next });
     body = [
-      h('h2', {}, `${p.type} #${index}`),
+      head('category', `${p.type} #${index}`),
       h(
-        'label',
-        { class: 'prop' },
-        h('span', { class: 'prop__label' }, 'Type'),
+        'div',
+        { class: 'stack stack--tight' },
+        menu({
+          key: 'type',
+          label: 'Type',
+          options: types.map((t) => ({ value: t, label: t })),
+          value: p.type,
+          onChange: (type) => update(index, { type }),
+        }),
         h(
-          'select',
-          {
-            'data-key': 'type',
-            onchange: (e: Event) => update(index, { type: (e.target as HTMLSelectElement).value }),
-          },
-          types.map((t) => h('option', { value: t, selected: t === p.type }, t)),
+          'div',
+          { class: 'pair' },
+          num('x', 'X', p.x, (x) => update(index, { x })),
+          num('y', 'Y', p.y, (y) => update(index, { y })),
         ),
-      ),
-      h(
-        'div',
-        { class: 'prop-pair' },
-        num('x', 'X', p.x, (x) => update(index, { x })),
-        num('y', 'Y', p.y, (y) => update(index, { y })),
-      ),
-      h(
-        'div',
-        { class: 'prop-pair' },
-        num('scale-x', 'Scale X', sc.x, (x) => update(index, { scale: scaleValue(x, sc.y) }), 0.1),
-        num('scale-y', 'Scale Y', sc.y, (y) => update(index, { scale: scaleValue(sc.x, y) }), 0.1),
-      ),
-      num('angle', 'Angle °', p.angle ?? 0, (angle) => update(index, { angle }), 1),
-      h(
-        'label',
-        { class: 'prop' },
-        h('span', { class: 'prop__label' }, 'Layer'),
         h(
-          'select',
-          {
-            'data-key': 'layer',
-            onchange: (e: Event) => {
-              const layer = (e.target as HTMLSelectElement).value;
-              update(index, { layer: layer === defaultLayer() ? undefined : layer });
-            },
-          },
-          [...new Set([...s.layers, layerOf(p)])].map((l) =>
-            h('option', { value: l, selected: l === layerOf(p) }, l),
+          'div',
+          { class: 'pair' },
+          num(
+            'scale-x',
+            'Scale X',
+            sc.x,
+            (x) => update(index, { scale: scaleValue(x, sc.y) }),
+            0.1,
+          ),
+          num(
+            'scale-y',
+            'Scale Y',
+            sc.y,
+            (y) => update(index, { scale: scaleValue(sc.x, y) }),
+            0.1,
           ),
         ),
+        h(
+          'div',
+          { class: 'pair' },
+          num('angle', 'Angle °', p.angle ?? 0, (angle) => update(index, { angle }), 1),
+          menu({
+            key: 'layer',
+            label: 'Layer',
+            options: [...new Set([...s.layers, layerOf(p)])].map((l) => ({ value: l, label: l })),
+            value: layerOf(p),
+            onChange: (layer) =>
+              update(index, { layer: layer === defaultLayer() ? undefined : layer }),
+          }),
+        ),
+        text(
+          'tags',
+          'Tags',
+          h('input', {
+            type: 'text',
+            placeholder: 'door-1, enemy',
+            autocomplete: 'off',
+            value: (p.tags ?? []).join(', '),
+            onchange: (e: Event) =>
+              update(index, {
+                tags: (e.target as HTMLInputElement).value
+                  .split(',')
+                  .map((t) => t.trim())
+                  .filter(Boolean),
+              }),
+          }),
+        ),
       ),
-      h(
-        'label',
-        { class: 'prop' },
-        h('span', { class: 'prop__label' }, 'Tags'),
-        h('input', {
-          type: 'text',
-          'data-key': 'tags',
-          placeholder: 'door-1, enemy',
-          value: (p.tags ?? []).join(', '),
-          onchange: (e: Event) =>
-            update(index, {
-              tags: (e.target as HTMLInputElement).value
-                .split(',')
-                .map((t) => t.trim())
-                .filter(Boolean),
-            }),
-        }),
-      ),
-      h('h2', { style: 'margin-top:12px' }, 'Props'),
+      head('tune', 'Props'),
       props.length === 0
-        ? h('p', { class: 'muted' }, 'Props are passed to the object when it spawns.')
+        ? h('p', { class: 'muted small' }, 'Props are passed to the object when it spawns.')
         : null,
       ...props.map(([name, value]) =>
         h(
           'div',
-          { class: 'prop prop--custom' },
-          h('span', { class: 'prop__label', title: name }, name),
-          h('input', {
-            type: 'text',
-            'data-key': `prop:${name}`,
-            value: typeof value === 'string' ? value : JSON.stringify(value),
-            onchange: (e: Event) =>
-              setProps({
-                ...p.props,
-                [name]: parseValue((e.target as HTMLInputElement).value, value),
-              }),
-          }),
-          h('span', { class: 'badge', title: 'Type of the value' }, typeOf(value)),
+          { class: 'prop-custom' },
+          h(
+            'label',
+            { class: 'tf' },
+            h(
+              'span',
+              { class: 'lbl' },
+              tip(h('span', {}, name), name),
+              h('span', { class: 'muted' }, ` · ${typeOf(value)}`),
+            ),
+            h('input', {
+              type: 'text',
+              autocomplete: 'off',
+              'data-key': `prop:${name}`,
+              value: typeof value === 'string' ? value : JSON.stringify(value),
+              onchange: (e: Event) =>
+                setProps({
+                  ...p.props,
+                  [name]: parseValue((e.target as HTMLInputElement).value, value),
+                }),
+            }),
+          ),
           iconButton('close', `Remove ${name}`, () => {
             const next = { ...p.props };
             delete next[name];
@@ -1292,7 +1340,7 @@ function buildInspector(): void {
       h(
         'form',
         {
-          class: 'prop prop--custom',
+          class: 'prop-custom',
           onsubmit: (e: Event) => {
             e.preventDefault();
             const form = e.target as HTMLFormElement;
@@ -1302,56 +1350,52 @@ function buildInspector(): void {
             setProps({ ...p.props, [name]: parseValue(value, undefined) });
           },
         },
-        h('input', { type: 'text', name: 'name', 'data-key': 'new-prop', placeholder: 'name' }),
-        h('input', {
-          type: 'text',
-          name: 'value',
-          'data-key': 'new-value',
-          placeholder: 'value (5, true, "text")',
-        }),
+        h(
+          'div',
+          { class: 'pair' },
+          text('new-prop', 'New prop', h('input', { name: 'name', placeholder: 'speed' })),
+          text('new-value', 'Value', h('input', { name: 'value', placeholder: '5, true, "a"' })),
+        ),
         h(
           'button',
           {
-            class: 'icon-button',
+            class: 'icon-btn st',
             type: 'submit',
-            title: 'Add the prop',
             'aria-label': 'Add the prop',
+            tip: 'Add the prop',
           },
           icon('add'),
         ),
       ),
-      h(
-        'div',
-        { class: 'row', style: 'margin-top:12px' },
-        h(
-          'button',
-          { onclick: () => send('openObject', { type: p.type }) },
-          icon('go-to-file'),
-          'Open code',
-        ),
-        h(
-          'button',
-          { onclick: () => duplicate([p], Math.max(16, ui.snap * 2)) },
-          icon('copy'),
-          'Duplicate',
-        ),
-        h('button', { class: 'danger', onclick: removeSelected }, icon('trash'), 'Delete'),
+      actions(
+        button('Open code', () => send('openObject', { type: p.type }), { icon: 'code' }),
+        button('Duplicate', () => duplicate([p], Math.max(16, ui.snap * 2)), {
+          icon: 'content_copy',
+        }),
+        button('Delete', removeSelected, { icon: 'delete', style: 'danger' }),
       ),
       h(
         'div',
-        { class: 'row', style: 'margin-top:8px' },
-        h('span', { class: 'muted grow' }, 'Spawn and draw order'),
-        iconButton('arrow-down', 'Back (spawned and drawn earlier)', () => reorder(index, -1), {
-          disabled: index === 0,
-        }),
-        iconButton('arrow-up', 'Forward (spawned and drawn later)', () => reorder(index, 1), {
-          disabled: index === objects().length - 1,
-        }),
+        { class: 'toolbar' },
+        h('span', { class: 'muted small grow' }, 'Spawn and draw order'),
+        group(
+          'Order',
+          iconButton(
+            'arrow_downward',
+            'Back (spawned and drawn earlier)',
+            () => reorder(index, -1),
+            { disabled: index === 0 },
+          ),
+          iconButton('arrow_upward', 'Forward (spawned and drawn later)', () => reorder(index, 1), {
+            disabled: index === objects().length - 1,
+          }),
+        ),
       ),
     ];
   }
-  inspector.replaceChildren(...body.filter((n): n is Node => n !== null));
-  if (key) inspector.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus();
+  keepFocus(inspector, () =>
+    inspector.replaceChildren(...body.filter((n): n is Node => n !== null)),
+  );
 }
 
 // ——— States ———
@@ -1371,13 +1415,8 @@ function update(next: SceneEditorState): void {
   errorBox.replaceChildren(
     ...(next.error
       ? [
-          h(
-            'p',
-            { class: 'error' },
-            icon('error'),
-            ` ${next.file} is not a valid layout: ${next.error}`,
-          ),
-          h('button', { onclick: () => send('openText') }, icon('json'), 'Open as JSON'),
+          h('p', {}, icon('error'), `${next.file} is not a valid layout: ${next.error}`),
+          button('Open as JSON', () => send('openText'), { icon: 'data_object' }),
         ]
       : next.live.status === 'error'
         ? [
@@ -1385,9 +1424,9 @@ function update(next: SceneEditorState): void {
               'p',
               { class: 'muted' },
               icon('warning'),
-              ` The game could not draw the scene: ${next.live.error ?? ''}. Objects are drawn from their sprites.`,
+              `The game could not draw the scene: ${next.live.error ?? ''}. Objects are drawn from their sprites.`,
             ),
-            h('button', { onclick: () => send('refresh') }, icon('refresh'), 'Try again'),
+            button('Try again', () => send('refresh'), { icon: 'refresh' }),
           ]
         : []),
   );
@@ -1395,18 +1434,22 @@ function update(next: SceneEditorState): void {
   const none = next.layout && objects().length === 0;
   empty.hidden = !none && !!next.layout;
   empty.replaceChildren(
-    ...(next.layout
-      ? [
-          icon('add'),
-          h(
-            'p',
-            {},
-            next.palette.length
-              ? 'Pick an object on the left, then click the scene to place it.'
-              : 'This game has no objects yet: create one with "Blacklight: New Object".',
-          ),
-        ]
-      : [icon('error'), h('p', {}, 'The layout cannot be read: fix the JSON error above.')]),
+    h(
+      'div',
+      {},
+      ...(next.layout
+        ? [
+            icon('add'),
+            h(
+              'p',
+              {},
+              next.palette.length
+                ? 'Pick an object, then click the scene to place it.'
+                : 'No objects yet: create one with Blacklight: New Object.',
+            ),
+          ]
+        : [icon('error'), h('p', {}, 'The layout cannot be read: fix the JSON error above.')]),
+    ),
   );
   footer.textContent = `${objects().length} objects · world ${next.world.width} × ${next.world.height} · dashed: design area ${next.resolution.width} × ${next.resolution.height}`;
   footer.append(status);

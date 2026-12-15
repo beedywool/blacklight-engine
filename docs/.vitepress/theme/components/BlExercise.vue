@@ -23,9 +23,11 @@ const done = ref(false);
     >
       <template #aside>
         <p v-if="check" class="bl-exercise__status" :class="{ 'is-done': done }" role="status">
-          <span class="bl-exercise__mark" aria-hidden="true">{{ done ? '✓' : '' }}</span>
+          <span class="ms bl-exercise__mark" :class="{ filled: done }" aria-hidden="true">{{
+            done ? 'check_circle' : 'schedule'
+          }}</span>
           <strong>{{ done ? 'Done' : 'Checking' }}</strong>
-          <span>{{ check.goal }}</span>
+          <span class="bl-exercise__goal">{{ check.goal }}</span>
         </p>
         <slot />
       </template>
@@ -37,44 +39,37 @@ const done = ref(false);
 .bl-exercise {
   margin: 24px 0 40px;
 }
+/* A tile on the panel: the check's state, then what it waits for. */
 .bl-exercise__status {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 0 0 16px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: var(--bl-surface-high);
-  color: var(--bl-on-surface-variant);
-  font-size: 14px;
-  transition: background-color 0.3s var(--bl-ease);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--sch);
+  color: var(--on-sv);
+  font-size: 13px;
+  line-height: 1.45;
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
 }
 .bl-exercise__status strong {
-  color: var(--bl-outline);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: 12px;
+  flex: none;
+  color: var(--on-surface);
+  font-weight: 600;
 }
 .bl-exercise__mark {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 2px solid var(--bl-outline);
-  font-size: 12px;
-  line-height: 1;
+  font-size: 20px;
+  color: var(--on-sv);
 }
 .bl-exercise__status.is-done {
-  background: #ffffff;
-  color: #080808;
+  background: var(--pc);
+  color: var(--on-pc);
 }
-.bl-exercise__status.is-done strong {
-  color: #080808;
-}
+.bl-exercise__status.is-done strong,
 .bl-exercise__status.is-done .bl-exercise__mark {
-  border-color: #080808;
-  background: #080808;
-  color: #ffffff;
+  color: var(--on-pc);
 }
 </style>

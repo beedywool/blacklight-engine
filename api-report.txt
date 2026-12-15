@@ -2912,11 +2912,21 @@ function scaffold(options: ScaffoldOptions): string
 class RegistryError extends Error
   constructor(issues: string[])
   readonly issues: string[]
+interface ContentManifest
+  assets?: string
+  engine: string
+  icon?: string
+  object?: string
+  preview?: string
+  template?: string
 interface IndexEntry
   name: string
   official?: boolean
   package: string
   repository?: string
+interface MarketItemName
+  kind: "object" | "assets" | "module" | "template"
+  name: string
 interface ModuleDetail extends ModuleSummary
   versions: Record<string, VersionManifest>
 interface ModuleManifest
@@ -2926,11 +2936,14 @@ interface ModuleManifest
   module: string
   permissions: ("network" | "storage" | "native" | "accounts" | "telemetry")[]
   platforms: ("desktop" | "android" | "web" | "ios")[]
+  preview?: string
 interface ModuleSummary
   dependencies: string[]
   description: string
   engine: string
+  icon?: string
   keywords: string[]
+  kind?: "object" | "assets" | "module" | "template"
   license: string
   name: string
   official: boolean
@@ -2938,7 +2951,9 @@ interface ModuleSummary
   permissions: ("network" | "storage" | "native" | "accounts" | "telemetry")[]
   platforms: ("desktop" | "android" | "web" | "ios")[]
   repository?: string
+  source?: ItemSource
   tarball?: string
+  tier?: MarketTier
   version: string
 interface PackageJson
   [key: string]: unknown
@@ -2952,6 +2967,7 @@ interface PackageJson
   repository?: string | { type?: string; url?: string }
   version?: string
 interface Packument
+  dir?: string
   dist-tags?: { latest?: string }
   name: string
   versions: Record<string, PackageJson>
@@ -2964,16 +2980,26 @@ interface VersionManifest
   permissions: ("network" | "storage" | "native" | "accounts" | "telemetry")[]
   platforms: ("desktop" | "android" | "web" | "ios")[]
   tarball?: string
+type ItemSource = { package: string; type: "npm" } | { ref: string; repo: string; type: "github" }
+type MarketKind = typeof KINDS[number]
+type MarketTier = "official" | "verified" | "community"
 type ModulePermission = typeof PERMISSIONS[number]
 type ModulePlatform = typeof PLATFORMS[number]
 type PackumentSource = (packageName: string) => Promise<Packument | undefined>
 type TarballSource = (packageName: string, version: string) => string | undefined
 const ALLOWED_LICENSES: readonly ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "Zlib", "0BSD", "CC0-1.0"]
+const ASSET_LICENSES: readonly ["CC-BY-4.0"]
+const GITHUB_TOPIC: "blacklight-plugin"
+const KIND_KEYWORDS: Readonly<Record<MarketKind, string>>
+const KINDS: readonly ["module", "assets", "object", "template"]
 const MODULE_NAME: RegExp
 const PERMISSIONS: readonly ["network", "storage", "native", "accounts", "telemetry"]
 const PLATFORMS: readonly ["web", "desktop", "android", "ios"]
 function buildIndex(entriesDir: string, outDir: string, options?: { now?: Date; packument?: PackumentSource; tarball?: TarballSource }): Promise<RegistryIndex>
 function isLicenseAllowed(expression: string): boolean
+function isLicenseAllowedFor(expression: string, kind: "object" | "assets" | "module" | "template"): boolean
+function itemNameOf(packageName: string): MarketItemName | undefined
+function itemOf(manifest: unknown): MarketItemName | undefined
 function localPackuments(dirs: string[]): PackumentSource
 function moduleNameOf(packageName: string): string | undefined
 function npmPackuments(options?: { fetch?: { (input: RequestInfo | URL, init?: RequestInit): Promise<Response>; (input: string | Request | URL, init?: RequestInit): Promise<Response> }; registry?: string }): PackumentSource

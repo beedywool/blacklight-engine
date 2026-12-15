@@ -379,6 +379,22 @@ Install the extension of the release (`code --install-extension blacklight-vscod
 13. **Blacklight: Open Asset Browser**. Expected: thumbnails of every image, `assets/unused.png` marked unused, **Weight per scene** lists the arena's files with sizes.
 14. Every panel in the default dark theme and in a light theme. Expected: the panels keep the BlackLight look (black surface, white focus), text stays readable.
 
+## Blacklight Hub (each desktop OS)
+
+Install the hub of the release (`blacklight-hub-<version>-…` for your system), or run it from the checkout: `pnpm --filter create-blacklight build && pnpm --filter blacklight-hub tauri dev`. Node.js, pnpm and VS Code installed.
+
+1. Start the hub from the Start menu, Launchpad or the desktop entry (not a terminal). Expected: Windows asks to confirm an unsigned app once, macOS needs right-click > Open once; the window opens black with the bulb mark, no white flash. **Settings** > **Tools** shows Node.js, pnpm, Git and VS Code with their versions (nvm's Node found too).
+2. **New project**: name `hub-test`, template **Platformer**, the latest version, **Create**. Expected: the project page opens, `pnpm install` output runs live and ends with **Done**; the folder exists in `~/Blacklight Projects`.
+3. **Start dev server**, then **Open in browser**. Expected: the default browser shows the platformer; **Stop** ends the server (the port no longer answers) and the output says **Stopped**.
+4. **Open in VS Code**. Expected: VS Code opens the folder. **⋮** > **Show folder**: the file manager shows it.
+5. **Plugins** tab: add `http`. Expected: the output ends with Done, `http` is listed and `game.config.ts` has `http: {}`. Remove it: both go.
+6. **Builds** tab: **Web**, then your system. Expected: `dist/web` and the installer appear (**Show folder**); a failing build shows **Failed** with the CLI's message.
+7. **Engine** tab: pick an older release, **Change**, confirm. Expected: `blacklight upgrade` runs, the title shows the new version; change back.
+8. **Add** with the folder of an existing game repository (its root). Expected: the game folder inside it is found and listed; **⋮** > **Remove from the hub** leaves the folder on disk.
+9. Turn the network off and restart the hub. Expected: **Versions** and **Plugins** still list what was read before; **Settings** > **About** says the check failed, no crash.
+10. Close the window while a dev server runs. Expected: the dev server stops with it (its port no longer answers).
+11. With an older hub installed than the latest release. Expected: a badge on **Settings**; **About** says the version is out and **Download** opens the release page in the browser; nothing installs by itself.
+
 ## GitHub: game build workflow and engine release
 
 ### Build workflow of a new game (a GitHub account)

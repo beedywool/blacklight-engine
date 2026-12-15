@@ -1,0 +1,30 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The hub's window: its own commands and task events, nothing else (no file system, shell or dialog access from the page).",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-version",
+    "allow-list-projects",
+    "allow-get-project",
+    "allow-add-project",
+    "allow-remove-project",
+    "allow-templates",
+    "allow-create-project",
+    "allow-open-in-editor",
+    "allow-show-folder",
+    "allow-open-external",
+    "allow-choose-folder",
+    "allow-releases",
+    "allow-registry",
+    "allow-registry-preview",
+    "allow-tools",
+    "allow-settings",
+    "allow-set-settings",
+    "allow-run-task",
+    "allow-stop-task",
+    "allow-tasks"
+  ]
+}

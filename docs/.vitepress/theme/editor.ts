@@ -1,5 +1,5 @@
-// CodeMirror 6 set up for the BlackLight surface: near-black background, grey containers, and a
-// syntax palette with one hue per kind of token (violet keywords, green strings, amber numbers,
+// CodeMirror 6 on the BlackLight roles (theme/style.css): the card surface, its container steps for
+// gutters, selection and tooltips, and a syntax palette with one hue per kind of token (violet keywords, green strings, amber numbers,
 // blue calls, gold types, rose properties, muted italic comments) so code reads faster than the
 // white-on-grey it used to be. Loaded only in the browser (live examples import it on mount).
 import { javascript } from '@codemirror/lang-javascript';
@@ -15,8 +15,8 @@ import { syntaxColors } from './syntax';
 const theme = EditorView.theme(
   {
     '&': {
-      color: syntaxColors.text,
-      backgroundColor: syntaxColors.background,
+      color: 'var(--on-surface)',
+      backgroundColor: 'var(--sc)',
       height: '100%',
       fontSize: '13px',
     },
@@ -24,35 +24,39 @@ const theme = EditorView.theme(
       fontFamily: 'var(--vp-font-family-mono)',
       lineHeight: '1.65',
     },
-    '.cm-content': { caretColor: '#e9edf5' },
-    '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#e9edf5' },
+    '.cm-content': { caretColor: 'var(--primary)' },
+    '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--primary)' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
-      { backgroundColor: '#2c3b55' },
+      { backgroundColor: 'var(--secc)' },
     '.cm-gutters': {
-      backgroundColor: '#0a0c10',
-      color: '#5f6a79',
+      backgroundColor: 'var(--sc)',
+      color: 'var(--outline)',
       border: 'none',
     },
-    '.cm-activeLine': { backgroundColor: '#161a21' },
-    '.cm-activeLineGutter': { backgroundColor: '#161a21', color: syntaxColors.text },
+    '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--sch) 60%, transparent)' },
+    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--on-surface)' },
     // Lines a solution changed, after the solution button applied it.
     '.cm-highlight-line': {
-      backgroundColor: '#18222f',
-      boxShadow: `inset 3px 0 0 ${syntaxColors.call}`,
+      backgroundColor: 'var(--sch)',
+      boxShadow: 'inset 3px 0 0 var(--primary)',
     },
-    '.cm-matchingBracket': { backgroundColor: '#26313f', outline: '1px solid #5f7fb0' },
+    '.cm-matchingBracket': { backgroundColor: 'var(--schh)', outline: '1px solid var(--outline)' },
     '.cm-tooltip': {
-      backgroundColor: '#1d222b',
-      color: '#d6dbe4',
-      border: '1px solid #333b47',
-      borderRadius: '8px',
+      backgroundColor: 'var(--schh)',
+      color: 'var(--on-surface)',
+      border: 'none',
+      borderRadius: '6px',
     },
     '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-      backgroundColor: '#2b3340',
-      color: '#ffffff',
+      backgroundColor: 'var(--secc)',
+      color: 'var(--on-secc)',
     },
-    '.cm-panels': { backgroundColor: '#181c23', color: '#d6dbe4' },
-    '.cm-foldPlaceholder': { backgroundColor: '#2b3340', border: 'none', color: '#c2cbd8' },
+    '.cm-panels': { backgroundColor: 'var(--sch)', color: 'var(--on-surface)' },
+    '.cm-foldPlaceholder': {
+      backgroundColor: 'var(--schh)',
+      border: 'none',
+      color: 'var(--on-sv)',
+    },
   },
   { dark: true },
 );

@@ -15,3 +15,8 @@ packages/vscode/media/codicons/
 packages/vscode/.vscode-test/
 docs/public/runner/
 docs/api/
+
+# Blacklight Hub: Tauri build output and generated files
+packages/hub/src-tauri/target/
+packages/hub/src-tauri/gen/
+packages/hub/src-tauri/resources/

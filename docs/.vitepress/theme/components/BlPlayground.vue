@@ -6,8 +6,10 @@ import { computed, onMounted, ref, shallowRef } from 'vue';
 import type { ProjectFiles, RenderReport } from '../../../runner/protocol';
 import { loadPlaygroundProject } from '../examples';
 import { decodeProject, encodeProject } from '../share';
+import { vTip } from '../tooltip';
 import CodePane from './CodePane.vue';
 import RunnerFrame from './RunnerFrame.vue';
+import StatusChip from './StatusChip.vue';
 
 const DEBOUNCE_MS = 700;
 const starter = shallowRef<ProjectFiles>({});
@@ -25,6 +27,42 @@ const newPath = ref('');
 const shareUrl = ref('');
 const copied = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** Folding rows in and out of the file list (the kit's foldHooks): nothing pops. */
+const FOLD_MS = 240;
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function foldIn(element: Element, done: () => void) {
+  if (reduced()) return done();
+  const height = (element as HTMLElement).offsetHeight;
+  const easing = 'cubic-bezier(0.05, 0.7, 0.1, 1)';
+  element
+    .animate(
+      [
+        { height: '0px', opacity: 0 },
+        { height: `${height}px`, opacity: 1 },
+      ],
+      {
+        duration: FOLD_MS,
+        easing,
+      },
+    )
+    .finished.then(done, done);
+}
+function foldOut(element: Element, done: () => void) {
+  if (reduced()) return done();
+  const height = (element as HTMLElement).offsetHeight;
+  element
+    .animate(
+      [
+        { height: `${height}px`, opacity: 1 },
+        { height: '0px', opacity: 0 },
+      ],
+      {
+        duration: FOLD_MS,
+        easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    )
+    .finished.then(done, done);
+}
 
 const paths = computed(() =>
   Object.keys(files.value).sort((a, b) => {
@@ -141,46 +179,90 @@ onMounted(async () => {
     :data-link-error="linkError || undefined"
   >
     <aside class="bl-play__files" aria-label="Project files">
-      <ul>
+      <h2 class="bl-play__head">
+        <span class="ms" aria-hidden="true">list</span>
+        Files
+      </h2>
+      <TransitionGroup tag="ul" :css="false" @enter="foldIn" @leave="foldOut">
         <li v-for="path in paths" :key="path" :class="{ 'is-active': path === active }">
-          <button type="button" class="bl-play__file" :title="path" @click="active = path">
+          <button
+            v-tip="path"
+            type="button"
+            class="bl-play__file st"
+            data-tip-cut
+            :aria-current="path === active ? 'true' : undefined"
+            @click="active = path"
+          >
             {{ path }}
           </button>
           <button
             v-if="path !== 'game.config.ts'"
+            v-tip="'Delete file'"
             type="button"
-            class="bl-play__remove"
+            class="bl-play__remove icon-btn st"
             :aria-label="`Delete ${path}`"
             @click="removeFile(path)"
           >
-            ×
+            <span class="ms" aria-hidden="true">delete</span>
           </button>
         </li>
-      </ul>
+      </TransitionGroup>
       <form class="bl-play__add" @submit.prevent="addFile">
-        <input
-          v-model="newPath"
-          placeholder="objects/coin/coin.object.ts"
-          aria-label="New file path"
-        />
-        <button type="submit">Add</button>
+        <label class="tf bl-play__new">
+          <span class="lbl">New file</span>
+          <input v-model="newPath" placeholder="objects/coin/coin.object.ts" />
+        </label>
+        <button
+          v-tip="'Add file'"
+          type="submit"
+          class="icon-btn btn-tonal st"
+          aria-label="Add"
+          :disabled="!newPath.trim()"
+        >
+          <span class="ms" aria-hidden="true">add</span>
+        </button>
       </form>
     </aside>
     <section class="bl-play__editor">
       <div class="bl-play__bar">
         <span class="bl-play__path">{{ active }}</span>
-        <span class="bl-play__status" :class="`is-${status}`">{{ status }}</span>
-        <button type="button" @click="runs++">Run again</button>
-        <button type="button" @click="reset">Reset</button>
-        <button type="button" class="is-primary" @click="share">
-          {{ copied ? 'Link copied' : 'Share' }}
-        </button>
+        <StatusChip :status="status" />
+        <div class="bl-play__actions">
+          <button
+            v-tip="'Run again'"
+            type="button"
+            class="icon-btn btn-tonal st"
+            aria-label="Run again"
+            @click="runs++"
+          >
+            <span class="ms" aria-hidden="true">replay</span>
+          </button>
+          <button
+            v-tip="'Reset project'"
+            type="button"
+            class="icon-btn btn-tonal st"
+            aria-label="Reset project"
+            @click="reset"
+          >
+            <span class="ms" aria-hidden="true">refresh</span>
+          </button>
+          <button type="button" class="btn btn-filled st" @click="share">
+            <span class="ms" aria-hidden="true">{{ copied ? 'check' : 'share' }}</span>
+            {{ copied ? 'Link copied' : 'Share' }}
+          </button>
+        </div>
       </div>
       <div v-if="active && isImage(active)" class="bl-play__image">
         <img :src="files[active]" :alt="active" />
-        <label
-          >Replace image <input type="file" accept="image/*" @change="replaceImage(active, $event)"
-        /></label>
+        <label class="btn btn-tonal st bl-play__upload">
+          <span class="ms" aria-hidden="true">upload</span>Replace image
+          <input
+            class="sr-only"
+            type="file"
+            accept="image/*"
+            @change="replaceImage(active, $event)"
+          />
+        </label>
       </div>
       <CodePane
         v-else-if="active"
@@ -197,23 +279,23 @@ onMounted(async () => {
           :files="running"
           mode="project"
           :run="runs"
-          title="Playground preview"
+          label="Playground preview"
           @status="onStatus"
         />
       </div>
       <p v-if="linkError" class="bl-play__error">{{ linkError }}</p>
       <pre v-if="error" class="bl-play__error">{{ error }}</pre>
-      <p v-else class="bl-play__hint">
-        Click the preview to give it the keyboard. The address bar always holds a link to this
-        project.
-      </p>
-      <input
-        class="bl-play__link"
-        :value="shareUrl"
-        readonly
-        aria-label="Link to this project"
-        @focus="($event.target as HTMLInputElement).select()"
-      />
+      <p v-else class="bl-play__hint">Click the preview to give it the keyboard.</p>
+      <label class="tf">
+        <span class="lbl">Link to this project</span>
+        <input
+          class="bl-play__link"
+          :value="shareUrl"
+          readonly
+          aria-label="Link to this project"
+          @focus="($event.target as HTMLInputElement).select()"
+        />
+      </label>
     </section>
   </div>
 </template>
@@ -221,36 +303,65 @@ onMounted(async () => {
 <style scoped>
 .bl-play {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
-  height: calc(100vh - var(--vp-nav-height) - 48px);
+  grid-template-columns: 260px minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  height: calc(100vh - var(--vp-nav-height) - 40px);
   min-height: 560px;
   padding: 16px 24px 24px;
 }
 @media (max-width: 1100px) {
   .bl-play {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     height: auto;
   }
   .bl-play__editor {
     height: 480px;
   }
+  .bl-play__files ul {
+    max-height: 280px;
+  }
+}
+@media (max-width: 760px) {
+  .bl-play {
+    padding: 16px 16px 96px;
+  }
+}
+.bl-play__files,
+.bl-play__editor {
+  align-self: stretch;
 }
 .bl-play__files,
 .bl-play__editor,
 .bl-play__preview {
   min-height: 0;
-  border-radius: 20px;
-  background: var(--bl-surface-container);
+  border-radius: 28px;
+  background: var(--sc);
   overflow: hidden;
 }
 .bl-play__files {
   display: flex;
   flex-direction: column;
-  padding: 12px 8px;
+  gap: 12px;
+  padding: 20px 12px 12px;
+}
+.bl-play__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0 10px;
+  border: none;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
 }
 .bl-play__files ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   flex: 1;
+  min-height: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -258,67 +369,45 @@ onMounted(async () => {
 }
 .bl-play__files li {
   display: flex;
-  border-radius: 12px;
+  align-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 20px;
+  transition: background-color 0.2s var(--ease);
 }
 .bl-play__files li.is-active {
-  background: var(--bl-primary-container);
+  background: var(--secc);
 }
 .bl-play__file {
   flex: 1;
   min-width: 0;
-  padding: 4px 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 20px;
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 13px var(--vp-font-family-mono);
-  color: var(--bl-on-surface-variant);
+  color: var(--on-sv);
 }
 li.is-active .bl-play__file {
-  color: #ffffff;
+  color: var(--on-secc);
+  font-weight: 600;
 }
-.bl-play__remove {
-  padding: 0 10px;
-  color: var(--bl-outline);
-}
-.bl-play__remove:hover {
-  color: #ffffff;
+li.is-active .bl-play__remove {
+  color: var(--on-secc);
 }
 .bl-play__add {
   display: flex;
-  gap: 4px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 8px;
 }
-.bl-play__add input {
+.bl-play__new {
   flex: 1;
 }
-.bl-play__add input,
-.bl-play__link {
-  min-width: 0;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--bl-surface);
-  border: 1px solid var(--bl-outline-variant);
-  color: var(--bl-on-surface);
-  font: 12px var(--vp-font-family-mono);
-}
-.bl-play__add button,
-.bl-play__bar button {
-  padding: 2px 14px;
-  border-radius: 999px;
-  background: var(--bl-primary-container);
-  color: var(--bl-on-surface);
-  font-size: 13px;
-  font-weight: 600;
-  transition: background-color 0.2s var(--bl-ease);
-}
-.bl-play__bar button:hover,
-.bl-play__add button:hover {
-  background: var(--bl-surface-highest);
-}
-.bl-play__bar button.is-primary {
-  background: #ffffff;
-  color: #080808;
+.bl-play__new input {
+  font: 13px var(--vp-font-family-mono);
 }
 .bl-play__editor {
   display: flex;
@@ -327,29 +416,24 @@ li.is-active .bl-play__file {
 .bl-play__bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--bl-surface-high);
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 12px 12px 22px;
+  border-bottom: 1px solid var(--sch);
 }
 .bl-play__path {
-  flex: 1;
+  flex: 1 1 120px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 13px var(--vp-font-family-mono);
+  font: 500 13px var(--vp-font-family-mono);
 }
-.bl-play__status {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--bl-outline);
-}
-.bl-play__status.is-running {
-  color: #ffffff;
-}
-.bl-play__status.is-error {
-  color: #f2b8b5;
+.bl-play__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .bl-play__code {
   flex: 1;
@@ -358,14 +442,22 @@ li.is-active .bl-play__file {
   display: grid;
   gap: 16px;
   place-items: center;
+  align-content: center;
   flex: 1;
   padding: 24px;
-  font-size: 14px;
 }
 .bl-play__image img {
   min-width: 128px;
+  border-radius: 12px;
   image-rendering: pixelated;
-  background: repeating-conic-gradient(#222 0 25%, #181818 0 50%) 0 0 / 16px 16px;
+  background: repeating-conic-gradient(var(--sch) 0 25%, var(--sc) 0 50%) 0 0 / 16px 16px;
+}
+.bl-play__upload {
+  cursor: pointer;
+}
+.bl-play__upload:focus-within {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
 }
 .bl-play__preview {
   display: flex;
@@ -375,23 +467,28 @@ li.is-active .bl-play__file {
 }
 .bl-play__frame {
   aspect-ratio: 16 / 9;
-  border-radius: 12px;
+  border-radius: 16px;
   overflow: hidden;
-  background: var(--bl-surface);
+  background: var(--scc);
 }
 .bl-play__hint {
   margin: 0;
-  font-size: 14px;
-  color: var(--bl-on-surface-variant);
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--on-sv);
+}
+.bl-play__link {
+  font: 13px var(--vp-font-family-mono);
+  text-overflow: ellipsis;
 }
 .bl-play__error {
   margin: 0;
-  padding: 8px 12px;
+  padding: 10px 14px;
   max-height: 40%;
   overflow: auto;
   border-radius: 12px;
-  background: #8c1d18;
-  color: #f9dedc;
+  background: var(--ec);
+  color: var(--on-ec);
   font: 13px/1.5 var(--vp-font-family-mono);
   white-space: pre-wrap;
 }

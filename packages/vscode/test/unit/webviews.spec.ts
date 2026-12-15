@@ -58,6 +58,49 @@ function change(element: Element | null | undefined, value: string): void {
 const button = (app: HTMLElement, text: string) =>
   [...app.querySelectorAll('button')].find((b) => b.textContent === text);
 
+/** The control with this `data-key`: a menu (combobox) or a segmented group (radiogroup). */
+function control(app: HTMLElement, key: string): HTMLElement {
+  const element = app.querySelector<HTMLElement>(`[data-key="${key}"]`);
+  if (!element) throw new Error(`no control ${key}`);
+  return element;
+}
+
+/** Values a menu or a segmented group offers (a menu is opened, read, and closed). */
+function options(app: HTMLElement, key: string): string[] {
+  const element = control(app, key);
+  if (element.getAttribute('role') === 'radiogroup')
+    return [...element.querySelectorAll<HTMLElement>('[data-value]')].map((o) => o.dataset.value!);
+  click(element);
+  const values = [
+    ...document.querySelectorAll<HTMLElement>(
+      `#${element.getAttribute('aria-controls')} [role="option"]`,
+    ),
+  ].map((o) => o.dataset.value!);
+  element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  return values;
+}
+
+/** Picks a value the way people do: opens the menu and clicks the option, or clicks the segment. */
+function pick(app: HTMLElement, key: string, value: string): void {
+  const element = control(app, key);
+  if (element.getAttribute('role') === 'radiogroup')
+    return click(element.querySelector(`[data-value="${value}"]`));
+  expect(element.getAttribute('role')).toBe('combobox');
+  click(element);
+  expect(element.getAttribute('aria-expanded')).toBe('true');
+  click(
+    document.querySelector(
+      `#${element.getAttribute('aria-controls')} [role="option"][data-value="${value}"]`,
+    ),
+  );
+}
+
+/** Browser controls the BlackLight look replaces: none may be left in a page. */
+function noBrowserControls(app: HTMLElement): void {
+  expect(app.querySelectorAll('select, details, input[type="checkbox"]')).toHaveLength(0);
+  expect([...app.querySelectorAll('[title]')].filter((e) => e.tagName !== 'IFRAME')).toEqual([]);
+}
+
 describe('webview pages', () => {
   it('animation editor', async () => {
     const app = await page('animation', {
@@ -104,6 +147,15 @@ describe('webview pages', () => {
       key: 'events',
       value: { 1: 'step', 3: ['step', 'dust'] },
     });
+    // Switches in place of checkboxes, a menu in place of <select>.
+    click(app.querySelector('[data-key="idle.loop"]'));
+    expect(posted.at(-1)).toEqual({ type: 'set', animation: 'idle', key: 'loop', value: false });
+    expect(options(app, 'idle.next')).toEqual(['', 'run']);
+    pick(app, 'idle.next', 'run');
+    expect(posted.at(-1)).toEqual({ type: 'set', animation: 'idle', key: 'next', value: 'run' });
+    pick(document.getElementById('app')!, 'default', 'run');
+    expect(posted.at(-1)).toEqual({ type: 'set', key: 'default', value: 'run' });
+    noBrowserControls(document.getElementById('app')!);
   });
 
   it('sprite-sheet slicer', async () => {
@@ -118,8 +170,10 @@ describe('webview pages', () => {
     expect(app.textContent).toContain('64 × 16 px');
     change(app.querySelector('[data-key="width"]'), '32');
     expect(posted.at(-1)).toEqual({ type: 'grid', width: 32, height: 16, spacing: 0 });
+    click(app.querySelector('[data-key="rename"]'));
     click(button(app, 'Save'));
-    expect(posted.at(-1)).toMatchObject({ type: 'save', fps: 10, rename: true });
+    expect(posted.at(-1)).toMatchObject({ type: 'save', fps: 10, rename: false });
+    noBrowserControls(app);
   });
 
   it('scene editor', async () => {
@@ -136,8 +190,9 @@ describe('webview pages', () => {
     expect(app.textContent).toContain('Scene arena');
     expect(app.textContent).toContain('1 objects');
     expect(app.querySelector('.tree-row[data-index="0"]')?.textContent).toContain('Hero');
-    click([...app.querySelectorAll('.list__item')].find((e) => e.textContent?.includes('Hero')));
+    click([...app.querySelectorAll('.item')].find((e) => e.textContent?.includes('Hero')));
     expect(document.getElementById('app')!.textContent).toContain('Click the scene to place Hero');
+    noBrowserControls(app);
     // Without a dev server the editor still works, and offers to start one.
     click(button(app, 'Start dev server'));
     expect(posted.at(-1)).toEqual({ type: 'startDevServer' });
@@ -190,7 +245,7 @@ describe('webview pages', () => {
     expect(posted.at(-1)).toMatchObject({
       edits: [{ patch: { props: { speed: 5, name: '12' } } }],
     });
-    click(app.querySelector('button[title^="Forward"]'));
+    click(app.querySelector('button[aria-label^="Forward"]'));
     expect(posted.at(-1)).toEqual({ type: 'edits', edits: [{ op: 'order', index: 0, to: 1 }] });
     click(app.querySelector('.tree-row[data-index="0"]'));
     // Shift+click adds to the selection; Delete removes both in one edit (one undo step).
@@ -198,6 +253,16 @@ describe('webview pages', () => {
       .querySelector('.tree-row[data-index="1"]')!
       .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     expect(app.querySelector('.scene-inspector h2')?.textContent).toBe('2 objects');
+    // Two layers in the selection: the menu says so, and the layer picked goes to both.
+    expect(app.querySelector('[data-key="layer"] .val')?.textContent).toBe('Mixed');
+    pick(app, 'layer', 'main');
+    expect(posted.at(-1)).toEqual({
+      type: 'edits',
+      edits: [
+        { op: 'update', index: 0, patch: { layer: undefined } },
+        { op: 'update', index: 1, patch: { layer: undefined } },
+      ],
+    });
     app
       .querySelector('canvas')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
@@ -208,8 +273,10 @@ describe('webview pages', () => {
         { op: 'remove', index: 0 },
       ],
     });
-    click(app.querySelector('button[title^="Undo"]'));
+    click(app.querySelector('button[aria-label^="Undo"]'));
     expect(posted.at(-1)).toEqual({ type: 'undo' });
+    pick(app, 'snap', '16');
+    expect(app.querySelector<HTMLButtonElement>('[data-key="snap"]')!.value).toBe('16');
   });
 
   it('scene editor says what is wrong with a broken layout', async () => {
@@ -247,7 +314,7 @@ describe('webview pages', () => {
         step: { to: '.title', keyframes: { opacity: [0, 1] }, duration: 0.5 },
       },
     });
-    click(button(app, '+ Label'));
+    click(button(app, 'Add label'));
     expect(posted.at(-1)).toMatchObject({
       type: 'edit',
       edit: { op: 'add', step: { label: 'label-1' } },
@@ -277,25 +344,26 @@ describe('webview pages', () => {
     expect(app.querySelector('iframe')?.getAttribute('src')).toBe(
       'http://localhost:5371/?blacklight-client=preview-1',
     );
-    click([...app.querySelectorAll('.list__item')].find((e) => e.textContent?.includes('Quit')));
+    click([...app.querySelectorAll('.item')].find((e) => e.textContent?.includes('Quit')));
     expect(posted.at(-1)).toEqual({ type: 'focus', index: 1 });
-    change(app.querySelector('[data-key="variant"]'), 'paused');
+    pick(app, 'variant', 'paused');
     expect(posted.at(-1)).toEqual({ type: 'variant', variant: 'paused' });
-    change(app.querySelector('[data-key="theme"]'), 'persona');
+    pick(app, 'theme', 'persona');
     expect(posted.at(-1)).toEqual({ type: 'theme', theme: 'persona' });
+    noBrowserControls(app);
     // The frame renders at the device size, scaled to the stage.
-    change(app.querySelector('[data-key="device"]'), 'phone');
+    pick(app, 'device', 'phone');
     expect(app.querySelector('iframe')!.style.width).toBe('844px');
     expect(app.querySelector('iframe')!.style.height).toBe('390px');
     // Zoom: the menu, its buttons, Ctrl + wheel over the stage and the gestures the game page hands over.
     const frame = app.querySelector('iframe')!;
     const scale = () => Number(app.querySelector<HTMLElement>('.preview-device')!.dataset.scale);
-    change(app.querySelector('[data-key="zoom"]'), '1');
+    pick(app, 'zoom', '1');
     expect(frame.style.transform).toBe('scale(1)');
-    click(app.querySelector('[title^="Zoom in"]'));
+    click(app.querySelector('[aria-label^="Zoom in"]'));
     expect(scale()).toBe(1.25);
-    click(app.querySelector('[title^="Zoom out"]'));
-    click(app.querySelector('[title^="Zoom out"]'));
+    click(app.querySelector('[aria-label^="Zoom out"]'));
+    click(app.querySelector('[aria-label^="Zoom out"]'));
     expect(scale()).toBe(0.75);
     const stage = app.querySelector('.preview-stage')!;
     // happy-dom's WheelEvent has no modifier keys: set Ctrl on the event itself.
@@ -306,7 +374,7 @@ describe('webview pages', () => {
     };
     wheel(true);
     expect(scale()).toBeCloseTo(0.75 * Math.exp(0.2), 2);
-    expect(app.querySelector<HTMLSelectElement>('[data-key="zoom"]')!.value).toBe(String(scale()));
+    expect(app.querySelector<HTMLButtonElement>('[data-key="zoom"]')!.value).toBe(String(scale()));
     wheel(false);
     expect(scale()).toBeCloseTo(0.75 * Math.exp(0.2), 2);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', ctrlKey: true }));
@@ -320,7 +388,8 @@ describe('webview pages', () => {
     // Only the frame may zoom the panel.
     fromFrame({ type: 'blacklight-preview-zoom', key: 'reset' }, window);
     expect(scale()).toBeCloseTo(1.25 * Math.exp(-0.2), 2);
-    change(app.querySelector('[data-key="zoom"]'), 'fit');
+    pick(app, 'zoom', 'fit');
+    expect(app.querySelector<HTMLButtonElement>('[data-key="zoom"]')!.value).toBe('fit');
   });
 
   it("UI preview of a scene's screen: shown in its scene, or alone on request", async () => {
@@ -345,7 +414,7 @@ describe('webview pages', () => {
     // The scene gives the props: no variant to pick, and the card says where they come from.
     expect(app.querySelector('[data-key="variant"]')).toBeNull();
     expect(app.textContent).toContain('The scene battle opened the component with its own props');
-    change(app.querySelector('[data-key="mode"]'), 'alone');
+    pick(app, 'mode', 'alone');
     expect(posted.at(-1)).toEqual({ type: 'mode', mode: 'alone' });
   });
 
@@ -373,7 +442,7 @@ describe('webview pages', () => {
     expect(app.textContent).toContain('goto() does nothing in a preview');
     expect(app.textContent).not.toContain('Props');
     expect(app.querySelector('[data-key="device"]')).not.toBeNull();
-    click([...app.querySelectorAll('.list__item')].find((e) => e.textContent?.includes('Attack')));
+    click([...app.querySelectorAll('.item')].find((e) => e.textContent?.includes('Attack')));
     expect(posted.at(-1)).toEqual({ type: 'focus', index: 0 });
   });
 
@@ -460,19 +529,16 @@ describe('webview pages', () => {
       resolution: { width: 1920, height: 1080 },
       devServer: 'running',
     });
-    const background = app.querySelector('select[data-key="background"]') as HTMLSelectElement;
-    expect([...background.options].map((o) => o.value)).toEqual(['checker', 'white', 'black']);
-    change(background, 'white');
+    expect(options(app, 'background')).toEqual(['checker', 'white', 'black']);
+    pick(app, 'background', 'white');
     expect(posted.at(-1)).toEqual({ type: 'background', background: 'white' });
 
-    const mobile = app.querySelector('button[aria-pressed]') as HTMLButtonElement;
+    const mobile = app.querySelector('button[aria-label^="Mobile view"]') as HTMLButtonElement;
     expect(mobile.getAttribute('aria-pressed')).toBe('false');
     click(mobile);
     expect(posted.at(-1)).toEqual({ type: 'touch', touch: true });
     // The mobile view takes a phone's size.
-    expect((app.querySelector('select[data-key="device"]') as HTMLSelectElement).value).toBe(
-      'phone',
-    );
+    expect(app.querySelector<HTMLButtonElement>('[data-key="device"]')!.value).toBe('phone');
   });
 
   it('UI preview keeps its frame attached across states (a detached iframe reloads the game)', async () => {
@@ -521,6 +587,8 @@ describe('webview pages', () => {
         { path: 'name', label: 'Name', type: 'string', required: true, description: '' },
         { path: 'resolution.width', label: 'Width', type: 'number', description: '' },
         { path: 'input.actions', label: 'Input actions', type: 'actions', description: '' },
+        { path: 'entry', label: 'First scene', type: 'scene', description: '' },
+        { path: 'pauseOnBlur', label: 'Pause on blur', type: 'boolean', description: '' },
       ],
       values: { name: 'Game', 'resolution.width': 320, 'input.actions': { fire: ['KeyF'] } },
       computed: [],
@@ -534,6 +602,12 @@ describe('webview pages', () => {
       path: 'input.actions',
       value: { fire: ['KeyF', 'Pad:RT'] },
     });
+    expect(options(app, 'entry')).toEqual(['', 'arena']);
+    pick(app, 'entry', 'arena');
+    expect(posted.at(-1)).toEqual({ type: 'set', path: 'entry', value: 'arena' });
+    pick(app, 'pauseOnBlur', 'false');
+    expect(posted.at(-1)).toEqual({ type: 'set', path: 'pauseOnBlur', value: false });
+    noBrowserControls(app);
   });
 
   it('asset browser', async () => {
@@ -561,11 +635,107 @@ describe('webview pages', () => {
       thumbnails: { 'assets/a.png': 'a.png' },
     });
     expect(app.querySelectorAll('.thumb')).toHaveLength(2);
-    expect(app.querySelectorAll('.badge--warn')).toHaveLength(1);
+    expect(app.querySelectorAll('.chip.tone-warn')).toHaveLength(1);
+    noBrowserControls(app);
     click(app.querySelector('.thumb'));
     expect(posted.at(-1)).toEqual({ type: 'open', path: 'assets/a.png' });
     click(button(app, 'Weight per scene'));
-    expect(document.getElementById('app')!.textContent).toContain('2.0 KB');
+    const scenes = document.getElementById('app')!;
+    expect(scenes.textContent).toContain('2.0 KB');
+    // The file list folds open in place of a <details>.
+    const fold = scenes.querySelector<HTMLElement>('.expand')!;
+    const head = fold.querySelector('.head')!;
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(fold.querySelector<HTMLElement>('.body')!.inert).toBe(true);
+    click(head);
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+    expect(fold.classList.contains('open')).toBe(true);
+    click([...scenes.querySelectorAll('.item')].find((e) => e.textContent?.includes('a.png')));
+    expect(posted.at(-1)).toEqual({ type: 'open', path: 'assets/a.png' });
+    noBrowserControls(scenes);
+  });
+});
+
+describe('controls', () => {
+  const config = {
+    file: 'game.config.ts',
+    fields: [
+      { path: 'entry', label: 'First scene', type: 'scene', required: true, description: '' },
+    ],
+    values: { entry: 'title' },
+    computed: [],
+    scenes: ['title', 'arena', 'bonus'],
+  };
+  const key = (target: Element, name: string) => {
+    const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  it('menu: arrows move, Enter picks, Escape closes only the menu', async () => {
+    const app = await page('config', config);
+    const menu = control(app, 'entry');
+    expect(menu.getAttribute('aria-label')).toBe('First scene');
+    key(menu, 'ArrowDown');
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    // The chosen option is active first and marked; the list is the menu's own.
+    const list = document.getElementById(menu.getAttribute('aria-controls')!)!;
+    expect(list.getAttribute('role')).toBe('listbox');
+    expect(list.querySelector('.active')?.getAttribute('data-value')).toBe('title');
+    expect(list.querySelector('[aria-selected="true"]')?.getAttribute('data-value')).toBe('title');
+    key(menu, 'ArrowDown');
+    expect(menu.getAttribute('aria-activedescendant')).toBe(list.querySelector('.active')!.id);
+    // Escape closes the menu and stops there: the editor around it never sees it.
+    const outer = vi.fn();
+    document.body.addEventListener('keydown', outer);
+    key(menu, 'Escape');
+    document.body.removeEventListener('keydown', outer);
+    expect(outer).not.toHaveBeenCalled();
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    const before = posted.length;
+    key(menu, 'Enter');
+    key(menu, 'End');
+    key(menu, 'Enter');
+    expect(posted.slice(before)).toEqual([{ type: 'set', path: 'entry', value: 'bonus' }]);
+    // Letters jump to the next option starting with them.
+    key(menu, 'ArrowDown');
+    key(menu, 'a');
+    key(menu, ' ');
+    expect(posted.at(-1)).toEqual({ type: 'set', path: 'entry', value: 'arena' });
+  });
+
+  it('menu closes on a press outside it, without picking', async () => {
+    const app = await page('config', config);
+    const menu = control(app, 'entry');
+    click(menu);
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(posted).toEqual([{ type: 'ready' }]);
+  });
+
+  it('icon buttons are named by their tooltip, never by a title', async () => {
+    const { iconButton, tip, h } = await import('../../webview/common');
+    const zoom = iconButton('zoom_in', 'Zoom in', () => {});
+    expect(zoom.getAttribute('aria-label')).toBe('Zoom in');
+    expect(zoom.dataset.tip).toBe('Zoom in');
+    expect(zoom.hasAttribute('title')).toBe(false);
+    // The icon's name is drawn by CSS: it is not part of the text people read.
+    expect(zoom.textContent).toBe('');
+    // A button with a label keeps its label as its name; the tip is an extra hint.
+    const labelled = tip(h('button', {}, 'Create'), 'Writes the file.');
+    expect(labelled.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('errors from the extension show in the snackbar', async () => {
+    await page('config', config);
+    window.dispatchEvent(
+      new MessageEvent('message', { data: { type: 'error', message: 'The file is read-only.' } }),
+    );
+    const snackbar = document.querySelector('.snackbar')!;
+    expect(snackbar.textContent).toContain('The file is read-only.');
+    expect(snackbar.classList.contains('visible')).toBe(true);
+    expect(snackbar.classList.contains('error')).toBe(true);
   });
 });
 

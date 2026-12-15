@@ -18,8 +18,10 @@ import type { ProjectFiles, RenderReport } from '../../../runner/protocol';
 import type { Check } from '../../../examples/tutorials/check';
 import { changedLineNumbers } from '../diff';
 import { loadExample } from '../examples';
+import { vTip } from '../tooltip';
 import CodePane from './CodePane.vue';
 import RunnerFrame from './RunnerFrame.vue';
+import StatusChip from './StatusChip.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -245,10 +247,8 @@ onBeforeUnmount(() => {
     :data-keys="check?.keys?.join(' ')"
   >
     <div class="bl-live__bar">
-      <span class="bl-live__status" :class="`is-${status}`">{{
-        status === 'idle' ? 'paused' : status
-      }}</span>
-      <button type="button" class="bl-live__open" aria-haspopup="dialog" @click="showCode">
+      <StatusChip :status="status" />
+      <button type="button" class="bl-live__open btn btn-filled st" @click="showCode">
         {{ openLabel }}
       </button>
     </div>
@@ -259,10 +259,10 @@ onBeforeUnmount(() => {
         :files="running"
         mode="example"
         :run="runs"
-        :title="`Preview of ${src}`"
+        :label="`Preview of ${src}`"
         @status="onStatus"
       />
-      <p v-else-if="!open" class="bl-live__placeholder">Preview starts when visible</p>
+      <p v-else-if="!open" class="bl-live__placeholder">Starts when you scroll to it.</p>
     </div>
     <figcaption v-if="error || hint" class="bl-live__caption">
       <pre v-if="error" class="bl-live__error">{{ error }}</pre>
@@ -271,165 +271,150 @@ onBeforeUnmount(() => {
   </figure>
 
   <Teleport to="body">
-    <div
-      v-if="open"
-      ref="dialog"
-      class="bl-dialog"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="`Code of ${src}`"
-      tabindex="-1"
-      :data-status="status"
-      :data-lit="report?.lit"
-      :data-error="error || undefined"
-      :data-run="started"
-      :data-solution="showingSolution || undefined"
-      :data-done="check ? String(done) : undefined"
-    >
-      <header class="bl-dialog__bar">
-        <span class="bl-dialog__title">{{ src }}</span>
-        <span class="bl-dialog__status" :class="`is-${status}`">{{ status }}</span>
-        <div class="bl-dialog__actions">
-          <button v-if="changed" type="button" class="bl-dialog__button" @click="reset">
-            Reset
-          </button>
-          <button type="button" class="bl-dialog__button" @click="runs++">Run again</button>
-          <button type="button" class="bl-dialog__close" aria-label="Close" @click="closeCode">
-            ×
-          </button>
-        </div>
-      </header>
-      <div class="bl-dialog__body">
-        <section class="bl-dialog__editor" aria-label="Code">
-          <div class="bl-dialog__tabs" role="tablist">
+    <Transition name="bl-dialog">
+      <div
+        v-if="open"
+        ref="dialog"
+        class="bl-dialog"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`Code of ${src}`"
+        tabindex="-1"
+        :data-status="status"
+        :data-lit="report?.lit"
+        :data-error="error || undefined"
+        :data-run="started"
+        :data-solution="showingSolution || undefined"
+        :data-done="check ? String(done) : undefined"
+      >
+        <header class="bl-dialog__bar">
+          <span class="bl-dialog__title">{{ src }}</span>
+          <StatusChip :status="status" />
+          <div class="bl-dialog__actions">
+            <button v-if="changed" type="button" class="btn btn-tonal st" @click="reset">
+              <span class="ms" aria-hidden="true">refresh</span>Reset
+            </button>
+            <button type="button" class="btn btn-tonal st" @click="runs++">
+              <span class="ms" aria-hidden="true">replay</span>Run again
+            </button>
             <button
-              v-for="path in editable"
-              :key="path"
+              v-tip="'Close'"
               type="button"
-              role="tab"
-              class="bl-dialog__tab"
-              :aria-selected="path === active"
-              @click="active = path"
+              class="close-btn st"
+              aria-label="Close"
+              @click="closeCode"
             >
-              {{ path }}
+              <span class="ms" aria-hidden="true">close</span>
             </button>
           </div>
-          <CodePane
-            v-if="running"
-            class="bl-dialog__code"
-            :path="active"
-            :text="(files ?? running)[active] ?? ''"
-            :highlight="highlight"
-            @change="onChange"
-          />
-        </section>
-        <section class="bl-dialog__side">
-          <div class="bl-dialog__preview bl-preview">
-            <RunnerFrame
-              v-if="running"
-              ref="dialogRunner"
-              :files="running"
-              mode="example"
-              :run="runs"
-              :title="`Preview of ${src}`"
-              @status="onStatus"
-            />
-          </div>
-          <div v-if="hasPanel" class="bl-dialog__panel vp-doc">
-            <slot v-if="slots.aside" name="aside" />
-            <p v-else class="bl-dialog__hint">{{ hint }}</p>
-            <div v-if="solution" class="bl-dialog__solution">
+        </header>
+        <div class="bl-dialog__body">
+          <section class="bl-dialog__editor" aria-label="Code">
+            <div class="bl-dialog__tabs segmented sm" role="tablist" aria-label="Files">
               <button
+                v-for="path in editable"
+                :key="path"
                 type="button"
-                class="bl-dialog__solution-button"
-                :class="{ 'is-revert': showingSolution }"
-                @click="toggleSolution"
+                role="tab"
+                class="bl-dialog__tab st"
+                :class="{ on: path === active }"
+                :aria-selected="path === active"
+                @click="active = path"
               >
-                {{ showingSolution ? 'Revert' : 'Solution' }}
+                {{ path }}
               </button>
             </div>
-          </div>
-          <pre v-if="error" class="bl-dialog__error">{{ error }}</pre>
-        </section>
+            <CodePane
+              v-if="running"
+              class="bl-dialog__code"
+              :path="active"
+              :text="(files ?? running)[active] ?? ''"
+              :highlight="highlight"
+              @change="onChange"
+            />
+          </section>
+          <section class="bl-dialog__side">
+            <div class="bl-dialog__preview bl-preview">
+              <RunnerFrame
+                v-if="running"
+                ref="dialogRunner"
+                :files="running"
+                mode="example"
+                :run="runs"
+                :label="`Preview of ${src}`"
+                @status="onStatus"
+              />
+            </div>
+            <div v-if="hasPanel" class="bl-dialog__panel vp-doc">
+              <slot v-if="slots.aside" name="aside" />
+              <p v-else class="bl-dialog__hint">{{ hint }}</p>
+              <div v-if="solution" class="bl-dialog__solution">
+                <button
+                  type="button"
+                  class="bl-dialog__solution-button btn st"
+                  :class="showingSolution ? 'btn-tonal is-revert' : 'btn-filled'"
+                  @click="toggleSolution"
+                >
+                  <span class="ms" aria-hidden="true">{{
+                    showingSolution ? 'undo' : 'check'
+                  }}</span>
+                  {{ showingSolution ? 'Revert' : 'Solution' }}
+                </button>
+              </div>
+            </div>
+            <pre v-if="error" class="bl-dialog__error">{{ error }}</pre>
+          </section>
+        </div>
       </div>
-    </div>
+    </Transition>
   </Teleport>
 </template>
 
 <style scoped>
-/* The card in the page: the preview, its state, and the way into the code. */
+/* The card in the page: its state, the way into the code, then the preview. */
 .bl-live {
   container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   margin: 24px 0;
-  border-radius: 20px;
-  background: var(--bl-surface-container);
-  overflow: hidden;
+  padding: 12px;
+  border-radius: 28px;
+  background: var(--sc);
 }
 .bl-live__bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  background: var(--bl-surface-high);
-}
-.bl-live__status,
-.bl-dialog__status {
-  flex: 1;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--bl-outline);
-}
-.bl-live__status.is-running,
-.bl-dialog__status.is-running {
-  color: #ffffff;
-}
-.bl-live__status.is-error,
-.bl-dialog__status.is-error {
-  color: #f2b8b5;
-}
-.bl-live__open,
-.bl-dialog__button,
-.bl-dialog__tab,
-.bl-dialog__close {
-  border-radius: 999px;
-  padding: 2px 14px;
-  font-size: 13px;
-  color: var(--bl-on-surface-variant);
-  transition: background-color 0.2s var(--bl-ease);
-}
-.bl-live__open {
-  background: #ffffff;
-  color: #080808;
-  font-weight: 600;
-}
-.bl-live__open:hover {
-  background: #e6e6e6;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 6px;
 }
 .bl-live__preview {
   aspect-ratio: 16 / 9;
-  background: var(--bl-surface);
+  border-radius: 16px;
+  background: var(--scc);
+  overflow: hidden;
 }
 .bl-live__placeholder {
   display: grid;
   place-items: center;
   height: 100%;
   margin: 0;
-  color: var(--bl-outline);
-  font-size: 14px;
+  color: var(--on-sv);
+  font-size: 13px;
 }
 .bl-live__caption {
-  padding: 8px 16px 12px;
-  font-size: 14px;
-  color: var(--bl-on-surface-variant);
+  padding: 0 6px 4px;
+  font-size: 13px;
+  color: var(--on-sv);
 }
 .bl-live__error,
 .bl-dialog__error {
   margin: 0;
-  padding: 8px 12px;
+  padding: 10px 14px;
   border-radius: 12px;
-  background: #8c1d18;
-  color: #f9dedc;
+  background: var(--ec);
+  color: var(--on-ec);
   font: 13px/1.5 var(--vp-font-family-mono);
   white-space: pre-wrap;
 }
@@ -437,35 +422,48 @@ onBeforeUnmount(() => {
 /* The full-screen dialog: editor on the left, preview over the panel on the right. */
 .bl-dialog {
   position: fixed;
-  inset: 0;
+  inset: 0 auto 0 0;
+  /* 100vw, not the right edge: the page keeps its scrollbar gutter (scrollbar-gutter: stable), and
+     the dialog covers it too. */
+  width: 100vw;
   z-index: 100;
   display: flex;
   flex-direction: column;
   gap: 12px;
   box-sizing: border-box;
   padding: 12px 16px 16px;
-  background: var(--bl-surface);
+  background: var(--surface);
   outline: none;
+}
+.bl-dialog-enter-active {
+  transition:
+    opacity 0.32s var(--ease-decel),
+    translate 0.32s var(--ease-decel);
+}
+.bl-dialog-leave-active {
+  transition:
+    opacity 0.2s var(--ease),
+    translate 0.2s var(--ease);
+}
+.bl-dialog-enter-from,
+.bl-dialog-leave-to {
+  opacity: 0;
+  translate: 0 40px;
 }
 .bl-dialog__bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 999px;
-  background: var(--bl-surface-container);
+  gap: 12px;
+  min-height: 44px;
+  padding-left: 8px;
 }
 .bl-dialog__title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 13px var(--vp-font-family-mono);
-  color: var(--bl-on-surface);
-}
-.bl-dialog__status {
-  flex: 0 1 auto;
-  padding-left: 8px;
+  font: 500 15px var(--vp-font-family-mono);
+  color: var(--on-surface);
 }
 /* Actions and the close button on the right edge of the bar. */
 .bl-dialog__actions {
@@ -474,25 +472,10 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-left: auto;
 }
-.bl-dialog__button {
-  background: var(--bl-surface-high);
-  font-weight: 600;
-}
-.bl-dialog__button:hover,
-.bl-dialog__tab:hover,
-.bl-dialog__close:hover {
-  background: var(--bl-surface-highest);
-  color: #ffffff;
-}
-.bl-dialog__close {
-  padding: 2px 12px;
-  font-size: 18px;
-  line-height: 1.2;
-}
 .bl-dialog__body {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(360px, 1fr);
-  gap: 12px;
+  gap: 16px;
   flex: 1;
   min-height: 0;
 }
@@ -501,24 +484,16 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-radius: 20px;
-  background: var(--bl-surface-container);
+  border-radius: 28px;
+  background: var(--sc);
   overflow: hidden;
 }
 .bl-dialog__tabs {
-  display: flex;
-  gap: 4px;
-  padding: 8px 10px;
-  overflow-x: auto;
-  background: var(--bl-surface-high);
+  flex: none;
+  margin: 12px 12px 4px;
 }
 .bl-dialog__tab {
   font-family: var(--vp-font-family-mono);
-  white-space: nowrap;
-}
-.bl-dialog__tab[aria-selected='true'] {
-  background: var(--bl-primary-container);
-  color: #ffffff;
 }
 .bl-dialog__code {
   flex: 1;
@@ -530,7 +505,7 @@ onBeforeUnmount(() => {
 .bl-dialog__side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
   min-height: 0;
 }
@@ -539,51 +514,42 @@ onBeforeUnmount(() => {
 .bl-dialog__preview {
   flex: 0 0 auto;
   aspect-ratio: 16 / 9;
-  border-radius: 20px;
-  background: var(--bl-surface);
+  border-radius: 28px;
+  background: var(--scc);
   overflow: hidden;
 }
 .bl-dialog__panel {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 16px 18px 20px;
-  border-radius: 20px;
-  background: var(--bl-surface-container);
+  padding: 20px 22px;
+  border-radius: 28px;
+  background: var(--sc);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.bl-dialog__panel :deep(.custom-block.details) {
-  background: var(--bl-surface-high);
-  border-color: transparent;
+.bl-dialog__panel > :first-child {
+  margin-top: 0;
+}
+.bl-dialog__panel :deep(.bl-fold) {
+  background: var(--sch);
+}
+.bl-dialog__panel :deep(.bl-fold :not(pre) > code) {
+  background: var(--schh);
+}
+.bl-dialog__panel :deep(div[class*='language-']) {
+  background: var(--sch);
 }
 .bl-dialog__hint {
   margin: 0;
-  font-size: 14px;
-  color: var(--bl-on-surface-variant);
+  font-size: 13px;
+  color: var(--on-sv);
 }
 /* The solution is a button below the task and the hint, not a block of code: applying it shows
    the changed lines in the editor, and it turns into Revert while it is applied. */
 .bl-dialog__solution {
-  margin-top: 20px;
-}
-.bl-dialog__solution-button {
-  padding: 4px 18px;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #080808;
-  font-size: 13px;
-  font-weight: 600;
-  transition: background-color 0.2s var(--bl-ease);
-}
-.bl-dialog__solution-button:hover {
-  background: #e6e6e6;
-}
-.bl-dialog__solution-button.is-revert {
-  background: var(--bl-surface-highest);
-  color: var(--bl-on-surface);
-}
-.bl-dialog__solution-button.is-revert:hover {
-  background: var(--bl-outline-variant);
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
 }
 @media (max-width: 900px) {
   .bl-dialog__body {
@@ -591,6 +557,7 @@ onBeforeUnmount(() => {
     overflow-y: auto;
   }
   .bl-dialog__editor {
+    flex: none;
     height: 50vh;
   }
   .bl-dialog__side {
@@ -598,6 +565,18 @@ onBeforeUnmount(() => {
   }
   .bl-dialog__panel {
     flex: 0 0 auto;
+  }
+}
+@media (max-width: 600px) {
+  .bl-dialog {
+    padding: 8px 12px 12px;
+  }
+  .bl-dialog__bar {
+    flex-wrap: wrap;
+    padding-left: 4px;
+  }
+  .bl-dialog__actions {
+    gap: 8px;
   }
 }
 </style>

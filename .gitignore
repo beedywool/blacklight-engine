@@ -16,3 +16,6 @@ docs/public/runner/
 docs/api/
 bench-results/
 .vitest/
+
+# UI screenshots left by agents for review (app template rule)
+screenshots/

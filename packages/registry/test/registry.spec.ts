@@ -6,6 +6,9 @@ import {
   RegistryError,
   buildIndex,
   isLicenseAllowed,
+  isLicenseAllowedFor,
+  itemNameOf,
+  itemOf,
   localPackuments,
   moduleNameOf,
   npmPackuments,
@@ -101,7 +104,7 @@ describe('manifest', () => {
       '`blacklight.platforms` contains "switch", which is not one of: web, desktop, android, ios.',
       '`blacklight.permissions` contains "netwrok", which is not one of: network, storage, native, accounts, telemetry. Did you mean "network"?',
       '`blacklight.dependencies` contains "Chat", which is not a module name',
-      '`blacklight.extra` is not a manifest field. Known fields: module, engine, platforms, permissions, dependencies, icon.',
+      '`blacklight.extra` is not a manifest field. Known fields: module, engine, platforms, permissions, dependencies, icon, preview.',
     ]);
     expect(validateManifest(undefined)[0]).toMatch(/no `blacklight` manifest/);
     const base = { module: 'chat', engine: '^1.0.0', platforms: ['web'], permissions: [] };
@@ -113,6 +116,50 @@ describe('manifest', () => {
     expect(validatePackage(pkg('blacklight-module-chat', 'talk'))).toEqual([
       '`blacklight.module` is "talk" but the package name says "chat"; make them equal',
     ]);
+  });
+
+  it('checks asset, object and template packages', () => {
+    const content = (kind: string, name: string, extra: Partial<PackageJson> = {}) => ({
+      name: `blacklight-${kind}-${name}`,
+      version: '1.0.0',
+      description: 'Content.',
+      license: 'MIT',
+      blacklight: { [kind]: name, engine: '^1.0.0', preview: 'preview.png' },
+      ...extra,
+    });
+    expect(validatePackage(content('assets', 'pixel-forest', { license: 'CC-BY-4.0' }))).toEqual(
+      [],
+    );
+    expect(validatePackage(content('object', 'door'))).toEqual([]);
+    expect(validatePackage(content('template', 'shmup'))).toEqual([]);
+    expect(validatePackage(content('object', 'door', { license: 'CC-BY-4.0' }))).toEqual([
+      expect.stringMatching(/^`license` must be MIT-compatible/),
+    ]);
+    expect(validatePackage({ ...content('assets', 'x'), name: 'blacklight-module-x' })).toEqual([
+      expect.stringMatching(/must be `blacklight-assets-<name>`/),
+    ]);
+    expect(
+      validateManifest({
+        assets: 'x',
+        object: 'x',
+        engine: '^1.0.0',
+        preview: 'a.svg',
+        platforms: [],
+      }),
+    ).toEqual([
+      expect.stringMatching(/^`blacklight.preview` must be the path of a screenshot/),
+      '`blacklight` declares both "assets" and "object": a package holds exactly one kind (module, assets, object, template)',
+      expect.stringMatching(/^`blacklight.platforms` is not a field of an assets manifest/),
+    ]);
+    expect(itemNameOf('@me/blacklight-template-shmup')).toEqual({
+      kind: 'template',
+      name: 'shmup',
+    });
+    expect(itemNameOf('@blacklight/module-http')).toEqual({ kind: 'module', name: 'http' });
+    expect(itemNameOf('lodash')).toBeUndefined();
+    expect(itemOf({ object: 'door', engine: '^1.0.0' })).toEqual({ kind: 'object', name: 'door' });
+    expect(isLicenseAllowedFor('CC-BY-4.0', 'assets')).toBe(true);
+    expect(isLicenseAllowed('CC-BY-4.0')).toBe(false);
   });
 
   it('checks SPDX expressions', () => {
@@ -169,6 +216,9 @@ describe('index', () => {
       permissions: ['network'],
       engine: '^1.0.0',
       dependencies: ['http'],
+      kind: 'module',
+      tier: 'verified',
+      source: { type: 'npm', package: 'blacklight-module-chat' },
       official: false,
       repository: 'https://github.com/me/chat',
       license: 'MIT',
@@ -247,7 +297,31 @@ describe('index', () => {
       'telemetry',
     ]);
     expect(index.modules.every((m) => m.official)).toBe(true);
+    expect(index.modules.every((m) => m.tier === 'official' && m.kind === 'module')).toBe(true);
     expect(index.modules.every((m) => m.tarball === undefined)).toBe(true);
+    // Icons of packages read from disk are copied next to the index, linked relatively.
+    const sqlite = index.modules.find((m) => m.name === 'sqlite')!;
+    expect(sqlite.icon).toBe('icons/sqlite.svg');
+    expect(readFileSync(join(out, 'v1/icons/sqlite.svg'), 'utf8')).toBe(
+      readFileSync(join(modules, 'sqlite/icon.svg'), 'utf8'),
+    );
+  });
+
+  it('links the icon of an npm package on jsDelivr', async () => {
+    const dir = entries([{ name: 'http', package: '@blacklight/module-http' }]);
+    const iconic = pkg('@blacklight/module-http', 'http', {
+      blacklight: {
+        module: 'http',
+        engine: '^1.0.0',
+        platforms: ['web'],
+        permissions: ['network'],
+        icon: './media/icon.png',
+      },
+    });
+    const index = await buildIndex(dir, temp(), { packument: packuments([iconic]) });
+    expect(index.modules[0]!.icon).toBe(
+      'https://cdn.jsdelivr.net/npm/@blacklight/module-http@1.0.0/media/icon.png',
+    );
   });
 
   it('points modules at release tarballs', async () => {

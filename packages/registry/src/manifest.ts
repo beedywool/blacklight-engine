@@ -30,8 +30,52 @@ export const ALLOWED_LICENSES = [
   'CC0-1.0',
 ] as const;
 
+/**
+ * Licenses accepted for `assets` packs only, on top of {@link ALLOWED_LICENSES}: the pack credits
+ * its authors in `content/CREDITS.md`, which the game keeps.
+ */
+export const ASSET_LICENSES = ['CC-BY-4.0'] as const;
+
 /** Module names: lowercase letters, digits and dashes, starting with a letter. */
 export const MODULE_NAME = /^[a-z][a-z0-9-]*$/;
+
+/**
+ * What a market package holds, named by the key of its `blacklight` manifest:
+ *
+ * - `module`: code installed as a dependency and listed in `game.config.ts`.
+ * - `assets`: files copied into the game's `assets/<name>/`.
+ * - `object`: object (and behavior) folders copied into the game's `objects/` and `behaviors/`.
+ * - `template`: a starting point for a new game (`create-blacklight --template <name>`).
+ */
+export const KINDS = ['module', 'assets', 'object', 'template'] as const;
+/** A kind of market package, see {@link KINDS}. */
+export type MarketKind = (typeof KINDS)[number];
+
+/**
+ * npm keyword each kind carries; the community index finds packages by it.
+ *
+ * @example
+ * ```ts
+ * KIND_KEYWORDS.assets; // 'blacklight-assets'
+ * ```
+ */
+export const KIND_KEYWORDS: Readonly<Record<MarketKind, string>> = {
+  module: 'blacklight-module',
+  assets: 'blacklight-assets',
+  object: 'blacklight-object',
+  template: 'blacklight-template',
+};
+
+/** Kind and name of a market item, from its package name or its manifest. */
+export interface MarketItemName {
+  /** What the package holds. */
+  kind: MarketKind;
+  /** Item name, as in `blacklight add <name>`. */
+  name: string;
+}
+
+/** GitHub topic of a repository the community index lists. */
+export const GITHUB_TOPIC = 'blacklight-plugin';
 
 /**
  * The `blacklight` field of a module's `package.json`.
@@ -59,6 +103,32 @@ export interface ModuleManifest {
   dependencies?: string[];
   /** Path of its icon image inside the package (`icon.svg`), shown by the VS Code extension. */
   icon?: string;
+  /** Path of a screenshot inside the package (png, jpg or webp), shown by the hub. */
+  preview?: string;
+}
+
+/**
+ * The `blacklight` field of a package of copied content: an asset pack, an object or a game
+ * template. Exactly one of `assets`, `object` or `template` names it.
+ *
+ * @example
+ * ```json
+ * "blacklight": { "assets": "mii-pack", "engine": "^1.0.0", "preview": "preview.png" }
+ * ```
+ */
+export interface ContentManifest {
+  /** Name of an asset pack: copied from `content/` into the game's `assets/<name>/`. */
+  assets?: string;
+  /** Name of an object package: the folders of `content/` go to `objects/` (and `behaviors/`). */
+  object?: string;
+  /** Name of a game template: `content/` is the new game. */
+  template?: string;
+  /** Semver range of `@blacklight/core` versions the content works with. */
+  engine: string;
+  /** Path of its icon image inside the package (`icon.svg`). */
+  icon?: string;
+  /** Path of a screenshot inside the package (png, jpg or webp), shown by the hub. */
+  preview?: string;
 }
 
 /** The fields of a `package.json` the registry reads. */
@@ -91,7 +161,16 @@ export interface PackageJson {
   [key: string]: unknown;
 }
 
-const MANIFEST_KEYS = ['module', 'engine', 'platforms', 'permissions', 'dependencies', 'icon'];
+const MANIFEST_KEYS = [
+  'module',
+  'engine',
+  'platforms',
+  'permissions',
+  'dependencies',
+  'icon',
+  'preview',
+];
+const CONTENT_KEYS = ['engine', 'icon', 'preview'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -155,6 +234,44 @@ export function moduleNameOf(packageName: string): string | undefined {
 }
 
 /**
+ * Kind and item name a package name carries: `blacklight-<kind>-<name>` (optionally scoped) or the
+ * official `@blacklight/module-<name>`; `undefined` for other names.
+ *
+ * @example
+ * ```ts
+ * itemNameOf('blacklight-assets-mii-pack'); // { kind: 'assets', name: 'mii-pack' }
+ * itemNameOf('@me/blacklight-template-shmup'); // { kind: 'template', name: 'shmup' }
+ * itemNameOf('lodash'); // undefined
+ * ```
+ */
+export function itemNameOf(packageName: string): MarketItemName | undefined {
+  const module = moduleNameOf(packageName);
+  if (module) return { kind: 'module', name: module };
+  const match =
+    /^(?:@[a-z0-9][a-z0-9._-]*\/)?blacklight-(assets|object|template)-([a-z][a-z0-9-]*)$/.exec(
+      packageName,
+    );
+  return match ? { kind: match[1] as MarketKind, name: match[2]! } : undefined;
+}
+
+/**
+ * Kind and name a `blacklight` manifest declares (the first kind key it has, in {@link KINDS}
+ * order); `undefined` when it declares none.
+ *
+ * @example
+ * ```ts
+ * itemOf({ assets: 'mii-pack', engine: '^1.0.0' }); // { kind: 'assets', name: 'mii-pack' }
+ * ```
+ */
+export function itemOf(manifest: unknown): MarketItemName | undefined {
+  if (!isRecord(manifest)) return undefined;
+  const kind = KINDS.find((k) => manifest[k] !== undefined);
+  if (!kind) return undefined;
+  const name = manifest[kind];
+  return { kind, name: typeof name === 'string' ? name : '' };
+}
+
+/**
  * `true` when an SPDX license expression is MIT-compatible: every part of an `AND` and at least
  * one side of an `OR` is in {@link ALLOWED_LICENSES}.
  *
@@ -165,14 +282,28 @@ export function moduleNameOf(packageName: string): string | undefined {
  * ```
  */
 export function isLicenseAllowed(expression: string): boolean {
+  return isLicenseAllowedFor(expression, 'module');
+}
+
+/**
+ * {@link isLicenseAllowed} for a kind of package: an `assets` pack may also use
+ * {@link ASSET_LICENSES} (CC-BY-4.0, credited in its `content/CREDITS.md`).
+ *
+ * @example
+ * ```ts
+ * isLicenseAllowedFor('CC-BY-4.0', 'assets'); // true
+ * isLicenseAllowedFor('CC-BY-4.0', 'object'); // false
+ * ```
+ */
+export function isLicenseAllowedFor(expression: string, kind: MarketKind): boolean {
   const clean = expression.replace(/[()]/g, ' ').trim();
   if (!clean) return false;
+  const allowed: readonly string[] =
+    kind === 'assets' ? [...ALLOWED_LICENSES, ...ASSET_LICENSES] : ALLOWED_LICENSES;
   return clean
     .split(/\s+OR\s+/)
     .some((alternative) =>
-      alternative
-        .split(/\s+AND\s+/)
-        .every((id) => (ALLOWED_LICENSES as readonly string[]).includes(id.trim())),
+      alternative.split(/\s+AND\s+/).every((id) => allowed.includes(id.trim())),
     );
 }
 
@@ -203,33 +334,85 @@ function checkList<T extends string>(
   }
 }
 
+function checkImage(value: unknown, field: 'icon' | 'preview', issues: string[]): void {
+  if (value === undefined) return;
+  const pattern = field === 'icon' ? /\.(svg|png|jpe?g|webp)$/i : /\.(png|jpe?g|webp)$/i;
+  if (
+    typeof value !== 'string' ||
+    !pattern.test(value) ||
+    value.startsWith('/') ||
+    value.split(/[\\/]/).includes('..')
+  ) {
+    issues.push(
+      field === 'icon'
+        ? '`blacklight.icon` must be the path of an image inside the package (.svg, .png, .jpg or .webp), e.g. "icon.svg"; list the file in `files` too'
+        : '`blacklight.preview` must be the path of a screenshot inside the package (.png, .jpg or .webp), e.g. "preview.png"; list the file in `files` too',
+    );
+  }
+}
+
+function checkEngine(engine: unknown, issues: string[]): void {
+  if (typeof engine !== 'string' || semver.validRange(engine) === null) {
+    issues.push(
+      '`blacklight.engine` must be a semver range of compatible @blacklight/core versions, e.g. "^1.0.0"',
+    );
+  }
+}
+
+/** Checks the manifest of an `assets`, `object` or `template` package. */
+function validateContentManifest(
+  manifest: Record<string, unknown>,
+  kind: Exclude<MarketKind, 'module'>,
+): string[] {
+  const issues: string[] = [];
+  const name = manifest[kind];
+  if (typeof name !== 'string' || !MODULE_NAME.test(name)) {
+    issues.push(
+      `\`blacklight.${kind}\` must be the ${kind === 'assets' ? 'pack' : kind} name: lowercase letters, digits and dashes, starting with a letter (e.g. "pixel-forest")`,
+    );
+  }
+  checkEngine(manifest.engine, issues);
+  checkImage(manifest.icon, 'icon', issues);
+  checkImage(manifest.preview, 'preview', issues);
+  const known = [kind, ...CONTENT_KEYS];
+  for (const key of Object.keys(manifest)) {
+    if (known.includes(key)) continue;
+    issues.push(
+      (KINDS as readonly string[]).includes(key)
+        ? `\`blacklight\` declares both "${kind}" and "${key}": a package holds exactly one kind (${KINDS.join(', ')})`
+        : `\`blacklight.${key}\` is not a field of a${kind === 'assets' ? 'n' : ''} ${kind} manifest.${hint(key, known)} Known fields: ${known.join(', ')}.`,
+    );
+  }
+  return issues;
+}
+
 /**
- * Checks the `blacklight` field of a module's `package.json`. Returns one readable line per
- * problem; an empty list means the manifest is valid.
+ * Checks the `blacklight` field of a market package's `package.json`: a module (`module`), an asset
+ * pack (`assets`), an object (`object`) or a game template (`template`). Returns one readable line
+ * per problem; an empty list means the manifest is valid.
  *
  * @example
  * ```ts
  * validateManifest({ module: 'chat', engine: '^1.0.0', platforms: ['web'], permissions: [] }); // []
+ * validateManifest({ assets: 'pixel-forest', engine: '^1.0.0' }); // []
  * ```
  */
 export function validateManifest(manifest: unknown): string[] {
   const issues: string[] = [];
   if (!isRecord(manifest)) {
     return [
-      'package.json has no `blacklight` manifest: add `"blacklight": { "module": "<name>", "engine": "^1.0.0", "platforms": ["web", "desktop", "android", "ios"], "permissions": [] }`',
+      'package.json has no `blacklight` manifest: add `"blacklight": { "module": "<name>", "engine": "^1.0.0", "platforms": ["web", "desktop", "android", "ios"], "permissions": [] }` (or `"assets"`, `"object"` or `"template"` with `"engine"` for copied content)',
     ];
   }
+  const kind = itemOf(manifest)?.kind;
+  if (kind && kind !== 'module') return validateContentManifest(manifest, kind);
   const { module, engine, platforms, permissions, dependencies } = manifest;
   if (typeof module !== 'string' || !MODULE_NAME.test(module)) {
     issues.push(
       '`blacklight.module` must be the module name: lowercase letters, digits and dashes, starting with a letter (e.g. "high-scores")',
     );
   }
-  if (typeof engine !== 'string' || semver.validRange(engine) === null) {
-    issues.push(
-      '`blacklight.engine` must be a semver range of compatible @blacklight/core versions, e.g. "^1.0.0"',
-    );
-  }
+  checkEngine(engine, issues);
   checkList(platforms, 'platforms', PLATFORMS, issues, { required: true });
   checkList(permissions, 'permissions', PERMISSIONS, issues, { required: false });
   if (permissions === undefined) {
@@ -252,20 +435,16 @@ export function validateManifest(manifest: unknown): string[] {
       }
     }
   }
-  const { icon } = manifest;
-  if (
-    icon !== undefined &&
-    (typeof icon !== 'string' ||
-      !/\.(svg|png|jpe?g|webp)$/i.test(icon) ||
-      icon.startsWith('/') ||
-      icon.split(/[\\/]/).includes('..'))
-  ) {
-    issues.push(
-      '`blacklight.icon` must be the path of an image inside the package (.svg, .png, .jpg or .webp), e.g. "icon.svg"; list the file in `files` too',
-    );
-  }
+  checkImage(manifest.icon, 'icon', issues);
+  checkImage(manifest.preview, 'preview', issues);
   for (const key of Object.keys(manifest)) {
     if (!MANIFEST_KEYS.includes(key)) {
+      if ((KINDS as readonly string[]).includes(key)) {
+        issues.push(
+          `\`blacklight\` declares both "module" and "${key}": a package holds exactly one kind (${KINDS.join(', ')})`,
+        );
+        continue;
+      }
       issues.push(
         `\`blacklight.${key}\` is not a manifest field.${hint(key, MANIFEST_KEYS)} Known fields: ${MANIFEST_KEYS.join(', ')}.`,
       );
@@ -275,8 +454,9 @@ export function validateManifest(manifest: unknown): string[] {
 }
 
 /**
- * Checks a module package's `package.json`: name pattern, version, description, license and the
- * `blacklight` manifest. Returns one readable line per problem.
+ * Checks a market package's `package.json` (module, asset pack, object or template): name pattern
+ * for its kind, version, description, license and the `blacklight` manifest. Returns one readable
+ * line per problem.
  *
  * @example
  * ```ts
@@ -288,10 +468,11 @@ export function validatePackage(pkg: unknown): string[] {
   if (!isRecord(pkg)) return ['package.json must contain a JSON object'];
   const issues: string[] = [];
   const name = typeof pkg.name === 'string' ? pkg.name : '';
-  const fromName = moduleNameOf(name);
-  if (!fromName) {
+  const kind = itemOf(pkg.blacklight)?.kind ?? 'module';
+  const fromName = itemNameOf(name);
+  if (!fromName || fromName.kind !== kind) {
     issues.push(
-      `the package name ${JSON.stringify(pkg.name ?? '')} must be \`blacklight-module-<name>\` or \`@scope/blacklight-module-<name>\` (lowercase, e.g. "blacklight-module-chat")`,
+      `the package name ${JSON.stringify(pkg.name ?? '')} must be \`blacklight-${kind}-<name>\` or \`@scope/blacklight-${kind}-<name>\` (lowercase, e.g. "blacklight-${kind}-${kind === 'module' ? 'chat' : 'pixel-forest'}")`,
     );
   }
   if (typeof pkg.version !== 'string' || semver.valid(pkg.version) === null) {
@@ -300,19 +481,26 @@ export function validatePackage(pkg: unknown): string[] {
   if (typeof pkg.description !== 'string' || pkg.description.trim() === '') {
     issues.push('`description` is required: one sentence shown by `blacklight search`');
   }
-  if (typeof pkg.license !== 'string' || !isLicenseAllowed(pkg.license)) {
+  if (typeof pkg.license !== 'string' || !isLicenseAllowedFor(pkg.license, kind)) {
     issues.push(
-      `\`license\` must be MIT-compatible (${ALLOWED_LICENSES.join(', ')}), got ${JSON.stringify(pkg.license ?? null)}`,
+      kind === 'assets'
+        ? `\`license\` must be MIT-compatible (${ALLOWED_LICENSES.join(', ')}) or ${ASSET_LICENSES.join(', ')} with the authors credited in content/CREDITS.md, got ${JSON.stringify(pkg.license ?? null)}`
+        : `\`license\` must be MIT-compatible (${ALLOWED_LICENSES.join(', ')}), got ${JSON.stringify(pkg.license ?? null)}`,
     );
   }
   if (pkg.private === true) {
     issues.push('`private: true` prevents publishing; remove it');
   }
   issues.push(...validateManifest(pkg.blacklight));
-  const manifestName = isRecord(pkg.blacklight) ? pkg.blacklight.module : undefined;
-  if (fromName && typeof manifestName === 'string' && manifestName !== fromName) {
+  const manifestName = isRecord(pkg.blacklight) ? pkg.blacklight[kind] : undefined;
+  if (
+    fromName &&
+    fromName.kind === kind &&
+    typeof manifestName === 'string' &&
+    manifestName !== fromName.name
+  ) {
     issues.push(
-      `\`blacklight.module\` is "${manifestName}" but the package name says "${fromName}"; make them equal`,
+      `\`blacklight.${kind}\` is "${manifestName}" but the package name says "${fromName.name}"; make them equal`,
     );
   }
   return issues;

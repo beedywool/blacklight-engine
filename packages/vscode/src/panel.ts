@@ -94,8 +94,9 @@ export class ControllerRegistry {
 export const registry = new ControllerRegistry();
 
 /**
- * HTML of a page: the shared BlackLight stylesheet and the page's bundled script, under a strict
- * content security policy. `frames` allows embedding the game's dev server.
+ * HTML of a page: the shared BlackLight stylesheet (its fonts ship in `media/fonts`, allowed by
+ * `font-src`) and the page's bundled script, under a strict content security policy. `frames`
+ * allows embedding the game's dev server.
  */
 export function pageHtml(
   webview: vscode.Webview,
@@ -122,7 +123,6 @@ export function pageHtml(
     <meta http-equiv="Content-Security-Policy" content="${csp}" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
-    <link rel="stylesheet" href="${media('media/codicons/codicon.css')}" />
     <link rel="stylesheet" href="${media('media/webview.css')}" />
   </head>
   <body data-page="${page}">

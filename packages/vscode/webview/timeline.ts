@@ -2,7 +2,25 @@
 // its right edge to change the duration; the form edits the step.
 import type { TimelineStep } from '../src/core/timeline';
 import type { TimelineState } from '../src/editors/timeline';
-import { connect, field, h, memory, numberInput, render, send, textInput } from './common';
+import {
+  button,
+  card,
+  connect,
+  field,
+  h,
+  iconButton,
+  levels,
+  memory,
+  note,
+  numberInput,
+  pageTitle,
+  render,
+  select,
+  send,
+  textInput,
+  tip,
+  type IconName,
+} from './common';
 
 const ui = memory({ selected: 0, pxPerSecond: 400 });
 let state: TimelineState | undefined;
@@ -29,11 +47,13 @@ function bar(index: number): HTMLElement {
   const row = state!.rows[index]!;
   const step = state!.timeline!.steps[index]!;
   const marker = row.duration === 0;
-  const element = h('div', {
-    class: `timeline-bar${marker ? ' timeline-bar--marker' : ''}${index === ui.selected ? ' selected' : ''}`,
-    style: `left:${row.start * ui.pxPerSecond}px;width:${Math.max(3, row.duration * ui.pxPerSecond)}px`,
-    title: `${round(row.start)}s → ${round(row.start + row.duration)}s`,
-  });
+  const element = tip(
+    h('div', {
+      class: `timeline-bar${marker ? ' timeline-bar--marker' : ''}${index === ui.selected ? ' selected' : ''}`,
+      style: `left:${row.start * ui.pxPerSecond}px;width:${Math.max(3, row.duration * ui.pxPerSecond)}px`,
+    }),
+    `${round(row.start)} s to ${round(row.start + row.duration)} s`,
+  );
   element.addEventListener('mousedown', (event) => {
     ui.selected = index;
     const startX = event.clientX;
@@ -66,133 +86,144 @@ export function parseAt(text: string): number | string | undefined {
   return /^\d*\.?\d+$/.test(trimmed) ? Number(trimmed) : trimmed;
 }
 
+const KINDS: Record<string, IconName> = { to: 'animation', label: 'label', sound: 'music_note' };
+
 function form(): HTMLElement {
   const index = ui.selected;
   const step = state?.timeline?.steps[index];
-  if (!step) return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Select a step.'));
+  if (!step)
+    return card(
+      { icon: 'tune', title: 'Step' },
+      h('p', { class: 'muted small' }, 'Select a step.'),
+    );
   const at = field(
     'Starts at',
     textInput('at', step.at === undefined ? '' : String(step.at), (v) =>
       update(index, { ...step, at: parseAt(v) }),
     ),
-    'seconds, <, +0.1, a label or label+0.2; empty: after the previous step',
+    'Seconds, <, +0.1, a label or label+0.2; empty: after the previous step',
   );
-  const controls = h(
-    'div',
-    { class: 'row' },
+  const actions = [
     h(
-      'button',
-      { onclick: () => send('edit', { edit: { op: 'move', index, to: index - 1 } }) },
-      'Up',
-    ),
-    h(
-      'button',
-      { onclick: () => send('edit', { edit: { op: 'move', index, to: index + 1 } }) },
-      'Down',
-    ),
-    h(
-      'button',
-      {
-        class: 'danger',
-        onclick: () => (
-          (ui.selected = Math.max(0, index - 1)),
-          send('edit', { edit: { op: 'remove', index } })
-        ),
-      },
-      'Delete',
-    ),
-  );
-  if ('to' in step) {
-    return h(
       'div',
-      { class: 'card' },
-      h('h2', {}, `Animation · step ${index}`),
-      field(
-        'Elements',
-        textInput('to', step.to, (v) => update(index, { ...step, to: v })),
-        'CSS selector inside the screen',
+      { class: 'icon-group', role: 'group', 'aria-label': 'Order' },
+      iconButton(
+        'arrow_upward',
+        'Move up',
+        () => send('edit', { edit: { op: 'move', index, to: index - 1 } }),
+        { disabled: index === 0 },
       ),
-      field(
-        'Keyframes',
-        h(
-          'textarea',
-          {
-            'data-key': 'keyframes',
-            onchange: (e: Event) => {
-              try {
-                update(index, {
-                  ...step,
-                  keyframes: JSON.parse((e.target as HTMLTextAreaElement).value) as Record<
-                    string,
-                    unknown
-                  >,
-                });
-              } catch {
-                (e.target as HTMLTextAreaElement).classList.add('error');
-              }
-            },
-          },
-          JSON.stringify(step.keyframes),
-        ),
-        'JSON: { "x": [-40, 0], "opacity": [0, 1] }',
+      iconButton(
+        'arrow_downward',
+        'Move down',
+        () => send('edit', { edit: { op: 'move', index, to: index + 1 } }),
+        { disabled: index === state!.rows.length - 1 },
       ),
-      at,
-      field(
-        'Duration',
-        numberInput(
-          'duration',
-          step.duration ?? 0.3,
-          (v) => update(index, { ...step, duration: v }),
-          { step: 0.05, min: 0 },
-        ),
-        'seconds',
-      ),
-      field(
-        'Easing',
-        textInput(
-          'ease',
-          Array.isArray(step.ease) ? step.ease.join(', ') : (step.ease ?? ''),
-          (v) => {
-            const numbers = v.split(',').map((n) => Number(n.trim()));
+    ),
+    iconButton('delete', 'Delete the step', () => {
+      ui.selected = Math.max(0, index - 1);
+      send('edit', { edit: { op: 'remove', index } });
+    }),
+  ];
+  const head = (kind: string, name: string) => ({
+    icon: KINDS[kind] ?? 'tune',
+    title: `${name} · step ${index}`,
+    actions,
+  });
+  if ('to' in step) {
+    const keyframes = h(
+      'textarea',
+      {
+        'data-key': 'keyframes',
+        spellcheck: 'false',
+        onchange: (e: Event) => {
+          const box = e.target as HTMLTextAreaElement;
+          try {
             update(index, {
               ...step,
-              ease:
-                v.trim() === ''
-                  ? undefined
-                  : numbers.length === 4 && numbers.every((n) => !Number.isNaN(n))
-                    ? numbers
-                    : v.trim(),
+              keyframes: JSON.parse(box.value) as Record<string, unknown>,
             });
-          },
+          } catch {
+            box.closest('.tf')?.classList.add('invalid');
+          }
+        },
+      },
+      JSON.stringify(step.keyframes),
+    );
+    return card(
+      head('to', 'Animation'),
+      h(
+        'div',
+        { class: 'stack' },
+        field(
+          'Elements',
+          textInput('to', step.to, (v) => update(index, { ...step, to: v })),
+          'CSS selector inside the screen',
         ),
-        'easeOut, backOut, or a cubic bezier: 0.05, 0.7, 0.1, 1',
+        field('Keyframes', keyframes, 'JSON: { "x": [-40, 0], "opacity": [0, 1] }'),
+        at,
+        h(
+          'div',
+          { class: 'pair' },
+          field(
+            'Duration',
+            numberInput(
+              'duration',
+              step.duration ?? 0.3,
+              (v) => update(index, { ...step, duration: v }),
+              { step: 0.05, min: 0 },
+            ),
+            'Seconds',
+          ),
+          field(
+            'Easing',
+            textInput(
+              'ease',
+              Array.isArray(step.ease) ? step.ease.join(', ') : (step.ease ?? ''),
+              (v) => {
+                const numbers = v.split(',').map((n) => Number(n.trim()));
+                update(index, {
+                  ...step,
+                  ease:
+                    v.trim() === ''
+                      ? undefined
+                      : numbers.length === 4 && numbers.every((n) => !Number.isNaN(n))
+                        ? numbers
+                        : v.trim(),
+                });
+              },
+            ),
+            'easeOut, backOut or a cubic bezier',
+          ),
+        ),
       ),
-      controls,
     );
   }
   if ('label' in step)
-    return h(
+    return card(
+      head('label', 'Label'),
+      h(
+        'div',
+        { class: 'stack' },
+        field(
+          'Name',
+          textInput('label', step.label, (v) => update(index, { ...step, label: v })),
+        ),
+        at,
+      ),
+    );
+  return card(
+    head('sound', 'Sound'),
+    h(
       'div',
-      { class: 'card' },
-      h('h2', {}, `Label · step ${index}`),
+      { class: 'stack' },
       field(
-        'Name',
-        textInput('label', step.label, (v) => update(index, { ...step, label: v })),
+        'Sound',
+        textInput('sound', step.sound, (v) => update(index, { ...step, sound: v })),
+        'Asset key of a UI sound',
       ),
       at,
-      controls,
-    );
-  return h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, `Sound · step ${index}`),
-    field(
-      'Sound',
-      textInput('sound', step.sound, (v) => update(index, { ...step, sound: v })),
-      'asset key of a UI sound',
     ),
-    at,
-    controls,
   );
 }
 
@@ -200,96 +231,95 @@ function view(): void {
   if (!state) return;
   if (state.error || !state.timeline) {
     render(
-      h('h1', {}, state.file),
-      h('p', { class: 'error' }, `${state.error ?? 'Invalid file.'} Fix it in the text editor.`),
+      pageTitle('Timeline', state.file),
+      card(
+        { icon: 'error', title: 'This file cannot be read' },
+        h('p', { class: 'error' }, `${state.error ?? 'Invalid file.'} Fix it in the text editor.`),
+      ),
     );
     return;
   }
   const width = Math.max(1, state.duration + 0.3) * ui.pxPerSecond;
   render(
-    h(
-      'div',
-      { class: 'row' },
-      h('h1', { class: 'grow' }, state.file),
-      h('span', { class: 'muted' }, `${round(state.duration)} s`),
-      h(
-        'button',
-        {
-          class: 'primary',
-          disabled: !state.live,
-          title: state.live
-            ? 'Plays over the screens open in the running game'
-            : 'Start the game with blacklight dev',
-          onclick: () => send('play'),
-        },
-        'Play in game',
-      ),
+    pageTitle(
+      'Timeline',
+      `${state.file} · ${round(state.duration)} s`,
+      button('Play in game', () => send('play'), {
+        style: 'filled',
+        icon: 'play_arrow',
+        disabled: !state.live,
+        tip: state.live
+          ? 'Plays over the screens open in the running game.'
+          : 'Start the game with blacklight dev.',
+      }),
     ),
     h(
       'div',
-      { class: 'row', style: 'margin:8px 0' },
-      h(
-        'button',
-        {
-          onclick: () =>
-            send('edit', {
-              edit: {
-                op: 'add',
-                step: { to: '.title', keyframes: { opacity: [0, 1] }, duration: 0.3 },
-              },
-            }),
-        },
-        '+ Animation',
+      { class: 'toolbar' },
+      button(
+        'Add animation',
+        () =>
+          send('edit', {
+            edit: {
+              op: 'add',
+              step: { to: '.title', keyframes: { opacity: [0, 1] }, duration: 0.3 },
+            },
+          }),
+        { icon: 'animation' },
       ),
-      h(
-        'button',
-        {
-          onclick: () =>
-            send('edit', { edit: { op: 'add', step: { label: `label-${state!.rows.length}` } } }),
-        },
-        '+ Label',
+      button(
+        'Add label',
+        () => send('edit', { edit: { op: 'add', step: { label: `label-${state!.rows.length}` } } }),
+        { icon: 'label' },
       ),
-      h(
-        'button',
-        {
-          onclick: () => send('edit', { edit: { op: 'add', step: { sound: 'ui-move', at: '<' } } }),
-        },
-        '+ Sound',
+      button(
+        'Add sound',
+        () => send('edit', { edit: { op: 'add', step: { sound: 'ui-move', at: '<' } } }),
+        { icon: 'music_note' },
       ),
-      field(
-        'Zoom',
-        numberInput(
-          'zoom',
-          ui.pxPerSecond,
-          (v) => ((ui.pxPerSecond = Math.max(50, v ?? 400)), view()),
-          { step: 50 },
-        ),
-        'px per second',
-      ),
+      h('span', { class: 'grow' }),
+      select({
+        key: 'zoom',
+        label: 'Zoom',
+        compact: true,
+        options: levels([100, 200, 300, 400, 600, 800, 1200], ui.pxPerSecond, (v) => `${v} px/s`),
+        value: String(ui.pxPerSecond),
+        onChange: (v) => ((ui.pxPerSecond = Number(v)), view()),
+      }),
     ),
     h(
-      'div',
-      { class: 'card', style: 'overflow:auto' },
-      h(
-        'div',
-        { class: 'timeline-row' },
-        h('span'),
-        h('div', { style: `width:${width}px` }, ruler(state.duration)),
-      ),
-      state.rows.map((row, i) =>
-        h(
-          'div',
-          { class: 'timeline-row', onclick: () => ((ui.selected = i), view()) },
-          h(
+      'section',
+      { class: 'card timeline' },
+      state.rows.length === 0
+        ? note('timeline', 'No steps yet: add an animation, a label or a sound.')
+        : h(
             'div',
-            { class: `list__item${i === ui.selected ? ' selected' : ''}` },
-            h('span', { class: 'badge' }, row.kind),
-            h('span', {}, row.title),
-            row.error && h('span', { class: 'error', title: row.error }, '!'),
+            { class: 'timeline-grid' },
+            h(
+              'div',
+              { class: 'timeline-row' },
+              h('span'),
+              h('div', { style: `width:${width}px` }, ruler(state.duration)),
+            ),
+            state.rows.map((row, i) =>
+              h(
+                'div',
+                { class: 'timeline-row', onclick: () => ((ui.selected = i), view()) },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: `item st${i === ui.selected ? ' selected' : ''}`,
+                    'aria-pressed': String(i === ui.selected),
+                  },
+                  h('span', { class: 'chip' }, row.kind),
+                  h('span', { class: 'grow ellipsis' }, row.title),
+                  row.error && tip(h('span', { class: 'error' }, 'Error'), row.error),
+                ),
+                h('div', { class: 'timeline-track', style: `width:${width}px` }, bar(i)),
+              ),
+            ),
           ),
-          h('div', { class: 'timeline-track', style: `width:${width}px` }, bar(i)),
-        ),
-      ),
     ),
     form(),
   );

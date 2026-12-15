@@ -1,0 +1,63 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Blacklight Hub",
+  "mainBinaryName": "blacklight-hub",
+  "version": "../package.json",
+  "identifier": "io.github.beedywool.blacklight-hub",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5299",
+    "beforeDevCommand": "pnpm run dev:web",
+    "beforeBuildCommand": "pnpm run build:web"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Blacklight Hub",
+        "width": 1240,
+        "height": 820,
+        "minWidth": 400,
+        "minHeight": 560,
+        "backgroundColor": "#131313",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "font-src": "'self'",
+        "img-src": "'self' data:",
+        "connect-src": "ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-ancestors": "'none'"
+      },
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb", "nsis", "dmg", "app"],
+    "category": "DeveloperTool",
+    "shortDescription": "Create and manage Blacklight Engine projects",
+    "longDescription": "Blacklight Hub lists your Blacklight Engine games, creates new ones from the templates, and runs their dev server, builds, plugins and engine upgrades.",
+    "license": "MIT",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "resources/create-blacklight/": "create-blacklight/"
+    },
+    "linux": { "appimage": { "bundleMediaFramework": false } },
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}

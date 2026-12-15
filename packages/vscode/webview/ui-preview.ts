@@ -6,7 +6,22 @@
 // Ctrl/Cmd + =, -, 0. The game page hands over the gestures made over the component (its frame is
 // of another origin, so this page does not see them).
 import type { UiPreviewState } from '../src/panels';
-import { connect, h, memory, send } from './common';
+import {
+  button,
+  card,
+  connect,
+  group,
+  h,
+  icon,
+  iconButton,
+  keepFocus,
+  memory,
+  note,
+  pageTitle,
+  segmented,
+  select,
+  send,
+} from './common';
 
 interface Device {
   id: string;
@@ -53,53 +68,27 @@ function cycle(on: boolean): void {
   }, 1200);
 }
 
-const icon = (name: string, spin = false) =>
-  h('span', { class: `codicon codicon-${name}${spin ? ' codicon-modifier-spin' : ''}` });
-
-function iconButton(name: string, title: string, onclick: () => void): HTMLButtonElement {
-  return h('button', { class: 'icon-button', title, 'aria-label': title, onclick }, icon(name));
-}
-
-function select(
-  key: string,
-  title: string,
-  options: { value: string; label: string }[],
-  value: string,
-  onchange: (value: string) => void,
-): HTMLSelectElement {
-  const element = h(
-    'select',
-    {
-      'data-key': key,
-      title,
-      onchange: (e: Event) => onchange((e.target as HTMLSelectElement).value),
-    },
-    options.map((o) => h('option', { value: o.value, selected: o.value === value }, o.label)),
-  );
-  // The value itself too: a `selected` attribute is not always the selection (DOM test doubles).
-  element.value = value;
-  return element;
-}
-
 // The page is built once and only its parts are updated. Moving an iframe in the DOM reloads it:
 // re-rendering the whole page on every state restarted the game, whose hello made the extension
 // open the screen and push a new state, which restarted the game again (an endless reload loop).
 const app = document.getElementById('app')!;
-const title = h('h1', { class: 'grow' });
-const file = h('span', { class: 'muted' });
-const error = h('p', { class: 'error', hidden: true });
+const title = h('h1', {});
+const file = h('span', { class: 'muted ellipsis' });
+const error = h('p', { class: 'error', role: 'alert', hidden: true });
 const tools = h('div', { class: 'toolbar' });
 const overlay = h('div', { class: 'preview-overlay' });
 const device = h('div', { class: 'preview-device' });
 const stage = h('div', { class: 'preview-stage checker' }, device, overlay);
 const status = h('p', { class: 'muted preview-status' });
-const side = h('div', { class: 'card preview-side' });
+const side = h('div', { class: 'stack preview-side' });
 app.replaceChildren(
-  h('div', { class: 'row' }, title, file),
+  pageTitle(title, file),
   error,
   tools,
   h('div', { class: 'preview-layout' }, h('div', { class: 'preview-main' }, stage, status), side),
 );
+
+const percent = (value: number) => `${Math.round(value * 100)} %`;
 
 /** Size of the frame in CSS pixels, and the scale that fits it in the stage. */
 function fit(): void {
@@ -119,6 +108,9 @@ function fit(): void {
   device.style.height = `${height * scale}px`;
   stage.classList.toggle('preview-stage--scroll', ui.zoom !== 'fit');
   device.dataset.scale = scale.toFixed(3);
+  // The menu's "Fit" says the scale it gives, which changes with the panel's size.
+  const fitLabel = tools.querySelector('[data-key="zoom"] .val');
+  if (fitLabel && ui.zoom === 'fit') fitLabel.textContent = `Fit · ${percent(scale)}`;
   const scene = state?.kind === 'scene';
   status.textContent = `${Math.round(width)} × ${Math.round(height)} at ${Math.round(scale * 100)} % · ${
     state?.ready
@@ -131,8 +123,6 @@ function fit(): void {
   }`;
 }
 new ResizeObserver(fit).observe(stage);
-
-const percent = (value: number) => `${Math.round(value * 100)} %`;
 
 /**
  * Zooms to `next` (or back to fitting the stage), keeping the point under `anchor` (page
@@ -229,91 +219,47 @@ function toolbar(current: UiPreviewState): void {
       label: percent(Number(ui.zoom)),
     });
   }
-  const parts: Node[] = [
-    select(
-      'device',
-      'Screen size',
-      devices(current).map((d) => ({ value: d.id, label: d.label })),
-      ui.device,
-      (value) => ((ui.device = value), fit()),
+  keepFocus(tools, () =>
+    tools.replaceChildren(
+      select({
+        key: 'device',
+        label: 'Screen size',
+        compact: true,
+        options: devices(current).map((d) => ({ value: d.id, label: d.label })),
+        value: ui.device,
+        onChange: (value) => ((ui.device = value), fit(), toolbar(current)),
+      }),
+      iconButton('screen_rotation', ui.portrait ? 'Landscape' : 'Portrait', () => {
+        ui.portrait = !ui.portrait;
+        fit();
+        toolbar(current);
+      }),
+      mobileButton(current),
+      h(
+        'div',
+        { class: 'icon-group', role: 'group', 'aria-label': 'Zoom' },
+        iconButton('zoom_out', 'Zoom out (Ctrl + -)', () => step(-1)),
+        iconButton('zoom_in', 'Zoom in (Ctrl + =)', () => step(1)),
+      ),
+      select({
+        key: 'zoom',
+        label: 'Zoom',
+        tip: 'Zoom: Ctrl + wheel, Ctrl + 0 for 100 %',
+        compact: true,
+        options: zooms,
+        value: ui.zoom,
+        onChange: (value) => zoom(value === 'fit' ? 'fit' : Number(value)),
+      }),
+      h('span', { class: 'grow' }),
+      group(
+        'Frame',
+        iconButton('refresh', 'Reload the frame', () => {
+          if (frame) frame.src = frame.dataset.url ?? frame.src;
+        }),
+        iconButton('open_in_new', 'Open in the browser', () => send('openInBrowser')),
+      ),
     ),
-    iconButton('arrow-swap', ui.portrait ? 'Landscape' : 'Portrait', () => {
-      ui.portrait = !ui.portrait;
-      fit();
-    }),
-    iconButton('zoom-out', 'Zoom out (Ctrl + -)', () => step(-1)),
-    select('zoom', 'Zoom (Ctrl + wheel, Ctrl + 0 for 100 %)', zooms, ui.zoom, (value) =>
-      zoom(value === 'fit' ? 'fit' : Number(value)),
-    ),
-    iconButton('zoom-in', 'Zoom in (Ctrl + =)', () => step(1)),
-    mobileButton(current),
-  ];
-  const component = current.kind !== 'scene';
-  if (component && current.scene)
-    parts.push(
-      h('span', { class: 'toolbar__label' }, 'Show'),
-      select(
-        'mode',
-        'In its scene, as the game shows it, or alone',
-        [
-          { value: 'scene', label: `In scene ${current.scene}` },
-          { value: 'alone', label: 'Alone' },
-        ],
-        current.mode,
-        (mode) => send('mode', { mode }),
-      ),
-    );
-  if (
-    component &&
-    current.ready &&
-    !current.fromScene &&
-    current.hasPreviewFile &&
-    current.variants.length > 0
-  )
-    parts.push(
-      h('span', { class: 'toolbar__label' }, 'Props'),
-      select(
-        'variant',
-        `Variants of ${current.previewFile}`,
-        current.variants.map((v) => ({ value: v, label: v })),
-        current.variant ?? 'default',
-        (variant) => send('variant', { variant }),
-      ),
-    );
-  if (component && current.themes.length > 1)
-    parts.push(
-      h('span', { class: 'toolbar__label' }, 'Theme'),
-      select(
-        'theme',
-        'UI theme',
-        current.themes.map((t) => ({ value: t, label: t })),
-        current.theme ?? current.themes[0]!,
-        (theme) => send('theme', { theme }),
-      ),
-    );
-  if (component && current.mode === 'alone')
-    parts.push(
-      h('span', { class: 'toolbar__label' }, 'Background'),
-      select(
-        'background',
-        'What is behind the component',
-        [
-          { value: 'checker', label: 'Checkerboard' },
-          { value: 'white', label: 'White' },
-          { value: 'black', label: 'Black' },
-        ],
-        current.background ?? 'checker',
-        (background) => send('background', { background }),
-      ),
-    );
-  parts.push(
-    h('span', { class: 'grow' }),
-    iconButton('refresh', 'Reload the frame', () => {
-      if (frame) frame.src = frame.dataset.url ?? frame.src;
-    }),
-    iconButton('link-external', 'Open in the browser', () => send('openInBrowser')),
   );
-  tools.replaceChildren(...parts);
   tools.hidden = !current.url;
 }
 
@@ -323,9 +269,9 @@ function toolbar(current: UiPreviewState): void {
  */
 function mobileButton(current: UiPreviewState): HTMLButtonElement {
   const on = current.touch === true;
-  const button = iconButton(
-    'device-mobile',
-    on ? 'Mobile view (touch screen): on' : 'Mobile view: show it as on a touch screen',
+  return iconButton(
+    'smartphone',
+    on ? 'Mobile view: on' : 'Mobile view: show it as on a touch screen',
     () => {
       if (!on && !['phone', 'tablet'].includes(ui.device)) ui.device = 'phone';
       if (on && ['phone', 'tablet'].includes(ui.device)) ui.device = 'game';
@@ -333,49 +279,50 @@ function mobileButton(current: UiPreviewState): HTMLButtonElement {
       toolbar(current);
       send('touch', { touch: !on });
     },
+    { pressed: on },
   );
-  button.classList.toggle('on', on);
-  button.setAttribute('aria-pressed', String(on));
-  return button;
 }
 
-/** What covers the stage when no component shows: never a blank panel. */
+/** What covers the stage when no component shows: never a blank panel. It fades in and out. */
 function cover(current: UiPreviewState): void {
-  const message = (name: string, text: string, ...extra: Node[]) =>
-    overlay.replaceChildren(
-      h(
-        'div',
-        { class: 'preview-message' },
-        icon(name, name === 'loading'),
-        h('p', {}, text),
-        ...extra,
-      ),
-    );
-  overlay.hidden = false;
+  const message = (name: Parameters<typeof note>[0], text: string, ...extra: Node[]) => {
+    overlay.replaceChildren(note(name, text, ...extra));
+    overlay.classList.remove('gone');
+    overlay.removeAttribute('aria-hidden');
+  };
   const what = current.kind === 'scene' ? 'scene' : 'component';
   if (current.devServer === 'starting') message('loading', 'Starting the dev server…');
   else if (!current.url || current.devServer === 'missing')
     message(
-      'debug-disconnect',
+      'link_off',
       current.url
         ? `The dev server stopped. The ${what} shows again as soon as it runs.`
         : 'The preview runs the real game: no dev server runs for this game.',
       h(
-        'button',
-        { class: 'primary', onclick: () => send('startDevServer') },
-        icon('play'),
-        'Start the dev server',
+        'div',
+        { class: 'actions' },
+        button('Start the dev server', () => send('startDevServer'), {
+          style: 'filled',
+          icon: 'play_arrow',
+        }),
       ),
-      h('p', { class: 'muted' }, 'Or run `blacklight dev` in the game folder.'),
+      h('p', { class: 'muted small' }, 'Or run blacklight dev in the game folder.'),
     );
   else if (current.error && !current.ready)
     message(
       'error',
       `The ${what} could not be shown.`,
-      h('button', { onclick: () => send('reopen') }, icon('refresh'), 'Try again'),
+      h(
+        'div',
+        { class: 'actions' },
+        button('Try again', () => send('reopen'), { icon: 'refresh' }),
+      ),
     );
   else if (!current.ready) message('loading', `Loading the ${what}…`);
-  else overlay.hidden = true;
+  else {
+    overlay.classList.add('gone');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
   stage.classList.toggle('preview-stage--empty', !current.url);
 }
 
@@ -391,6 +338,7 @@ function view(): void {
     frame = h('iframe', {
       src: state.url,
       'data-url': state.url,
+      // The frame's accessible name (Chromium shows no tooltip for a frame's title).
       title:
         state.kind === 'scene' ? `Preview of scene ${state.screen}` : `Preview of ${state.screen}`,
     });
@@ -407,130 +355,177 @@ function view(): void {
 }
 
 function sidebar(current: UiPreviewState): void {
-  const empty = current.ready ? 'No focusable element on the top screen.' : '—';
-  side.replaceChildren(
-    ...(current.kind === 'scene'
-      ? [
-          h(
-            'p',
-            { class: 'muted' },
-            `The scene ${current.screen} runs as in the game, but stays here: goto() does nothing in a preview.`,
-          ),
-        ]
-      : [h('h2', {}, 'Props'), ...props(current)]),
-    h('h2', { style: 'margin-top:16px' }, 'Focus states'),
-    ...(current.focusables.length === 0 ? [h('p', { class: 'muted' }, empty)] : []),
-    h(
-      'div',
-      { class: 'list' },
-      current.focusables.map((f) =>
+  const empty = current.ready ? 'No focusable element on the top screen.' : 'Waiting for the game.';
+  keepFocus(side, () =>
+    side.replaceChildren(
+      ...(current.kind === 'scene'
+        ? [
+            card(
+              { icon: 'movie', title: 'Scene' },
+              h(
+                'p',
+                { class: 'muted small' },
+                `The scene ${current.screen} runs as in the game, but stays here: goto() does nothing in a preview.`,
+              ),
+            ),
+          ]
+        : [card({ icon: 'tune', title: 'Props' }, ...props(current)), display(current)].filter(
+            (c): c is HTMLElement => c !== null,
+          )),
+      card(
+        {
+          icon: 'keyboard',
+          title: 'Focus states',
+          actions: [iconButton('refresh', 'Read the focus states again', () => send('refresh'))],
+        },
+        current.focusables.length === 0
+          ? h('p', { class: 'muted small' }, empty)
+          : h(
+              'div',
+              { class: 'linked' },
+              current.focusables.map((f) =>
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: `item st${f.focused ? ' selected' : ''}`,
+                    'aria-pressed': String(f.focused),
+                    onclick: () => send('focus', { index: f.index }),
+                  },
+                  h('span', { class: 'count' }, String(f.index)),
+                  h('span', { class: 'grow ellipsis' }, f.label),
+                  f.focused && icon('check', { size: 18 }),
+                ),
+              ),
+            ),
         h(
           'div',
-          {
-            class: `list__item${f.focused ? ' selected' : ''}`,
-            onclick: () => send('focus', { index: f.index }),
-          },
-          h('span', { class: 'badge' }, String(f.index)),
-          f.label,
+          { class: 'actions' },
+          button(
+            ui.cycle ? 'Stop cycling' : 'Cycle states',
+            () => (cycle(!ui.cycle), sidebar(current)),
+            {
+              style: ui.cycle ? 'filled' : 'tonal',
+              icon: ui.cycle ? 'stop' : 'play_arrow',
+              disabled: current.focusables.length === 0,
+            },
+          ),
         ),
       ),
-    ),
-    h(
-      'div',
-      { class: 'row', style: 'margin-top:8px' },
-      h(
-        'button',
-        {
-          class: ui.cycle ? 'primary' : '',
-          disabled: current.focusables.length === 0,
-          onclick: () => (cycle(!ui.cycle), sidebar(current)),
-        },
-        icon(ui.cycle ? 'debug-stop' : 'play'),
-        ui.cycle ? 'Stop cycling' : 'Cycle states',
-      ),
-      iconButton('refresh', 'Read the focus states again', () => send('refresh')),
     ),
   );
 }
 
+/** How a component shows: in its scene or alone, its theme, what is behind it. */
+function display(current: UiPreviewState): HTMLElement | null {
+  const parts: HTMLElement[] = [];
+  if (current.scene)
+    parts.push(
+      segmented({
+        key: 'mode',
+        label: 'Show the component',
+        options: [
+          { value: 'scene', label: `In ${current.scene}` },
+          { value: 'alone', label: 'Alone' },
+        ],
+        value: current.mode,
+        onChange: (mode) => send('mode', { mode }),
+      }),
+    );
+  if (current.themes.length > 1)
+    parts.push(
+      select({
+        key: 'theme',
+        label: 'Theme',
+        options: current.themes.map((t) => ({ value: t, label: t })),
+        value: current.theme ?? current.themes[0]!,
+        onChange: (theme) => send('theme', { theme }),
+      }),
+    );
+  if (current.mode === 'alone')
+    parts.push(
+      h('span', { class: 'muted small' }, 'Background'),
+      segmented({
+        key: 'background',
+        label: 'Background',
+        options: [
+          { value: 'checker', label: 'Checker' },
+          { value: 'white', label: 'White' },
+          { value: 'black', label: 'Black' },
+        ],
+        value: current.background ?? 'checker',
+        onChange: (background) => send('background', { background }),
+      }),
+    );
+  return parts.length ? card({ icon: 'visibility', title: 'Display' }, ...parts) : null;
+}
+
 /** The `.preview.ts` file: its variants, or how to create one. */
 function props(current: UiPreviewState): HTMLElement[] {
-  if (!current.ready) return [h('p', { class: 'muted' }, '—')];
+  const text = (value: string) => h('p', { class: 'muted small' }, value);
+  if (!current.ready) return [text('Waiting for the game.')];
   if (current.fromScene) {
     return [
-      h(
-        'p',
-        { class: 'muted' },
+      text(
         `The scene ${current.scene} opened the component with its own props. Show it alone to use ${current.previewFile ?? 'a preview file'}.`,
       ),
     ];
   }
   if (!current.hasPreviewFile) {
     return [
-      h(
-        'p',
-        { class: 'muted' },
+      text(
         (current.placeholders ?? []).length > 0
           ? `No ${current.previewFile ?? 'preview file'}: placeholder values for ${(current.placeholders ?? []).join(', ')}.`
           : `No ${current.previewFile ?? 'preview file'}: the component gets no props.`,
       ),
       h(
-        'button',
-        {
-          onclick: () => send('createPreviewFile'),
-          title: 'Writes the file with sample values made from the prop types',
-        },
-        icon('new-file'),
-        'Create preview file',
+        'div',
+        { class: 'actions' },
+        button('Create preview file', () => send('createPreviewFile'), {
+          icon: 'note_add',
+          tip: 'Writes sample values made from the prop types.',
+        }),
       ),
     ];
   }
   return [
-    ...(current.created && current.created === current.previewFile
+    ...(current.variants.length > 0
       ? [
-          h(
-            'p',
-            { class: 'muted' },
-            `Created ${current.created} with sample props: change them to what the game shows.`,
-          ),
+          select({
+            key: 'variant',
+            label: 'Variant',
+            options: current.variants.map((v) => ({ value: v, label: v })),
+            value: current.variant ?? 'default',
+            hint: `Exports of ${current.previewFile}`,
+            onChange: (variant) => send('variant', { variant }),
+          }),
         ]
       : []),
-    h(
-      'p',
-      { class: 'muted' },
-      `${current.variants.length} variant${current.variants.length === 1 ? '' : 's'}: the exports of ${current.previewFile}. Showing "${current.variant}".`,
-    ),
+    ...(current.created && current.created === current.previewFile
+      ? [text(`Created ${current.created} with sample props: change them to what the game shows.`)]
+      : []),
     ...((current.placeholders ?? []).length > 0
       ? [
-          h(
-            'p',
-            { class: 'muted' },
+          text(
             `"${current.variant}" lacks ${(current.placeholders ?? []).join(', ')}: placeholder values.`,
-          ),
-          h(
-            'button',
-            {
-              onclick: () => send('addMissingProps'),
-              title: `Adds sample values for them to "${current.variant}"`,
-            },
-            icon('add'),
-            'Add missing props',
           ),
         ]
       : []),
     h(
-      'button',
-      { onclick: () => send('openPreviewFile') },
-      icon('go-to-file'),
-      'Open preview file',
+      'div',
+      { class: 'actions' },
+      (current.placeholders ?? []).length > 0 &&
+        button('Add missing props', () => send('addMissingProps'), {
+          icon: 'add',
+          tip: `Adds sample values to "${current.variant}".`,
+        }),
+      button('Open preview file', () => send('openPreviewFile'), { icon: 'description' }),
     ),
   ];
 }
 
 // Shown before the extension's first state: the panel is never blank.
-overlay.replaceChildren(
-  h('div', { class: 'preview-message' }, icon('loading', true), h('p', {}, 'Opening the preview…')),
-);
+overlay.replaceChildren(note('loading', 'Opening the preview…'));
 connect<UiPreviewState>((next) => {
   state = next;
   view();
