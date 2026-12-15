@@ -1,6 +1,6 @@
 [package]
 name = "blacklight-hub"
-version = "1.7.0"
+version = "1.8.0"
 description = "Blacklight Hub: create and manage Blacklight Engine projects."
 license = "MIT"
 edition = "2021"

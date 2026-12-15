@@ -3,6 +3,12 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.8.0 (2026-12-15)
+
+### market
+
+- Verified and Community tiers, assets, objects and templates,GitHub sources, hub Market page (7f3f24e)
+
 ## 1.7.0 (2026-12-15)
 
 ### hub, registry, vscode, docs
