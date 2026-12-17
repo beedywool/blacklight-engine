@@ -26,6 +26,7 @@ export default defineConfig({
 | `resolution.pixelArt` | `false`        | Nearest-neighbour filtering, integer scaling (when the screen is at least the design size) and integer positions.                    |
 | `tickRate`            | `60`           | Logic steps per second; `update()` runs at this rate whatever the display rate.                                                      |
 | `pauseOnBlur`         | `true`         | Stops the logic while the window is hidden or unfocused.                                                                             |
+| `quality`             | `'full'`       | `'auto'` draws less when the frame rate drops, see [Performance](./performance#automatic-quality).                                   |
 | `input.actions`       | defaults       | Input actions and their bindings, merged over the default actions. See [Input](./input).                                             |
 | `input.deadzone`      | `0.2`          | Stick dead zone, 0 to 1.                                                                                                             |
 | `ui.theme`            | `'blacklight'` | UI theme at the first start; the player's saved choice wins. See [UI themes](./ui-style#themes).                                     |

@@ -1,0 +1,22 @@
+{
+  "generator": "rooms",
+  "columns": 44,
+  "rows": 28,
+  "rooms": [6, 8],
+  "roomWidth": [5, 8],
+  "roomHeight": [4, 6],
+  "locks": 2,
+  "loops": 0.2,
+  "tiles": {
+    "tilesets": [{ "image": "fen-tiles", "tileWidth": 32, "tileHeight": 32 }],
+    "floor": 6,
+    "wall": 4
+  },
+  "objects": [
+    { "type": "Hero", "at": "start" },
+    { "type": "Stairs", "at": "exit" },
+    { "type": "Key", "at": "key" },
+    { "type": "Gate", "at": "lock" },
+    { "type": "Coin", "at": "rooms", "count": [1, 3] }
+  ]
+}

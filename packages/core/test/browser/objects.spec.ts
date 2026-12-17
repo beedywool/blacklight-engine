@@ -2,7 +2,8 @@ import { BitmapText, Text as PixiText, type Particle } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { Graphics, Text, Video } from '../../src/objects/basic';
 import { GameObject } from '../../src/objects/game-object';
-import { Particles } from '../../src/objects/particles';
+import { editParticles } from '../../src/debug/particles';
+import { Particles, registerParticles } from '../../src/objects/particles';
 import { TilemapLayer, type TilemapData } from '../../src/objects/tilemap';
 import type { Scene } from '../../src/scene';
 import { Empty, gridPng, png, scenes, startGame } from './helpers';
@@ -101,6 +102,7 @@ describe('TilemapLayer', () => {
       layer.children.flatMap((c) => c.children).filter((c) => 'texture' in c) as unknown as {
         texture: { frame: { x: number } };
       }[];
+    scene.game.step(0);
     const before = water().map((s) => s.texture.frame.x);
     expect(before).toEqual([24, 24]);
     const shown = () => water()[0]!.texture.frame.x;
@@ -121,6 +123,7 @@ describe('TilemapLayer', () => {
     expect(shown()).toBe(0);
     // Redrawing the chunk keeps one sprite per animated tile.
     layer.setTile(0, 0, 0);
+    scene.game.step(0);
     expect(water()).toHaveLength(1);
   });
 
@@ -224,6 +227,69 @@ describe('Particles', () => {
     expect(sparks.options.rate).toBe(5);
     sparks.restoreState(state);
     expect(sparks.options.texture).toBe('spark');
+  });
+
+  it('follows its curves, faces where it goes and stretches', async () => {
+    const scene = await mainScene();
+    const rain = scene.spawn(Particles);
+    rain.configure({
+      rate: 0,
+      lifetime: 100,
+      speed: 60,
+      angle: 90,
+      align: true,
+      stretch: 4,
+      scaleCurve: [
+        { at: 0, value: 0 },
+        { at: 0.5, value: 2 },
+        { at: 1, value: 0 },
+      ],
+      alphaCurve: [{ at: 0, value: 0.25 }],
+      colors: [
+        { at: 0, color: '#000000' },
+        { at: 1, color: 0xff8000 },
+      ],
+    });
+    rain.burst(1);
+    scene.game.step(3); // 50 ms: half-way
+    const drop = rain.container.particleChildren[0] as Particle;
+    expect(drop.scaleY).toBeCloseTo(2);
+    expect(drop.scaleX).toBeCloseTo(8);
+    expect(drop.alpha).toBeCloseTo(0.25);
+    expect(drop.tint).toBe(0x804000);
+    expect(drop.rotation).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('plays an effect file by name, and says which names exist', async () => {
+    const scene = await mainScene();
+    registerParticles({
+      'objects/fire/campfire.particles.json': { rate: 0, burst: 3, shape: 'soft' },
+      'objects/a/twin.particles.json': {},
+      'objects/b/twin.particles.json': {},
+    });
+    const fire = scene.spawn(Particles, { effect: 'campfire' as never });
+    expect(fire.count).toBe(3);
+    expect(fire.options.shape).toBe('soft');
+    expect(() => fire.play('campfir' as never)).toThrow(/named "campfir".*campfire/s);
+    expect(() => fire.play('twin' as never)).toThrow(/2 particle effects are named "twin"/);
+  });
+
+  it('shows the edits of the particle editor in the emitters that play the file (PE-02)', async () => {
+    const scene = await mainScene();
+    const file = 'objects/fire/torch.particles.json';
+    const saved = { rate: 0, burst: 2, lifetime: 10_000 };
+    registerParticles({ [file]: saved });
+    const torch = scene.spawn(Particles, { effect: 'torch' as never });
+    const other = scene.spawn(Particles, { options: { rate: 0 } });
+    const edit = (effect: object) => editParticles(scene.game, { file, saved, effect });
+    expect(await edit({ ...saved, gravity: { x: 0, y: 50 } })).toEqual({ emitters: 1 });
+    expect(torch.options.gravity).toEqual({ x: 0, y: 50 });
+    // Those in the air stay, and the next edit finds the emitter again.
+    expect(torch.count).toBe(2);
+    expect(await edit({ ...saved, rate: 9 })).toEqual({ emitters: 1 });
+    expect(torch.options.rate).toBe(9);
+    expect(other.options).toEqual({ rate: 0 });
+    await expect(editParticles(scene.game, { file })).rejects.toThrow('`effect`');
   });
 });
 

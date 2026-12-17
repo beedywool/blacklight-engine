@@ -166,7 +166,13 @@ export type {
   TankOptions,
 };
 export { Behavior, type AnyBehavior, type BehaviorSpec } from './behavior';
-export { findPath, findReachable, type Cell, type PathSearchOptions } from '../pathfinding';
+export {
+  findPath,
+  findReachable,
+  PathSearch,
+  type Cell,
+  type PathSearchOptions,
+} from '../pathfinding';
 export { facingOf, type Facing } from './facing';
 export { turnTowards, boundsOf } from './movement';
 export { hitTest, pointerFor } from './pointer';

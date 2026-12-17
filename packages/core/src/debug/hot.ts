@@ -1,11 +1,15 @@
 // Hot reload of scenes and objects (TL-02). The CLI's Vite plugin makes every `*.scene.ts` and
 // `*.object.ts` module accept its own updates and hands the new module to the function installed
 // here. Dev only: imported through `@blacklight/core/debug`.
+import type { Behavior } from '../behaviors/behavior';
 import type { Game } from '../game';
 import { GameObject } from '../objects/game-object';
 import { stamp } from '../registry';
 import { Scene } from '../scene';
 import { applyFields, encodeFields } from '../serialize';
+import type { ParticlesFile } from '../objects/particles';
+import { refreshParticles, updateParticles } from './particles';
+import { matching } from '../tags';
 import { adoptMaps, replayMaps } from './tilemaps';
 
 /** What the generated HMR code sends when a scene or object module changes. */
@@ -55,6 +59,7 @@ export function patchClass(previous: Constructor, next: Constructor): void {
   // A subclass of the old version cannot become its own parent.
   if (previous === next || Object.prototype.isPrototypeOf.call(previous.prototype, next.prototype))
     return;
+  matching.version++;
   const from = next.prototype as Record<PropertyKey, unknown>;
   const to = previous.prototype as Record<PropertyKey, unknown>;
   for (const key of Reflect.ownKeys(to))
@@ -164,6 +169,8 @@ export async function hotReplaceScene(
     applyFields(scene, encodeFields(old, sceneFields(old)), (id) => scene.byId(id));
     // A saved .tilemap.json also lands here: the snapshot brought the old tiles back.
     adopt();
+    // Same for a saved .particles.json.
+    refreshParticles(scene);
   } catch (error) {
     scene.dispose();
     console.error(
@@ -211,12 +218,20 @@ export async function hotReplaceObject(
     .filter((object) => versions.some((version) => object instanceof version));
   if (live.length === 0) return 'stored';
   const fresh = new (next as unknown as new () => GameObject)();
-  for (const object of live) addNewFields(object, fresh, object.engineKeys);
+  for (const object of live) {
+    addNewFields(object, fresh, object.engineKeys);
+    // Options are static data of the class: a speed or an attack changed there applies at once.
+    for (const made of next.behaviors?.map((spec) => spec()) ?? []) {
+      const same = object.behaviors.find((b) => b.name === made.name);
+      if (same) Object.assign(same, { options: (made as unknown as Behavior).options });
+    }
+  }
   return 'patched';
 }
 
 declare global {
   var __blacklightHot: ((update: HotUpdate) => Promise<HotResult>) | undefined;
+  var __blacklightParticles: ((files: Record<string, ParticlesFile>) => Promise<void>) | undefined;
 }
 
 /**
@@ -244,7 +259,12 @@ export function installHotReload(game: Game): () => void {
     if (result !== 'reload') console.info(`[blacklight] hot reload: ${update.path} (${result})`);
     return result;
   };
+  globalThis.__blacklightParticles = async (files) => {
+    const emitters = await updateParticles(game, files);
+    console.info(`[blacklight] hot reload: particle effects (${emitters} emitters updated)`);
+  };
   return () => {
     globalThis.__blacklightHot = undefined;
+    globalThis.__blacklightParticles = undefined;
   };
 }

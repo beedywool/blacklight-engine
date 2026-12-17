@@ -66,6 +66,13 @@ export function detectLightQuality(device: LightDevice): LightQuality {
   return device.mobile ? 'medium' : 'high';
 }
 
+/** `level`, `steps` lower. Never as low as `'tint'`: a dark room would turn into a lit one. */
+export function lowerQuality(level: LightQuality, steps: number): LightQuality {
+  if (level === 'tint' || steps <= 0) return level;
+  const levels: LightQuality[] = ['high', 'medium', 'low'];
+  return levels[Math.min(levels.length - 1, levels.indexOf(level) + steps)]!;
+}
+
 /** A light competing for the budget. */
 export interface LightCandidate {
   /** Position in the scene. */
@@ -80,6 +87,19 @@ export interface LightCandidate {
   priority: number;
 }
 
+/** The lights that touch `view`. */
+export function lightsInView<T extends LightCandidate>(
+  lights: readonly T[],
+  view: { x: number; y: number; width: number; height: number },
+): T[] {
+  return lights.filter((light) => {
+    if (light.strength <= 0 || light.radius <= 0) return false;
+    const dx = light.x - Math.min(Math.max(light.x, view.x), view.x + view.width);
+    const dy = light.y - Math.min(Math.max(light.y, view.y), view.y + view.height);
+    return dx * dx + dy * dy < light.radius * light.radius;
+  });
+}
+
 /**
  * The lights that touch `view`, at most `max`: higher priority first, then the ones that light the
  * view most (bright, large, near its middle). The order of `lights` decides ties.
@@ -89,12 +109,7 @@ export function pickLights<T extends LightCandidate>(
   view: { x: number; y: number; width: number; height: number },
   max: number,
 ): T[] {
-  const seen = lights.filter((light) => {
-    if (light.strength <= 0 || light.radius <= 0) return false;
-    const dx = light.x - Math.min(Math.max(light.x, view.x), view.x + view.width);
-    const dy = light.y - Math.min(Math.max(light.y, view.y), view.y + view.height);
-    return dx * dx + dy * dy < light.radius * light.radius;
-  });
+  const seen = lightsInView(lights, view);
   if (seen.length <= max) return seen;
   const cx = view.x + view.width / 2;
   const cy = view.y + view.height / 2;

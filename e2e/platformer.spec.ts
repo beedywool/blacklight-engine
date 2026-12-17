@@ -4,7 +4,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fast-clock';
 import type { Game } from '@blacklight/core';
 import { run, serve } from './server';
 import { RENDERING_RETRIES } from './tiers';

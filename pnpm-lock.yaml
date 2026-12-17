@@ -217,6 +217,12 @@ importers:
 
   docs:
     dependencies:
+      '@blacklight/action':
+        specifier: workspace:*
+        version: link:../packages/action
+      '@blacklight/ai':
+        specifier: workspace:*
+        version: link:../packages/ai
       '@blacklight/core':
         specifier: workspace:*
         version: link:../packages/core
@@ -226,9 +232,18 @@ importers:
       '@blacklight/physics':
         specifier: workspace:*
         version: link:../packages/physics
+      '@blacklight/procgen':
+        specifier: workspace:*
+        version: link:../packages/procgen
       '@blacklight/rpg':
         specifier: workspace:*
         version: link:../packages/rpg
+      '@blacklight/sequencer':
+        specifier: workspace:*
+        version: link:../packages/sequencer
+      '@blacklight/skeletal':
+        specifier: workspace:*
+        version: link:../packages/skeletal
       '@blacklight/ui':
         specifier: workspace:*
         version: link:../packages/ui
@@ -316,6 +331,35 @@ importers:
         specifier: 3.3.14
         version: 3.3.14(typescript@6.0.3)
 
+  e2e/fixtures/bench-stress:
+    dependencies:
+      '@blacklight/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+      pixi.js:
+        specifier: 8.22.0
+        version: 8.22.0
+    devDependencies:
+      '@blacklight/cli':
+        specifier: workspace:*
+        version: link:../../../packages/cli
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  e2e/fixtures/compressed:
+    dependencies:
+      '@blacklight/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+    devDependencies:
+      '@blacklight/cli':
+        specifier: workspace:*
+        version: link:../../../packages/cli
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   e2e/fixtures/desktop:
     dependencies:
       '@blacklight/core':
@@ -324,6 +368,25 @@ importers:
       '@blacklight/native':
         specifier: workspace:*
         version: link:../../../packages/native
+    devDependencies:
+      '@blacklight/cli':
+        specifier: workspace:*
+        version: link:../../../packages/cli
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  e2e/fixtures/gameplay:
+    dependencies:
+      '@blacklight/action':
+        specifier: workspace:*
+        version: link:../../../packages/action
+      '@blacklight/ai':
+        specifier: workspace:*
+        version: link:../../../packages/ai
+      '@blacklight/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
     devDependencies:
       '@blacklight/cli':
         specifier: workspace:*
@@ -457,6 +520,9 @@ importers:
       '@blacklight/core':
         specifier: workspace:*
         version: link:../../../packages/core
+      '@blacklight/sequencer':
+        specifier: workspace:*
+        version: link:../../../packages/sequencer
       '@blacklight/ui':
         specifier: workspace:*
         version: link:../../../packages/ui
@@ -499,6 +565,36 @@ importers:
         specifier: 3.3.14
         version: 3.3.14(typescript@6.0.3)
 
+  packages/action:
+    devDependencies:
+      '@blacklight/core':
+        specifier: workspace:*
+        version: link:../core
+      pixi.js:
+        specifier: 8.22.0
+        version: 8.22.0
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(jiti@2.7.0)(postcss@8.5.32)(typescript@6.0.3)(yaml@2.9.1)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/ai:
+    devDependencies:
+      '@blacklight/core':
+        specifier: workspace:*
+        version: link:../core
+      pixi.js:
+        specifier: 8.22.0
+        version: 8.22.0
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(jiti@2.7.0)(postcss@8.5.32)(typescript@6.0.3)(yaml@2.9.1)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   packages/cli:
     dependencies:
       '@blacklight/mobile':
@@ -525,6 +621,9 @@ importers:
       javascript-obfuscator:
         specifier: 5.9.0
         version: 5.9.0
+      ktx2-encoder:
+        specifier: 0.6.0
+        version: 0.6.0
       magic-string:
         specifier: 1.4.5
         version: 1.4.5
@@ -896,6 +995,21 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
+  packages/procgen:
+    devDependencies:
+      '@blacklight/core':
+        specifier: workspace:*
+        version: link:../core
+      pixi.js:
+        specifier: 8.22.0
+        version: 8.22.0
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(jiti@2.7.0)(postcss@8.5.32)(typescript@6.0.3)(yaml@2.9.1)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   packages/registry:
     dependencies:
       semver:
@@ -950,6 +1064,42 @@ importers:
       vue-tsc:
         specifier: 3.3.14
         version: 3.3.14(typescript@6.0.3)
+
+  packages/sequencer:
+    devDependencies:
+      '@blacklight/core':
+        specifier: workspace:*
+        version: link:../core
+      '@blacklight/ui':
+        specifier: workspace:*
+        version: link:../ui
+      pixi.js:
+        specifier: 8.22.0
+        version: 8.22.0
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(jiti@2.7.0)(postcss@8.5.32)(typescript@6.0.3)(yaml@2.9.1)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vue:
+        specifier: 3.5.44
+        version: 3.5.44(typescript@6.0.3)
+
+  packages/skeletal:
+    devDependencies:
+      '@blacklight/core':
+        specifier: workspace:*
+        version: link:../core
+      pixi.js:
+        specifier: 8.22.0
+        version: 8.22.0
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(jiti@2.7.0)(postcss@8.5.32)(typescript@6.0.3)(yaml@2.9.1)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
   packages/three:
     dependencies:
@@ -1058,6 +1208,34 @@ importers:
       tsup:
         specifier: 9.0.0
         version: 9.0.0(jiti@2.7.0)(postcss@8.5.32)(typescript@6.0.3)(yaml@2.9.1)
+
+  servers/matchmaker:
+    dependencies:
+      ws:
+        specifier: 8.22.0
+        version: 8.22.0
+    devDependencies:
+      '@blacklight/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@blacklight/net':
+        specifier: workspace:*
+        version: link:../../packages/net
+      '@blacklight/relay':
+        specifier: workspace:*
+        version: link:../relay
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(jiti@2.7.0)(postcss@8.5.32)(typescript@6.0.3)(yaml@2.9.1)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
   servers/reference:
     devDependencies:

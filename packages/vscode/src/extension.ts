@@ -5,6 +5,10 @@ import { AnimationEditorProvider } from './editors/animation';
 import { openSceneEditor, SceneEditorProvider } from './editors/scene';
 import { SlicerEditorProvider } from './editors/slicer';
 import { registerTilemapCommands, TilemapEditorProvider } from './editors/tilemap';
+import { ParticlesEditorProvider, registerParticlesCommands } from './editors/particles';
+import { ProcgenEditorProvider } from './editors/procgen';
+import { SkeletonEditorProvider } from './editors/skeleton';
+import { SequenceEditorProvider } from './editors/sequence';
 import { TimelineEditorProvider } from './editors/timeline';
 import { listScenes, sceneFile, sceneOfPath } from './core/project';
 import { gameRoot, guarded } from './game';
@@ -12,6 +16,7 @@ import { LiveGame, registerLive, type LaunchProvider, type ObjectsTree } from '.
 import { registerLocalization } from './localization';
 import { registerPlugins, type PluginsTree } from './modules-view';
 import { LOCAL_FRAMES, openPanel, registry, type ControllerRegistry } from './panel';
+import { registerProfiler } from './profiler';
 import {
   AssetsController,
   ConfigController,
@@ -36,9 +41,11 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
   const live = new LiveGame();
   registerFileCommands(context);
   registerTilemapCommands(context);
+  registerParticlesCommands(context);
   registerCompletion(context);
   registerLocalization(context);
   const { tree: objects, launch } = registerLive(context, live);
+  registerProfiler(context, live);
   const plugins = registerPlugins(context, live);
   const editor = { webviewOptions: { retainContextWhenHidden: true } };
 
@@ -59,8 +66,28 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
       editor,
     ),
     vscode.window.registerCustomEditorProvider(
+      'blacklight.sequenceEditor',
+      new SequenceEditorProvider(extension, live),
+      editor,
+    ),
+    vscode.window.registerCustomEditorProvider(
       'blacklight.tilemapEditor',
       new TilemapEditorProvider(extension, live),
+      editor,
+    ),
+    vscode.window.registerCustomEditorProvider(
+      'blacklight.procgenEditor',
+      new ProcgenEditorProvider(extension),
+      editor,
+    ),
+    vscode.window.registerCustomEditorProvider(
+      'blacklight.particlesEditor',
+      new ParticlesEditorProvider(extension, live),
+      editor,
+    ),
+    vscode.window.registerCustomEditorProvider(
+      'blacklight.skeletonPreview',
+      new SkeletonEditorProvider(extension),
       editor,
     ),
     vscode.window.registerCustomEditorProvider(

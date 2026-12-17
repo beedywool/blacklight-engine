@@ -1,7 +1,9 @@
 // Dev-only channel between the running game and tools (the VS Code extension): object list,
 // variables, pause/step, UI preview. Messages travel over the dev server's WebSocket
 // (`import.meta.hot`), which the CLI relays to every connected client.
+import { profileMethods } from '../profile';
 import { editorMethods } from './editor';
+import { editParticles } from './particles';
 import type { Game } from '../game';
 import type { GameObject } from '../objects/game-object';
 import type { ObjectSnapshot, Scene } from '../scene';
@@ -209,6 +211,7 @@ function builtins(game: Game, client: string): Record<string, DebugMethod> {
       title: game.config.name,
       scene: game.scene?.name,
     }),
+    ...(profileMethods(game) as Record<string, DebugMethod>),
     objects: () => ({
       scene: game.scene?.name,
       paused: game.paused,
@@ -236,6 +239,8 @@ function builtins(game: Game, client: string): Record<string, DebugMethod> {
       return inspect(object);
     },
     ...editorMethods(game),
+    /** Shows the unsaved content of a `.particles.json` in the emitters that play it. */
+    'editor.particles': (params) => editParticles(game, params),
     modules: () =>
       game.moduleReport.map<DebugModuleSummary>((report) => ({
         ...report,

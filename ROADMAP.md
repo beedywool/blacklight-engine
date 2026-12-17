@@ -298,7 +298,7 @@ Found by reading the code on 2026-12-16; no gain has been measured yet. Each ite
 
 ## Order of work after 1.9
 
-In progress: Performance, Online, Gameplay and Sequencer, in parallel, each owning its files. Paused on 2026-12-16 at the owner's request, to save tokens: Media, Levels, Skeletal and Tools; they restart when the owner says so.
+Done on 2026-12-17, for 1.10: every ID above. They were built in this split, the second half one after the other at the owner's request, to save tokens.
 
 | Agent       | Work                                                      |
 | ----------- | --------------------------------------------------------- |

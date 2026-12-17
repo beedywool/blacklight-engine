@@ -1,0 +1,37 @@
+{
+  "name": "@blacklight/ai",
+  "version": "1.9.0",
+  "description": "Enemy AI for Blacklight Engine.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./debug": {
+      "types": "./dist/debug.d.ts",
+      "import": "./dist/debug.js",
+      "default": "./dist/debug.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@blacklight/core": "workspace:*",
+    "pixi.js": "8.22.0"
+  },
+  "devDependencies": {
+    "@blacklight/core": "workspace:*",
+    "pixi.js": "8.22.0",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3"
+  }
+}

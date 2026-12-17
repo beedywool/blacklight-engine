@@ -144,6 +144,14 @@ async function connect(): Promise<{
       messages.push(payload.data!);
   });
   await new Promise((ready) => socket.addEventListener('open', ready));
+  // The page opens its channel a moment after the game runs: what is sent before gets no answer.
+  await expect
+    .poll(() => {
+      const data = { kind: 'request', id: 'hello', method: 'hello' };
+      socket.send(JSON.stringify({ type: 'custom', event: 'blacklight:debug', data }));
+      return messages.some((m) => m.id === 'hello');
+    })
+    .toBe(true);
   let next = 0;
   return {
     async call(method, params) {

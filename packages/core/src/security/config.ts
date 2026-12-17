@@ -67,6 +67,14 @@ export interface SecurityConfig {
   /** SEC-08: strict Content Security Policy, no `eval`; an object adds allowed sources. */
   csp?: boolean | CspSources;
   /**
+   * Desktop: sites that may open in a small window of the game, for a sign-in that answers with
+   * `postMessage`, e.g. `['https://accounts.example.com']`. List every site the sign-in goes
+   * through. The window is a bare web page without access to the game or the computer; any other
+   * address opens in the player's browser. It applies in dev and release builds. Browsers follow
+   * their own rules for popups. @defaultValue none
+   */
+  popups?: string[];
+  /**
    * SEC-09: reaction when nothing listens to `game.on('tamper')`: `'restore'` puts the value back
    * and logs, `'quit'` also closes the game. @defaultValue `'restore'`
    */
@@ -91,6 +99,8 @@ export interface ResolvedSecurity {
   webview: boolean;
   /** SEC-08: extra CSP sources, `false` when the policy is off. */
   csp: CspSources | false;
+  /** Sites that may open in a sign-in popup (desktop). */
+  popups: string[];
   /** SEC-09: reaction to tampering when nothing listens to `game.on('tamper')`. */
   onTamper: 'restore' | 'quit';
 }
@@ -108,6 +118,9 @@ const MEASURES = ['devtools', 'fuses', 'bytecode', 'debugger', 'webview'] as con
 // any page be shown as a part of the game.
 const FRAME_SOURCE =
   /^(https:\/\/(\*\.)?[\w-]+(\.[\w-]+)+|https?:\/\/(localhost|127\.0\.0\.1))(:\d+)?(\/\S*)?$/;
+
+/** A site: scheme and host, no path and no wildcard, since a password is typed there. */
+const POPUP_SITE = /^(https:\/\/[\w-]+(\.[\w-]+)+|https?:\/\/(localhost|127\.0\.0\.1))(:\d{1,5})?$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -131,7 +144,7 @@ export function validateSecurityConfig(security: unknown): string[] {
     return ['`security` must be `false` or an object, e.g. `security: { obfuscate: "low" }`'];
   }
   const issues: string[] = [];
-  const known = [...MEASURES, 'obfuscate', 'protect', 'csp', 'onTamper'];
+  const known = [...MEASURES, 'obfuscate', 'protect', 'csp', 'popups', 'onTamper'];
   for (const key of Object.keys(security)) {
     if (!known.includes(key))
       issues.push(`\`security.${key}\` is unknown; known: ${known.join(', ')}`);
@@ -141,7 +154,7 @@ export function validateSecurityConfig(security: unknown): string[] {
       issues.push(`\`security.${key}\` must be a boolean`);
     }
   }
-  const { obfuscate, protect, csp, onTamper } = security;
+  const { obfuscate, protect, csp, popups, onTamper } = security;
   if (
     obfuscate !== undefined &&
     typeof obfuscate !== 'boolean' &&
@@ -185,6 +198,14 @@ export function validateSecurityConfig(security: unknown): string[] {
         }
       }
     }
+  }
+  if (
+    popups !== undefined &&
+    (!Array.isArray(popups) || popups.some((s) => typeof s !== 'string' || !POPUP_SITE.test(s)))
+  ) {
+    issues.push(
+      '`security.popups` must list the HTTPS sites of the sign-in, each with its host and nothing after it, e.g. "https://accounts.example.com"',
+    );
   }
   if (onTamper !== undefined && onTamper !== 'restore' && onTamper !== 'quit') {
     issues.push('`security.onTamper` must be "restore" or "quit"');
@@ -251,6 +272,7 @@ export function resolveSecurity(
     debugger: flag(config.debugger),
     webview: flag(config.webview),
     csp: !on || config.csp === false ? false : withModuleSources(config.csp, modules),
+    popups: config.popups ?? [],
     onTamper: config.onTamper ?? 'restore',
   };
 }

@@ -68,7 +68,18 @@ export class SheetCache {
   private readonly sheets = new Map<string, LoadedSheet>();
   private readonly plans = new Map<typeof GameObject, SourcePlan | null>();
 
-  constructor(private readonly assets: AssetStore) {}
+  /** The image each prepared sheet is cut from. */
+  private readonly images = new Map<string, string>();
+
+  constructor(private readonly assets: AssetStore) {
+    assets.onFree = (image) => {
+      for (const [key, path] of this.images) {
+        if (path !== image) continue;
+        this.images.delete(key);
+        this.sheets.delete(key);
+      }
+    };
+  }
 
   /** Works out the files of a class; `null` when it draws nothing. */
   private plan(type: typeof GameObject & SpriteSource): SourcePlan | null {
@@ -103,18 +114,20 @@ export class SheetCache {
     return plan;
   }
 
-  /** Loads the files of a sprite class. */
-  async preload(type: typeof GameObject & SpriteSource): Promise<void> {
+  /** Loads the files of a sprite class; `holder` keeps its images, the whole game by default. */
+  async preload(type: typeof GameObject & SpriteSource, holder?: object): Promise<void> {
+    const load = (paths: string[]) =>
+      holder ? this.assets.loadFor(holder, paths) : this.assets.load(paths);
     const plan = this.plan(type);
     const extra = [...(type.assets ?? []), ...(type.requiredAssets?.() ?? [])].flatMap((a) =>
       this.assets.find(a, { baseDir: baseDirOf(type) }),
     );
     if (!plan) {
-      await this.assets.load(extra);
+      await load(extra);
       return;
     }
     if (plan.json) {
-      await this.assets.load([plan.json]);
+      await load([plan.json]);
       const data = this.assets.getJson(plan.json);
       if (!isAsepriteJson(data))
         throw new Error(
@@ -123,7 +136,7 @@ export class SheetCache {
       const dir = plan.json.slice(0, plan.json.lastIndexOf('/'));
       plan.image = resolveProjectPath(data.meta.image ?? `${assetKey(plan.json)}.png`, dir);
     }
-    await this.assets.load([plan.image!, ...extra]);
+    await load([plan.image!, ...extra]);
   }
 
   /** Prepared sheet of a preloaded sprite class, or `undefined` when it draws nothing. */
@@ -140,6 +153,7 @@ export class SheetCache {
       }
       loaded = this.build(plan);
       this.sheets.set(key, loaded);
+      this.images.set(key, plan.image!);
     }
     return loaded;
   }

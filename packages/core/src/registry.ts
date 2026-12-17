@@ -1,4 +1,5 @@
 import type { GameObject, GameObjectClass } from './objects/game-object';
+import { matching } from './tags';
 
 /** Imports an object module on demand; its default export is the object class. */
 export type ObjectLoader = () => Promise<{ default: GameObjectClass }>;
@@ -105,6 +106,7 @@ export function nameOf(type: typeof GameObject): string {
 
 /** Gives a discovered class its registry name and folder. */
 export function stamp(type: typeof GameObject, name: string, path: string): void {
+  matching.version++;
   if (!Object.hasOwn(type, 'objectName'))
     Object.defineProperty(type, 'objectName', { value: name, writable: true });
   if (!Object.hasOwn(type, 'objectPath'))

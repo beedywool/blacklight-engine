@@ -1,0 +1,669 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Blacklight skeleton",
+  "description": "A character made of bones, played by @blacklight/skeletal.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "parts", "bones", "slots", "skins"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "image": {
+      "type": "string",
+      "description": "Image the parts are cut from, relative to the object's folder, or an asset key."
+    },
+    "parts": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/part"
+      },
+      "description": "Parts of the image, by name."
+    },
+    "bones": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bone"
+      },
+      "minItems": 1
+    },
+    "slots": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/slot"
+      },
+      "description": "What is drawn, from back to front."
+    },
+    "skins": {
+      "type": "object",
+      "required": ["default"],
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/attachment"
+          }
+        }
+      },
+      "description": "Attachments of each slot. \"default\" is always on."
+    },
+    "aims": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/aim"
+      }
+    },
+    "animations": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/animation"
+      }
+    }
+  },
+  "$defs": {
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "Left edge."
+        },
+        "y": {
+          "type": "number",
+          "description": "Top edge."
+        },
+        "width": {
+          "type": "number",
+          "description": "Width."
+        },
+        "height": {
+          "type": "number",
+          "description": "Height."
+        },
+        "rotated": {
+          "type": "boolean",
+          "description": "Stored turned by 90° clockwise; width and height are those of the picture."
+        },
+        "trim": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "Left edge."
+            },
+            "y": {
+              "type": "number",
+              "description": "Top edge."
+            },
+            "width": {
+              "type": "number",
+              "description": "Width."
+            },
+            "height": {
+              "type": "number",
+              "description": "Height."
+            }
+          },
+          "required": ["x", "y", "width", "height"],
+          "description": "Place and size of the whole picture around the part, when its transparent border was cut off."
+        }
+      },
+      "required": ["x", "y", "width", "height"],
+      "description": "A part of the image, in pixels."
+    },
+    "bone": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Unique name."
+        },
+        "parent": {
+          "type": "string",
+          "description": "Bone that holds it. Parents come first in the list."
+        },
+        "x": {
+          "type": "number",
+          "description": "Horizontal position in pixels."
+        },
+        "y": {
+          "type": "number",
+          "description": "Vertical position in pixels, positive down."
+        },
+        "rotation": {
+          "type": "number",
+          "description": "Degrees, clockwise."
+        },
+        "skew": {
+          "type": "number",
+          "description": "Degrees the vertical axis leans away from a right angle."
+        },
+        "scaleX": {
+          "type": "number",
+          "description": "Horizontal scale.",
+          "default": 1
+        },
+        "scaleY": {
+          "type": "number",
+          "description": "Vertical scale.",
+          "default": 1
+        },
+        "length": {
+          "type": "number",
+          "description": "Pixels to the next joint, along its own x axis."
+        },
+        "inheritRotation": {
+          "type": "boolean",
+          "default": true
+        },
+        "inheritScale": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": ["name"]
+    },
+    "slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Unique name."
+        },
+        "bone": {
+          "type": "string",
+          "description": "Bone that carries it."
+        },
+        "attachment": {
+          "type": ["string", "null"],
+          "description": "What it shows at first."
+        },
+        "color": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16777215
+            }
+          ],
+          "description": "Tint: \"#ff8800\" or a number."
+        },
+        "alpha": {
+          "type": "number",
+          "description": "Opacity.",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        },
+        "blend": {
+          "enum": ["normal", "add", "multiply", "screen"],
+          "default": "normal"
+        },
+        "with": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "slot": {
+              "type": "string"
+            },
+            "attachment": {
+              "type": "string"
+            }
+          },
+          "required": ["slot", "attachment"],
+          "description": "Shown only while another slot shows this attachment."
+        }
+      },
+      "required": ["name", "bone"]
+    },
+    "attachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": ["image", "mesh", "box"],
+          "default": "image"
+        },
+        "part": {
+          "type": "string",
+          "description": "Part of the image; the name of the attachment by default."
+        },
+        "x": {
+          "type": "number",
+          "description": "Horizontal position in pixels."
+        },
+        "y": {
+          "type": "number",
+          "description": "Vertical position in pixels, positive down."
+        },
+        "rotation": {
+          "type": "number",
+          "description": "Degrees, clockwise."
+        },
+        "skew": {
+          "type": "number",
+          "description": "Degrees the vertical axis leans away from a right angle."
+        },
+        "scaleX": {
+          "type": "number",
+          "description": "Horizontal scale.",
+          "default": 1
+        },
+        "scaleY": {
+          "type": "number",
+          "description": "Vertical scale.",
+          "default": 1
+        },
+        "pivot": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Images: the point of the picture that is placed, 0 to 1."
+        },
+        "vertices": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Meshes and boxes: corners as x, y, x, y…"
+        },
+        "uvs": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Meshes: where each corner is in the picture, 0 to 1."
+        },
+        "triangles": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Meshes: corners of each triangle."
+        },
+        "weights": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": ["string", "number"]
+            }
+          },
+          "description": "Meshes: for each corner, bones and their share: [\"upper\", 0.7, \"lower\", 0.3]."
+        },
+        "bind": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 6,
+            "maxItems": 6
+          },
+          "description": "Meshes: matrix of the bones when they were bound, when not at rest."
+        }
+      }
+    },
+    "aim": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bone": {
+          "type": "string",
+          "description": "Bone that turns."
+        },
+        "target": {
+          "type": "string",
+          "description": "Bone it aims at, until aim() gives it a point."
+        },
+        "reach": {
+          "type": "boolean",
+          "description": "Bends the bone and its parent so that its end gets to the target."
+        },
+        "bend": {
+          "enum": ["left", "right"],
+          "description": "Side of the line to the target the joint goes to."
+        },
+        "weight": {
+          "type": "number",
+          "description": "How much.",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        }
+      },
+      "required": ["bone"]
+    },
+    "animation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "duration": {
+          "type": "number",
+          "description": "Length in ms.",
+          "minimum": 0
+        },
+        "loop": {
+          "type": "boolean",
+          "default": true
+        },
+        "next": {
+          "type": "string",
+          "description": "Animation to play after it, when it does not loop."
+        },
+        "bones": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rotate": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "type": "number",
+                      "description": "Time in ms.",
+                      "minimum": 0
+                    },
+                    "ease": {
+                      "oneOf": [
+                        {
+                          "enum": ["linear", "hold"]
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      ],
+                      "description": "From this key to the next: \"linear\", \"hold\" (a jump), or the four numbers of a CSS cubic-bezier."
+                    },
+                    "value": {
+                      "type": "number",
+                      "description": "Degrees added to the rotation at rest."
+                    },
+                    "skew": {
+                      "type": "number",
+                      "description": "Degrees added to the skew at rest."
+                    }
+                  },
+                  "required": ["at", "value"]
+                }
+              },
+              "move": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "type": "number",
+                      "description": "Time in ms.",
+                      "minimum": 0
+                    },
+                    "ease": {
+                      "oneOf": [
+                        {
+                          "enum": ["linear", "hold"]
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      ],
+                      "description": "From this key to the next: \"linear\", \"hold\" (a jump), or the four numbers of a CSS cubic-bezier."
+                    },
+                    "x": {
+                      "type": "number",
+                      "description": "Pixels added."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Pixels added."
+                    }
+                  },
+                  "required": ["at"]
+                }
+              },
+              "scale": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "type": "number",
+                      "description": "Time in ms.",
+                      "minimum": 0
+                    },
+                    "ease": {
+                      "oneOf": [
+                        {
+                          "enum": ["linear", "hold"]
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      ],
+                      "description": "From this key to the next: \"linear\", \"hold\" (a jump), or the four numbers of a CSS cubic-bezier."
+                    },
+                    "x": {
+                      "type": "number",
+                      "description": "Factor."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Factor."
+                    }
+                  },
+                  "required": ["at"]
+                }
+              }
+            }
+          },
+          "description": "Keys of the bones, by name."
+        },
+        "slots": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "attachment": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "type": "number",
+                      "description": "Time in ms.",
+                      "minimum": 0
+                    },
+                    "name": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": ["at", "name"]
+                }
+              },
+              "color": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "type": "number",
+                      "description": "Time in ms.",
+                      "minimum": 0
+                    },
+                    "ease": {
+                      "oneOf": [
+                        {
+                          "enum": ["linear", "hold"]
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      ],
+                      "description": "From this key to the next: \"linear\", \"hold\" (a jump), or the four numbers of a CSS cubic-bezier."
+                    },
+                    "color": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^#[0-9a-fA-F]{6}$"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 16777215
+                        }
+                      ],
+                      "description": "Tint: \"#ff8800\" or a number."
+                    },
+                    "alpha": {
+                      "type": "number",
+                      "description": "Opacity.",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": ["at"]
+                }
+              }
+            }
+          },
+          "description": "Keys of the slots, by name."
+        },
+        "deform": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "type": "number",
+                    "description": "Time in ms.",
+                    "minimum": 0
+                  },
+                  "ease": {
+                    "oneOf": [
+                      {
+                        "enum": ["linear", "hold"]
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                      }
+                    ],
+                    "description": "From this key to the next: \"linear\", \"hold\" (a jump), or the four numbers of a CSS cubic-bezier."
+                  },
+                  "offsets": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "Pixels added to each corner."
+                  },
+                  "from": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "First corner the offsets are for."
+                  }
+                },
+                "required": ["at"]
+              }
+            }
+          },
+          "description": "Corners of meshes that move: by slot, then by attachment."
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "number",
+                "description": "Time in ms.",
+                "minimum": 0
+              },
+              "slots": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["at", "slots"]
+          },
+          "description": "Drawing order from a moment on, from back to front."
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "number",
+                "description": "Time in ms.",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string",
+                "description": "Name given to onFrame()."
+              }
+            },
+            "required": ["at", "name"]
+          }
+        }
+      },
+      "required": ["duration"]
+    }
+  }
+}

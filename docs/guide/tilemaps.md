@@ -1,6 +1,6 @@
 # Tilemaps
 
-A map is a grid of tiles drawn from one or several images, with objects placed on it: spawn points, doors, areas. It lives in a `.tilemap.json` file, drawn in the [tile map editor](./tilemap-editor) of the VS Code extension, imported from [Tiled](#tiled) or written by hand, and `loadTilemap` shows it.
+A map is a grid of tiles drawn from one or several images, with objects placed on it: spawn points, doors, areas. It lives in a `.tilemap.json` file, drawn in the [tile map editor](./tilemap-editor) of the VS Code extension, imported from [Tiled](#tiled) or [LDtk](#ldtk), or written by hand, and `loadTilemap` shows it.
 
 ```ts
 import { Scene, loadTilemap } from '@blacklight/core';
@@ -30,7 +30,7 @@ For isometric maps, heights and picking, see [Isometric maps](./isometric). A le
 An object of the map has a `type`, which says what it is, and may have a `name`, which says which one it is. `loadTilemap` does the first of these that applies:
 
 1. it calls `on[type]`, when the options have it;
-2. it spawns the game's object of that name (`objects/door/door.object.ts` is `Door`), a `TriggerZone` or a `WaterZone`. The object is placed at the center of the shape, its properties are set from `properties`, its name becomes a tag, and the shape becomes its hitbox when its class has none;
+2. it spawns the game's object of that name (`objects/door/door.object.ts` is `Door`), a `TriggerZone`, a `WaterZone` or an `AudioZone`. The object is placed at the center of the shape, its properties are set from `properties`, its name becomes a tag, and the shape becomes its hitbox when its class has none;
 3. it draws it, when it is a tile without a type: a tree or a lamp placed by hand, as a `MapTile`;
 4. it leaves it in `map.objects`, for the game to read.
 
@@ -160,11 +160,49 @@ A shape drawn in Tiled's collision editor makes the tile solid with that shape.
 
 `TilemapLayer.fromTiled(map, layerName, image)` still converts one tile layer and the first tileset, for games that use it.
 
+A `.tmj` (or `.tsj`) file can also be imported as it is: `import town from './town.tmj'`.
+
+## LDtk
+
+`importLdtk` converts a level of a project saved by [LDtk](https://ldtk.io). Put the `.ldtk` file in the scene's folder and its images in the assets:
+
+```ts
+import { importLdtk, loadTilemap } from '@blacklight/core';
+import world from './world.ldtk';
+
+const map = loadTilemap(this, importLdtk(world, { level: 'Cave', solid: ['walls'] }));
+```
+
+<LiveExample src="concepts/ldtk" hint="Arrows move. The door on the right leads to the other level; mud slows down." />
+
+| In LDtk                       | In the map                                                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Tiles, AutoLayer              | Tile layers, with the tiles the rules placed. Tiles stacked in a cell or placed between cells go to more layers: `Walls`, `Walls-2`… |
+| IntGrid                       | Its tiles, and a hidden tile layer `<name>-grid`. `getTileProperties(column, row)` gives the `value` and the `name` of a cell.       |
+| IntGrid values                | Those named in `solid` (by default `solid`) block; those in `jumpThru` (by default `jumpThru`) block from above only.                |
+| Entities                      | Objects whose type is the name of the entity, with its fields as properties. A text field `name` names the object.                   |
+| A point field                 | `{ x, y }`, the center of the cell in pixels.                                                                                        |
+| A reference to another entity | `{ level, id }`: the level's name and the id of the object in it.                                                                    |
+| Fields and color of the level | `map.properties`, the color as `background`.                                                                                         |
+| Enum tags and data on tiles   | A tag `solid` or `jumpThru` makes the tile block. Custom data that is a JSON object becomes the tile's properties.                   |
+
+The grid layers come first, so `map.ground` is the lowest IntGrid: `map.ground.findPath()` and `isSolid()` follow it. A project without an IntGrid collides by its tags.
+
+`ldtkLevels(world)` lists the levels with their place in the world, to show neighbors together:
+
+```ts
+for (const { name, x, y } of ldtkLevels(world))
+  loadTilemap(this, importLdtk(world, { level: name }), { at: { x, y } });
+```
+
+The image of a tileset is found by its file name, or given in `images`, as for Tiled. With "Save levels separately", import the level files too and pass them: `levels: { Cave: cave }`. Large projects are smaller with "Minify JSON" in the project settings.
+
 ## Editing a map while the game runs
 
 With `blacklight dev`, saving a `.tilemap.json` updates the running scene. Edited cells show at once, and cells the game changed with `setTile()` keep their value unless the file changed them too. Map objects that were edited are spawned again; the others, and everything else in the scene, keep their state. A map the game loaded with `layer.load()` after `create()` is left alone. Overlays and scenes hosted in another one show the saved map when they are opened again.
 
 ## Limits
 
+- From LDtk: background images, parallax and the images of entities are not read. LDtk's built-in icons cannot be shipped in a game, so a layer drawn with them is refused. A tile larger than a cell blocks one cell: use an IntGrid for collisions.
 - Tiled maps must be finite, with the layer format "CSV". Hexagonal maps, collections of images and object templates are refused with a message that says what to change; only the first shape of a tile is read, and ellipses are ignored there.
-- Tile shapes must be convex. A concave polygon object spawned as a `TriggerZone` or a `WaterZone` keeps its outline; another class gets its bounding rectangle.
+- Tile shapes must be convex. A concave polygon object spawned as a `TriggerZone`, a `WaterZone` or an `AudioZone` keeps its outline; another class gets its bounding rectangle.

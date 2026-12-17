@@ -53,6 +53,14 @@ jobs:
       - if: runner.os == 'Linux'
         run: pnpm typecheck
       # Before the unit tests: the core-browser Vitest project runs in Chromium.
+      # Downloading them took from 40 s to 15 min; their system packages still come from the OS.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+            ~/AppData/Local/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps chromium
       # Unit tests on every OS, including the relay's Node test of two headless party-game
       # instances playing online (servers/relay/test).
@@ -89,7 +97,8 @@ jobs:
       - if: runner.os != 'Linux'
         run: pnpm --filter blacklight-vscode test:integration
 
-  # Playwright specs (`pnpm e2e`) in eight shards on runners of their own. Each runs one test file
+  # Playwright specs (`pnpm e2e`) shared between eight runners by how long they take
+  # (e2e/specs.mjs). Each runs one test file
   # at a time (playwright.config.ts): specs side by side fight over the runner's few CPUs, and the
   # hosted runners' software GPU turns that into timeouts. Fast tier: Linux, without @flaky
   # tests. Full tier: Linux and macOS (or the systems asked for), every test.
@@ -118,6 +127,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # Downloading them took from 40 s to 15 min; their system packages still come from the OS.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+            ~/AppData/Local/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-firefox-webkit-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps chromium firefox webkit
       # Electron (e2e/desktop.spec.ts) needs a display on Linux, and Ubuntu 24.04 restricts the
       # unprivileged user namespaces Chromium's sandbox uses.
@@ -128,13 +145,18 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           read -ra spec <<< "$SPEC"
+          # The specs of this runner, or a part of those asked for.
+          if [ -z "$SPEC" ]; then read -ra spec <<< "$(node scripts/check.mjs --shard ${{ matrix.shard }}/8)"
+          else spec+=(--shard=${{ matrix.shard }}/8); fi
           if [ "$BLACKLIGHT_CI_TIER" = fast ]; then spec+=(--grep-invert=@flaky); fi
-          xvfb-run -a pnpm e2e --shard=${{ matrix.shard }}/8 --pass-with-no-tests "${spec[@]}"
+          xvfb-run -a pnpm e2e --pass-with-no-tests "${spec[@]}"
       - if: runner.os != 'Linux'
         run: |
           read -ra spec <<< "$SPEC"
+          if [ -z "$SPEC" ]; then read -ra spec <<< "$(node scripts/check.mjs --shard ${{ matrix.shard }}/8)"
+          else spec+=(--shard=${{ matrix.shard }}/8); fi
           if [ "$BLACKLIGHT_CI_TIER" = fast ]; then spec+=(--grep-invert=@flaky); fi
-          pnpm e2e --shard=${{ matrix.shard }}/8 --pass-with-no-tests "${spec[@]}"
+          pnpm e2e --pass-with-no-tests "${spec[@]}"
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -177,6 +199,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # Downloading them took from 40 s to 15 min; their system packages still come from the OS.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+            ~/AppData/Local/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps chromium
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

@@ -482,3 +482,27 @@ The tests run VS Code on a virtual display and the page in headless Chromium wit
 1. In a game with `blacklight dev` running and open in a browser, run **Blacklight: New Tile Map** on a scene, show it with `loadTilemap`, and paint. Expected: the browser shows each stroke within about a quarter of a second, before saving; `Ctrl+Z` takes back one stroke in both.
 2. Open a map of 256 × 256 or more, zoom with a touchpad and pan with the middle button. Expected: no stutter that can be felt.
 3. Paint with a pen or a touch screen. Expected: a stroke paints, and the page does not scroll.
+
+## Matchmaking, replays and clips
+
+- [ ] Matchmaker on a real server behind TLS (`docs/guide/matchmaking.md`, Hosting), two machines on different networks: both run `findMatch` for the same mode. Expected: both reach the match within a few seconds; closing one game during "waiting for everybody" sends the other back to the search.
+- [ ] Two relays in different countries, no `regions` given. Expected: the match is in the region closest to both players.
+- [ ] Matchmaker in Docker with the `config` folder mounted: edit `matchmaker.json` while somebody searches. Expected: the log says the configuration was read again within a few seconds and the search goes on; with a mistake in the file, the log names it and nothing changes.
+- [ ] Clip on an Android phone and an iPhone: play 30 s with `recordClips`, save from a button. Expected: the share sheet opens and the video plays with sound in the gallery. On iOS versions without `MediaRecorder` for a canvas, `clipSupported()` is `false` and the entry is hidden.
+- [ ] Clip in the desktop app. Expected: a save dialog or a file in the downloads folder, which plays with sound.
+- [ ] `reportBug` with a replay to a real Sentry and a real GlitchTip project. Expected: the event shows `replay.json` as an attachment; refusing the question sends the event without it. An older GlitchTip may drop attachments.
+- [ ] Replay recorded in Chrome and played in Safari. Expected: no `diverged` event.
+
+### Sequence editor (VS Code on a desktop, a phone)
+
+1. In a game that depends on `@blacklight/sequencer`, run **Blacklight: New Sequence**, then press **Start the dev server**. Expected: the scene shows above the timeline, black at 0 s, and appears while the playhead is dragged to 1 s.
+2. Add a camera and an object track, drag keys, then press <kbd>Ctrl</kbd> + <kbd>Z</kbd> several times with the focus on the timeline. Expected: one change goes back per press, in the scene too, and the tab loses its unsaved dot after the last.
+3. Play the sequence with a sound and a music track. Expected: both are heard from the preview (click once in the picture if the browser engine blocks sound before a click).
+4. Open the game on a phone (`blacklight dev --host`) in the scene of the sequence, choose **Game** in the editor and scrub. Expected: the phone follows the playhead and goes on from where it was when the editor closes.
+
+## Performance on real devices
+
+- [ ] Automatic quality on a slow phone: a game with `quality: 'auto'`, lights and particles that does not hold 60 fps. Expected: within a few seconds the picture gets softer and the frame rate rises; in a calm scene it gets sharp again after about ten seconds, without going back and forth every few seconds.
+- [ ] The same game with a level 3 that does not help (heavy `update()`). Expected: the picture is sharp again after about five seconds.
+- [ ] A map of 512×512 tiles on a phone, camera moving fast. Expected: no block appears late, no stutter when new ones come into view.
+- [ ] Go back and forth 20 times between two scenes with large images on a phone, with the memory view of Chrome or Safari open. Expected: memory does not grow from one round trip to the next.

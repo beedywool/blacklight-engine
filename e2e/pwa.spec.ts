@@ -133,6 +133,8 @@ test('installable, then plays offline after one visit', async ({ browser, page, 
   expect(manifestErrors).toEqual([]);
 
   // Offline: reload, start the level (its chunk, tileset, sounds and map come from the cache).
+  // The server too: on some machines Chromium's switch lets requests to this one through.
+  stop?.();
   await context.setOffline(true);
   await page.reload();
   await expect(mount).toHaveAttribute('data-blacklight-state', 'running', { timeout: 30_000 });

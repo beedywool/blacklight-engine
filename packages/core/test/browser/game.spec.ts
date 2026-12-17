@@ -349,4 +349,35 @@ describe('screen', () => {
     expect(game.viewport.scale).toBe(1);
     expect(game.safeArea).toEqual({ x: 0, y: 0, width: 320, height: 180 });
   });
+
+  it('draws fewer pixels at a lower quality, on a canvas of the same size', async () => {
+    const element = mount(640, 360);
+    const main = scenes({ main: Empty });
+    const game = await startGame({ scenes: main, mount: element }, { quality: 'auto' });
+    expect(game.quality.auto).toBe(true);
+    const { canvas, renderer } = game.app;
+    const size = () => [canvas.width, canvas.getBoundingClientRect().width];
+    const full = canvas.width;
+    const texts = game.textResolution;
+    const levels: number[] = [];
+    game.on('quality', ({ level }) => levels.push(level));
+    game.quality.level = 2;
+    expect(renderer.resolution).toBeCloseTo((globalThis.devicePixelRatio || 1) * 0.7);
+    expect(size()).toEqual([Math.round(full * 0.7), 640]);
+    // Texts are not drawn again for it, and the pointer lands at the same place.
+    expect(game.textResolution).toBe(texts);
+    const rect = canvas.getBoundingClientRect();
+    expect(game.toVirtual(rect.left + 320, rect.top + 180)).toEqual({ x: 160, y: 90 });
+    game.quality.level = 0;
+    expect(size()).toEqual([full, 640]);
+    expect(levels).toEqual([2, 0]);
+
+    const { resolution } = CONFIG;
+    const pixel = await startGame(
+      { scenes: main, mount: mount(640, 360) },
+      { resolution: { ...resolution, pixelArt: true } },
+    );
+    pixel.quality.level = 3;
+    expect(pixel.app.canvas.width).toBe(full);
+  });
 });

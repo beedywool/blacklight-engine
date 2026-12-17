@@ -8,6 +8,7 @@ import { IMAGE_EXTENSIONS } from '../assets';
 import type { Cell, PathSearchOptions } from '../pathfinding';
 import type { AssetKey } from '../register';
 import { GameObject } from './game-object';
+import { sameJson } from '../serialize';
 import { TileGrid, type Projection } from './tile-grid';
 import { TIME_EPSILON_MS } from '../time-epsilon';
 
@@ -205,7 +206,8 @@ export interface TiledMap {
 const CHUNK = 16;
 const MAX_TEXTURE = 4096;
 /** Chunks in a row of chunk keys. */
-const CHUNK_ROW = 4096;
+/** @internal Chunks are numbered by row: this many per row at most. */
+export const CHUNK_ROW = 4096;
 const TILED_FLAGS = 0x1fffffff;
 
 /** Bits added to a tile number to draw the tile mirrored; the same ones as Tiled's. */
@@ -300,6 +302,18 @@ function checkSize(map: TilemapData): void {
 /** Everything about how a map looks except the content of its cells. */
 const look = (map: TilemapData) => JSON.stringify({ ...map, tiles: 0, heights: 0 });
 
+function sameAreas(
+  a: readonly Rect[] | undefined | 'nothing',
+  b: readonly Rect[] | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a === 'nothing' || a.length !== b.length) return false;
+  return a.every((r, i) => {
+    const s = b[i]!;
+    return r.x === s.x && r.y === s.y && r.width === s.width && r.height === s.height;
+  });
+}
+
 /**
  * A grid of tiles: rectangles, isometric or staggered diamonds. Tiles are drawn in cached chunks;
  * solid tiles block objects that move with `move()` and behaviors, and stop raycasts.
@@ -324,6 +338,13 @@ export class TilemapLayer extends GameObject implements SolidProvider {
   /** Cells side by side in a chunk. */
   private chunkColumns = CHUNK;
   private chunks = new Map<number, PixiContainer>();
+  /** Chunks whose tiles changed since they were drawn, or that were never drawn. */
+  private readonly stale = new Set<number>();
+  /** Where each chunk can draw, relative to the layer. */
+  private readonly chunkAreas = new Map<number, Rect>();
+  /** The areas of the last {@link TilemapLayer.showChunks}, when there is nothing left to draw. */
+  private shown: readonly Rect[] | undefined | 'nothing' = 'nothing';
+  private peak: number | undefined;
   /** Chunks whose tiles are still drawn one by one, to be drawn in a texture. */
   private readonly unbaked = new Set<number>();
   private readonly baked = new Map<number, Texture>();
@@ -355,7 +376,9 @@ export class TilemapLayer extends GameObject implements SolidProvider {
     this.create();
   }
 
-  override snapshotState() {
+  override snapshotState(previous?: Record<string, unknown>) {
+    // Copying a large map takes milliseconds; comparing it does not.
+    if (previous && sameJson(this.data, previous.map)) return { map: previous.map };
     return { map: this.data ? JSON.parse(JSON.stringify(this.data)) : undefined };
   }
 
@@ -463,11 +486,15 @@ export class TilemapLayer extends GameObject implements SolidProvider {
     this.sortableChildren = this.overlapping();
     // Staggered rows are interleaved from one side of the map to the other.
     this.chunkColumns = this.projection === 'staggered' ? Math.max(1, map.columns) : CHUNK;
+    this.stale.clear();
+    this.measureAgain();
+    // Drawn when a camera first shows them: a large map has thousands.
     for (let cy = 0; cy < Math.ceil(map.rows / CHUNK); cy++) {
       for (let cx = 0; cx < Math.ceil(map.columns / this.chunkColumns); cx++)
-        this.buildChunk(cx, cy);
+        this.stale.add(cy * CHUNK_ROW + cx);
     }
-    if (this.sortableChildren) this.animatedLayer.zIndex = -1;
+    // Under every chunk.
+    if (this.sortableChildren) this.animatedLayer.zIndex = -CHUNK_ROW;
     this.addChild(this.animatedLayer);
   }
 
@@ -499,7 +526,8 @@ export class TilemapLayer extends GameObject implements SolidProvider {
       });
       data.tiles = map.tiles;
       data.heights = map.heights;
-      for (const key of chunks) this.buildChunk(key % CHUNK_ROW, Math.floor(key / CHUNK_ROW));
+      for (const key of chunks) this.stale.add(key);
+      this.measureAgain();
     }
     MAP_SOURCES.set(this, { map: next, loaded });
   }
@@ -549,6 +577,10 @@ export class TilemapLayer extends GameObject implements SolidProvider {
   }
 
   private highest(): number {
+    return (this.peak ??= this.findHighest());
+  }
+
+  private findHighest(): number {
     let top = 0;
     for (const height of this.data?.heights ?? []) top = Math.max(top, height);
     let block = 0;
@@ -585,7 +617,7 @@ export class TilemapLayer extends GameObject implements SolidProvider {
   setTile(column: number, row: number, tile: number, flip?: Partial<TileFlip>): void {
     if (!this.data || !this.grid.contains(column, row)) return;
     this.data.tiles[row * this.data.columns + column] = flip ? writeTile(tile, flip) : tile;
-    this.buildChunk(Math.floor(column / this.chunkColumns), Math.floor(row / CHUNK));
+    this.redraw(column, row);
   }
 
   /** Raises or lowers the ground of a cell, in pixels from 0. */
@@ -594,7 +626,9 @@ export class TilemapLayer extends GameObject implements SolidProvider {
     if (!data || !this.grid.contains(column, row)) return;
     data.heights ??= data.tiles.map(() => 0);
     data.heights[row * data.columns + column] = Math.max(0, height);
-    this.buildChunk(Math.floor(column / this.chunkColumns), Math.floor(row / CHUNK));
+    // Higher ground may show from further away.
+    this.measureAgain();
+    this.redraw(column, row);
   }
 
   /** Height of the ground of a cell, without its tile. */
@@ -759,6 +793,113 @@ export class TilemapLayer extends GameObject implements SolidProvider {
     return Math.abs(this.getHeight(to.column, to.row) - a) <= maxStep;
   }
 
+  private measureAgain(): void {
+    this.peak = undefined;
+    this.chunkAreas.clear();
+    this.shown = 'nothing';
+  }
+
+  private redraw(column: number, row: number): void {
+    this.shown = 'nothing';
+    this.stale.add(this.chunkOf(column, row));
+  }
+
+  /**
+   * @internal Draws the chunks that show in `areas` (relative to the layer, every chunk when
+   * `undefined`) and hides the others. `ahead`: between two frames, when there is time to put them
+   * in textures and to draw one of those that come next.
+   */
+  showChunks(areas: readonly Rect[] | undefined, ahead: boolean): void {
+    const { stale, data } = this;
+    if (!data || (this.unbaked.size === 0 && sameAreas(this.shown, areas))) return;
+    const total = Math.ceil(data.rows / CHUNK);
+    const across = Math.ceil(data.columns / this.chunkColumns);
+    let next: number | undefined;
+    for (let cy = 0; cy < total; cy++) {
+      for (let cx = 0; cx < across; cx++) {
+        const key = cy * CHUNK_ROW + cx;
+        const near = areas ? this.distance(key, areas) : 0;
+        if (near === 0 && stale.has(key)) this.buildChunk(cx, cy);
+        else if (near === 1 && stale.has(key)) next ??= key;
+        this.hideChunk(key, near > 0);
+      }
+    }
+    if (ahead) {
+      if (next !== undefined) {
+        this.buildChunk(next % CHUNK_ROW, Math.floor(next / CHUNK_ROW));
+        this.hideChunk(next, true);
+      }
+      if (this.unbaked.size > 0) this.bake();
+    }
+    this.shown = next === undefined ? areas && [...areas] : 'nothing';
+    this.placeRaised();
+  }
+
+  private hideChunk(key: number, hide: boolean): void {
+    const chunk = this.chunks.get(key);
+    if (!chunk || chunk.culled === hide) return;
+    chunk.culled = hide;
+    for (const [index, { sprite }] of this.raised)
+      if (this.chunkOf(index % this.data!.columns, Math.floor(index / this.data!.columns)) === key)
+        sprite.culled = hide;
+  }
+
+  private chunkOf(column: number, row: number): number {
+    return Math.floor(row / CHUNK) * CHUNK_ROW + Math.floor(column / this.chunkColumns);
+  }
+
+  /** 0: the chunk shows in an area; 1: it is less than its size away; 2: further. */
+  private distance(key: number, areas: readonly Rect[]): 0 | 1 | 2 {
+    const r = this.chunkArea(key);
+    let result: 0 | 1 | 2 = 2;
+    for (const a of areas) {
+      const dx = Math.max(a.x - r.x - r.width, r.x - a.x - a.width);
+      const dy = Math.max(a.y - r.y - r.height, r.y - a.y - a.height);
+      if (dx <= 0 && dy <= 0) return 0;
+      if (dx <= r.width && dy <= r.height) result = 1;
+    }
+    return result;
+  }
+
+  /** The cells of a chunk and as far as their tiles can reach: large images, offsets, heights. */
+  private chunkArea(key: number): Rect {
+    let area = this.chunkAreas.get(key);
+    if (area) return area;
+    const data = this.data!;
+    const { grid } = this;
+    const cx = key % CHUNK_ROW;
+    const cy = Math.floor(key / CHUNK_ROW);
+    const columns = [
+      cx * this.chunkColumns,
+      Math.min(data.columns, (cx + 1) * this.chunkColumns) - 1,
+    ];
+    const rows = [cy * CHUNK, Math.min(data.rows, (cy + 1) * CHUNK) - 1];
+    // The second to last row: the one that is shifted on staggered maps.
+    const corners = [...rows, Math.max(rows[0]!, rows[1]! - 1)].flatMap((row) =>
+      [...columns, Math.max(columns[0]!, columns[1]! - 1)].map((column) =>
+        grid.center(column, row),
+      ),
+    );
+    let reach = 0;
+    for (const t of this.tilesets())
+      reach = Math.max(
+        reach,
+        Math.max(t.tileWidth, t.tileHeight) + Math.abs(t.offsetX ?? 0) + Math.abs(t.offsetY ?? 0),
+      );
+    const x = reach + grid.cellWidth + Math.abs(data.offsetX ?? 0);
+    const y = reach + grid.cellHeight + Math.abs(data.offsetY ?? 0);
+    const left = Math.min(...corners.map((p) => p.x)) - x;
+    const top = Math.min(...corners.map((p) => p.y)) - y - this.highest();
+    area = {
+      x: left,
+      y: top,
+      width: Math.max(...corners.map((p) => p.x)) + x - left,
+      height: Math.max(...corners.map((p) => p.y)) + y - top,
+    };
+    this.chunkAreas.set(key, area);
+    return area;
+  }
+
   private buildChunk(cx: number, cy: number): void {
     const data = this.data!;
     const key = cy * CHUNK_ROW + cx;
@@ -793,12 +934,21 @@ export class TilemapLayer extends GameObject implements SolidProvider {
         const animated = tileset.animated?.[local];
         if (sprite instanceof DepthTile) this.raise(sprite, index, tileset, local);
         else (animated ? this.animatedLayer : chunk).addChild(sprite);
-        if (animated) this.animatedSprites.push({ sprite, tile, chunk: key });
+        if (animated) {
+          const entry = { sprite, tile, chunk: key };
+          this.animatedSprites.push(entry);
+          this.animate(entry);
+        }
       }
     }
     this.chunks.set(key, chunk);
     this.addChildAt(chunk, 0);
-    if (this.sortableChildren) chunk.zIndex = data.projection === 'isometric' ? cx + cy : cy;
+    // Chunks of the same depth: the ones further down and right are behind, in whatever order the
+    // camera met them.
+    if (this.sortableChildren)
+      chunk.zIndex =
+        data.projection === 'isometric' ? (cx + cy) * CHUNK_ROW - cy : cy * CHUNK_ROW - cx;
+
     // A row of a wide staggered map may be larger than a texture can be.
     if (chunk.children.length > 0 && columns.length * this.cellWidth <= MAX_TEXTURE)
       this.unbaked.add(key);
@@ -808,6 +958,7 @@ export class TilemapLayer extends GameObject implements SolidProvider {
     this.chunks.get(key)?.destroy({ children: true });
     this.chunks.delete(key);
     this.unbaked.delete(key);
+    this.stale.delete(key);
     this.baked.get(key)?.destroy(true);
     this.baked.delete(key);
   }
@@ -927,7 +1078,11 @@ export class TilemapLayer extends GameObject implements SolidProvider {
 
   override interpolate(alpha: number, round: boolean): void {
     super.interpolate(alpha, round);
-    if (this.unbaked.size > 0) this.bake();
+    this.placeRaised();
+  }
+
+  /** Puts the tiles drawn one by one where the map is drawn. */
+  private placeRaised(): void {
     if (this.raised.size === 0) return;
     const { x: sx, y: sy } = this.scale;
     const { x, y } = this._position;
@@ -945,17 +1100,18 @@ export class TilemapLayer extends GameObject implements SolidProvider {
   }
 
   protected override stepInternal(dt: number): void {
-    if (this.animatedSprites.length === 0) return;
     this.animationMs += dt * 1000;
+    for (const entry of this.animatedSprites) this.animate(entry);
+  }
+
+  private animate({ sprite, tile }: { sprite: PixiSprite; tile: number }): void {
     // The epsilon absorbs float drift: six steps of 1/60 s make 0.0999… s, so a 10 fps tile
     // would change one step late.
     const ms = this.animationMs + TIME_EPSILON_MS;
-    for (const { sprite, tile } of this.animatedSprites) {
-      const { tileset, local } = this.tilesetOf(tile);
-      const { frames, fps } = tileset.animated![local]!;
-      const frame = frames[Math.floor((ms * fps) / 1000) % frames.length]!;
-      sprite.texture = this.textures[tile - local + frame - 1] ?? Texture.EMPTY;
-    }
+    const { tileset, local } = this.tilesetOf(tile);
+    const { frames, fps } = tileset.animated![local]!;
+    const frame = frames[Math.floor((ms * fps) / 1000) % frames.length]!;
+    sprite.texture = this.textures[tile - local + frame - 1] ?? Texture.EMPTY;
   }
 
   /** Solid tiles overlapping `bounds`, in scene coordinates. */

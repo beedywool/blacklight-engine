@@ -674,6 +674,215 @@ export function levels(
   return all.map((v) => ({ value: String(v), label: label(v) }));
 }
 
+// ——— Slider ———
+
+/**
+ * A value on a track (the kit's M3 slider): dragged, or moved with the arrow keys. `onInput` is
+ * called while it moves, `onChange` once it is let go.
+ */
+export function slider(config: {
+  key: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  /** Text of a value. @defaultValue the number */
+  format?: (value: number) => string;
+  onInput?: (value: number) => void;
+  onChange?: (value: number) => void;
+}): HTMLElement & { set(value: number): void } {
+  const { min, max, step = 1 } = config;
+  const format = config.format ?? ((v: number) => String(Math.round(v * 1000) / 1000));
+  const shown = h('span', { class: 'num' });
+  const control = h(
+    'div',
+    {
+      class: 'slider__control',
+      role: 'slider',
+      tabindex: 0,
+      'aria-label': config.label,
+      'aria-valuemin': min,
+      'aria-valuemax': max,
+      'data-key': config.key,
+    },
+    h('span', { class: 'slider__on' }),
+    h('span', { class: 'slider__handle' }),
+    h('span', { class: 'slider__off' }),
+  );
+  let value = config.value;
+  const set = (next: number) => {
+    value = next;
+    const share = max > min ? Math.max(0, Math.min(1, (next - min) / (max - min))) : 0;
+    control.style.setProperty('--share', String(share));
+    control.setAttribute('aria-valuenow', String(next));
+    control.setAttribute('aria-valuetext', format(next));
+    shown.textContent = format(next);
+  };
+  const snapped = (next: number) =>
+    Math.max(
+      min,
+      Math.min(max, Math.round((min + Math.round((next - min) / step) * step) * 1e6) / 1e6),
+    );
+  const at = (event: PointerEvent) => {
+    const rect = control.getBoundingClientRect();
+    return snapped(min + ((event.clientX - rect.left) / Math.max(1, rect.width)) * (max - min));
+  };
+  let dragging = false;
+  const move = (next: number) => {
+    if (next === value) return;
+    set(next);
+    config.onInput?.(next);
+  };
+  control.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    control.setPointerCapture(event.pointerId);
+    dragging = true;
+    control.classList.add('dragging');
+    move(at(event));
+  });
+  control.addEventListener('pointermove', (event) => {
+    if (dragging) move(at(event));
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    control.classList.remove('dragging');
+    config.onChange?.(value);
+  };
+  control.addEventListener('pointerup', end);
+  control.addEventListener('pointercancel', end);
+  control.addEventListener('keydown', (event) => {
+    const by = {
+      ArrowLeft: -step,
+      ArrowDown: -step,
+      ArrowRight: step,
+      ArrowUp: step,
+      PageDown: -(max - min) / 10,
+      PageUp: (max - min) / 10,
+      Home: -Infinity,
+      End: Infinity,
+    }[event.key];
+    if (by === undefined) return;
+    event.preventDefault();
+    const next = by === -Infinity ? min : by === Infinity ? max : snapped(value + by);
+    if (next === value) return;
+    move(next);
+    config.onChange?.(next);
+  });
+  set(value);
+  return Object.assign(
+    h(
+      'div',
+      { class: 'slider' },
+      h('div', { class: 'slider__head' }, h('span', { class: 'lbl' }, config.label), shown),
+      control,
+    ),
+    { set },
+  );
+}
+
+/**
+ * A least and a most on one track: the nearest handle is dragged; the arrow keys move the one that
+ * has the focus.
+ */
+export function rangeSlider(config: {
+  key: string;
+  label: string;
+  value: [number, number];
+  min: number;
+  max: number;
+  step?: number;
+  format?: (value: number) => string;
+  onInput?: (value: [number, number]) => void;
+  onChange?: (value: [number, number]) => void;
+}): HTMLElement {
+  const { min, max, step = 1 } = config;
+  const format = config.format ?? ((v: number) => String(Math.round(v * 1000) / 1000));
+  const value: [number, number] = [...config.value];
+  const shown = h('span', { class: 'num' });
+  const handles = (['least', 'most'] as const).map((name, i) =>
+    h('span', {
+      class: 'slider__handle',
+      role: 'slider',
+      tabindex: 0,
+      'aria-label': `${config.label}, ${name}`,
+      'data-key': `${config.key}:${name}`,
+      onkeydown: (event: KeyboardEvent) => {
+        const by = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step }[
+          event.key
+        ];
+        if (!by) return;
+        event.preventDefault();
+        if (move(i as 0 | 1, value[i]! + by)) config.onChange?.([...value]);
+      },
+    }),
+  );
+  const track = h(
+    'div',
+    { class: 'slider__control slider__control--range', role: 'group', 'aria-label': config.label },
+    h('span', { class: 'slider__off slider__before' }),
+    h('span', { class: 'slider__on' }),
+    h('span', { class: 'slider__off' }),
+    handles,
+  );
+  const draw = () => {
+    (['--from', '--to'] as const).forEach((name, i) => {
+      const share = Math.max(0, Math.min(1, (value[i]! - min) / (max - min || 1)));
+      track.style.setProperty(name, String(share));
+      handles[i]!.setAttribute('aria-valuemin', String(min));
+      handles[i]!.setAttribute('aria-valuemax', String(max));
+      handles[i]!.setAttribute('aria-valuenow', String(value[i]));
+      handles[i]!.setAttribute('aria-valuetext', format(value[i]!));
+    });
+    shown.textContent =
+      value[0] === value[1] ? format(value[0]) : `${format(value[0])} – ${format(value[1])}`;
+  };
+  function move(i: 0 | 1, to: number): boolean {
+    let next = Math.round(Math.round((to - min) / step) * step * 1e6) / 1e6 + min;
+    next = Math.max(i === 0 ? min : value[0], Math.min(i === 0 ? value[1] : max, next));
+    if (next === value[i]) return false;
+    value[i] = next;
+    draw();
+    config.onInput?.([...value]);
+    return true;
+  }
+  let dragged: 0 | 1 | undefined;
+  const at = (event: PointerEvent) => {
+    const rect = track.getBoundingClientRect();
+    return min + ((event.clientX - rect.left) / Math.max(1, rect.width)) * (max - min);
+  };
+  track.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    track.setPointerCapture(event.pointerId);
+    const to = at(event);
+    const [a, b] = value;
+    dragged = Math.abs(to - a) < Math.abs(to - b) || (a === b && to < a) ? 0 : 1;
+    handles[dragged]!.focus();
+    track.classList.add('dragging');
+    move(dragged, to);
+  });
+  track.addEventListener('pointermove', (event) => {
+    if (dragged !== undefined) move(dragged, at(event));
+  });
+  const end = () => {
+    if (dragged === undefined) return;
+    dragged = undefined;
+    track.classList.remove('dragging');
+    config.onChange?.([...value]);
+  };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', end);
+  draw();
+  return h(
+    'div',
+    { class: 'slider' },
+    h('div', { class: 'slider__head' }, h('span', { class: 'lbl' }, config.label), shown),
+    track,
+  );
+}
+
 // ——— Switch, segmented group, tabs ———
 
 /** An on/off option: the whole row toggles (the kit's SwitchRow). */

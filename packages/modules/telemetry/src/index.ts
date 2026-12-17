@@ -1,17 +1,35 @@
-import { DropItem, defineModule, t, type ModuleContext, type Schema } from '@blacklight/core';
-import { DEFAULT_CONSENT_TEXTS, consentDialog, type ConsentTexts } from './consent';
+import {
+  DropItem,
+  defineModule,
+  t,
+  type ModuleContext,
+  type Replay,
+  type Schema,
+} from '@blacklight/core';
+import {
+  DEFAULT_CONSENT_TEXTS,
+  DEFAULT_REPLAY_TEXTS,
+  consentDialog,
+  type ConsentTexts,
+} from './consent';
 import {
   TELEMETRY_VERSION,
   envelope,
   eventId,
   exceptionOf,
   parseDsn,
+  type Attachment,
   type Dsn,
   type Level,
   type SentryEvent,
 } from './sentry';
 
-export { DEFAULT_CONSENT_TEXTS, consentDialog, type ConsentTexts } from './consent';
+export {
+  DEFAULT_CONSENT_TEXTS,
+  DEFAULT_REPLAY_TEXTS,
+  consentDialog,
+  type ConsentTexts,
+} from './consent';
 export {
   TELEMETRY_VERSION,
   parseDsn,
@@ -44,16 +62,30 @@ export interface TelemetryConfig {
   maxBreadcrumbs: number;
   /** Texts of the consent question. @defaultValue {@link DEFAULT_CONSENT_TEXTS} */
   consent: ConsentTexts;
+  /** Texts of the question asked by `reportBug`. @defaultValue {@link DEFAULT_REPLAY_TEXTS} */
+  replayConsent: ConsentTexts;
 }
 
 /**
  * What `game.config.ts` may write under `modules.telemetry`: every option is optional, and so is
  * each consent text.
  */
-export type TelemetryConfigInput = Partial<Omit<TelemetryConfig, 'consent'>> & {
+export type TelemetryConfigInput = Partial<Omit<TelemetryConfig, 'consent' | 'replayConsent'>> & {
   /** Texts of the consent question; missing ones keep the English defaults. */
   consent?: Partial<ConsentTexts>;
+  /** Texts of the question asked before a replay is attached to a bug report. */
+  replayConsent?: Partial<ConsentTexts>;
 };
+
+const texts = (defaults: ConsentTexts) =>
+  t
+    .object({
+      title: t.string().default(defaults.title),
+      message: t.string().default(defaults.message),
+      allow: t.string().default(defaults.allow),
+      deny: t.string().default(defaults.deny),
+    })
+    .default({ ...defaults });
 
 const config: Schema<TelemetryConfig, TelemetryConfigInput> = t.object({
   dsn: t.string({ url: true }).optional(),
@@ -63,14 +95,8 @@ const config: Schema<TelemetryConfig, TelemetryConfigInput> = t.object({
   crashes: t.boolean().default(true),
   events: t.boolean().default(true),
   maxBreadcrumbs: t.number({ integer: true, min: 0, max: 100 }).default(20),
-  consent: t
-    .object({
-      title: t.string().default(DEFAULT_CONSENT_TEXTS.title),
-      message: t.string().default(DEFAULT_CONSENT_TEXTS.message),
-      allow: t.string().default(DEFAULT_CONSENT_TEXTS.allow),
-      deny: t.string().default(DEFAULT_CONSENT_TEXTS.deny),
-    })
-    .default({ ...DEFAULT_CONSENT_TEXTS }),
+  consent: texts(DEFAULT_CONSENT_TEXTS),
+  replayConsent: texts(DEFAULT_REPLAY_TEXTS),
 });
 
 /** The player's answer: nothing is recorded until it is `granted`. */
@@ -86,6 +112,30 @@ export interface AskConsentOptions {
   /** Asks again even if the player already answered (a settings screen). */
   force?: boolean;
 }
+
+/** Options of `reportBug`. */
+export interface ReportBugOptions {
+  /** A recording of the run (`recorder.finish()`); the player is asked before it is attached. */
+  replay?: Replay;
+  /** Shows your own question about the replay and resolves with the player's choice. */
+  ask?: (texts: ConsentTexts) => Promise<boolean>;
+  /** Values attached to the report. */
+  extra?: Extra;
+}
+
+/** What `reportBug` sent. */
+export interface BugReport {
+  /** Event id, to give to the player as a reference. */
+  id: string;
+  /**
+   * `'attached'`; `'refused'` by the player; `'too-large'` (over 1 MB of JSON); `'none'` when the
+   * call had no replay.
+   */
+  replay: 'attached' | 'refused' | 'too-large' | 'none';
+}
+
+/** Attachments wait in the device's storage while offline. */
+const MAX_REPLAY_LENGTH = 1_000_000;
 
 interface Queued {
   url: string;
@@ -126,6 +176,12 @@ export interface Telemetry {
   captureException(error: unknown, extra?: Extra): Promise<string | undefined>;
   /** Reports a message (`info` unless `level` says otherwise); returns the event id or `undefined`. */
   captureMessage(message: string, level?: Level): Promise<string | undefined>;
+  /**
+   * Sends a report the player wrote. With a `replay`, the player is asked each time whether to
+   * attach it; the report goes without it when they refuse. Returns `undefined` when nothing was
+   * sent (no consent to telemetry, no DSN).
+   */
+  reportBug(message: string, options?: ReportBugOptions): Promise<BugReport | undefined>;
   /** Records a usage event (`level-complete`, `settings-opened`…) when `events` is on. */
   track(name: string, data?: Extra): Promise<string | undefined>;
   /** Adds a step to the trail attached to the next events (kept in memory only). */
@@ -162,9 +218,34 @@ function createTelemetry(context: ModuleContext<TelemetryConfig>) {
 
   const send = async (event: Omit<SentryEvent, keyof Base>): Promise<string | undefined> => {
     if (!active() || Math.random() >= config.sampleRate) return undefined;
+    return push(event);
+  };
+
+  const push = async (
+    event: Omit<SentryEvent, keyof Base>,
+    attachments: Attachment[] = [],
+  ): Promise<string> => {
     const full: SentryEvent = { ...base(), ...event };
-    await queue.push({ url: dsn!.envelopeUrl, body: envelope(dsn!, full) });
+    await queue.push({ url: dsn!.envelopeUrl, body: envelope(dsn!, full, attachments) });
     return full.event_id;
+  };
+
+  /** Asks a yes/no question in the first way available. */
+  const question = async (
+    texts: ConsentTexts,
+    ask: ((texts: ConsentTexts) => Promise<boolean>) | undefined,
+    caller: string,
+  ): Promise<boolean> => {
+    if (ask) return ask(texts);
+    if (game.ui && game.scene)
+      return game.ui.forScene(game.scene).confirm({
+        title: texts.title,
+        message: texts.message,
+        confirm: texts.allow,
+        cancel: texts.deny,
+      });
+    if (game.mount && typeof document !== 'undefined') return consentDialog(game.mount, texts);
+    throw new Error(`telemetry.${caller}() has no screen to ask on: pass { ask } to show yours.`);
   };
 
   type Base = Pick<
@@ -227,23 +308,7 @@ function createTelemetry(context: ModuleContext<TelemetryConfig>) {
      */
     async askConsent(options: AskConsentOptions = {}): Promise<boolean> {
       if (consent !== 'unknown' && !options.force) return consent === 'granted';
-      const texts = config.consent;
-      let granted: boolean;
-      if (options.ask) granted = await options.ask(texts);
-      else if (game.ui && game.scene) {
-        granted = await game.ui.forScene(game.scene).confirm({
-          title: texts.title,
-          message: texts.message,
-          confirm: texts.allow,
-          cancel: texts.deny,
-        });
-      } else if (game.mount && typeof document !== 'undefined') {
-        granted = await consentDialog(game.mount, texts);
-      } else {
-        throw new Error(
-          'telemetry.askConsent() has no screen to ask on: pass { ask } to show yours.',
-        );
-      }
+      const granted = await question(config.consent, options.ask, 'askConsent');
       await api.setConsent(granted);
       return granted;
     },
@@ -262,6 +327,28 @@ function createTelemetry(context: ModuleContext<TelemetryConfig>) {
     /** Reports a message. */
     captureMessage(message: string, level: Level = 'info'): Promise<string | undefined> {
       return send({ level, logger: 'telemetry', message });
+    },
+    /** Sends a report the player wrote, with a replay when they agree to it. */
+    async reportBug(message: string, options: ReportBugOptions = {}) {
+      if (!active()) return undefined;
+      const attachments: Attachment[] = [];
+      let replay: BugReport['replay'] = 'none';
+      if (options.replay) {
+        const text = JSON.stringify(options.replay);
+        if (text.length > MAX_REPLAY_LENGTH) replay = 'too-large';
+        else if (await question(config.replayConsent, options.ask, 'reportBug')) {
+          replay = 'attached';
+          attachments.push({ filename: 'replay.json', type: 'application/json', text });
+        } else replay = 'refused';
+      }
+      // The player may have withdrawn the consent while the question was open.
+      if (!active()) return undefined;
+      const { extra } = options;
+      const id = await push(
+        { level: 'info', logger: 'telemetry.bug', message, ...(extra ? { extra } : {}) },
+        attachments,
+      );
+      return { id, replay };
     },
     /** Records a usage event (`level-complete`, `settings-opened`…) when `events` is on. */
     track(name: string, data?: Extra): Promise<string | undefined> {

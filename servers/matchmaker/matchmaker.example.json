@@ -1,0 +1,13 @@
+{
+  "regions": {
+    "eu": "wss://relay-eu.example.com",
+    "us": "wss://relay-us.example.com"
+  },
+  "games": {
+    "dev.example.mygame": {
+      "duel": { "preset": "ranked" },
+      "teams": { "preset": "casual", "teams": [2, 2] },
+      "party": { "preset": "small", "players": 8 }
+    }
+  }
+}

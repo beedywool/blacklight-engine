@@ -5,11 +5,11 @@ import {
   reactive,
   shallowReactive,
   shallowRef,
-  watch,
   type App,
   type Component,
 } from 'vue';
 import {
+  ColorFilterControl,
   EventBus,
   type Game,
   type Scene,
@@ -17,7 +17,7 @@ import {
   type UiHost,
   type Viewport,
 } from '@blacklight/core';
-import { accessibility, applyColorFilter, bindAccessibility } from './a11y';
+import { accessibility, bindAccessibility, bindColorFilter } from './a11y';
 import { FocusManager, type FocusSound } from './focus';
 import { FxLayer } from './fx/fx-layer';
 import { I18n, setCurrentI18n, t } from './i18n';
@@ -362,10 +362,8 @@ export class UiRuntime implements UiHost {
 
     this.fx = new FxLayer(game, this.element);
     this.registerSceneTransitions();
-    watch(
-      () => accessibility.colorFilter,
-      (filter) => applyColorFilter(game.mount, filter),
-      { immediate: true },
+    bindColorFilter(
+      (game as Partial<Game>).colorFilter ?? new ColorFilterControl(game.mount, game.settings),
     );
 
     this.app = createApp(UiRoot, { runtime: this });

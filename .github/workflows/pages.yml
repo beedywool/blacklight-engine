@@ -78,7 +78,7 @@ jobs:
       # Same versions as the release's packages (release.yml): the registry lists them.
       - env:
           TAG: ${{ steps.tag.outputs.tag }}
-        run: pnpm -r --filter "./packages/**" --filter "./servers/relay" exec npm pkg set "version=${TAG#v}"
+        run: pnpm -r --filter "./packages/**" --filter "./servers/relay" --filter "./servers/matchmaker" exec npm pkg set "version=${TAG#v}"
       - run: pnpm build
       - run: pnpm docs:build
         env:

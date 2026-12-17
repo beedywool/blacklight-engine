@@ -127,13 +127,17 @@ export class MapView {
         : { columns: 0, count: 0 };
       return { tileset, first: tileset.firstTile ?? 1, image: ready, ...size };
     });
-    if (map.heights !== this.heights) {
-      const same =
-        map.heights?.length === this.heights?.length &&
-        map.heights?.every((height, i) => height === this.heights![i]);
+    // What a stroke showed is compared with what it became: it is not drawn again.
+    const shown = this.raised ?? this.heights;
+    this.raised = undefined;
+    if (map.heights !== shown) {
+      const cells = map.columns * map.rows;
+      let same = !shown || shown.length === cells;
+      for (let i = 0; same && i < cells; i++) same = (map.heights?.[i] ?? 0) === (shown?.[i] ?? 0);
       if (!same) this.heightsVersion++;
       this.heights = map.heights;
     }
+    this.top = highest(map.heights);
     const look = JSON.stringify([
       map.columns,
       map.rows,
@@ -209,7 +213,6 @@ export class MapView {
       if (t.animated && Object.keys(t.animated).length) this.animations = true;
     }
     this.reach = reach;
-    this.top = (this.map.heights ?? []).reduce((a, b) => Math.max(a, b), 0);
   }
 
   /** Changes cells of a layer on screen without changing the map: the stroke being drawn. */
@@ -231,6 +234,27 @@ export class MapView {
     this.touch(layer, touched);
   }
   private previewed: number[] = [];
+
+  /** Shows the ground at other heights without changing the map: the stroke being drawn. */
+  previewHeights(changes: Map<number, number>): void {
+    const { heights } = this.map;
+    const next = heights?.slice() ?? new Array<number>(this.grid.columns * this.grid.rows).fill(0);
+    for (const [cell, height] of changes) next[cell] = height;
+    const touched = [...new Set([...this.lifted, ...changes.keys()])].filter(
+      (cell) => next[cell] !== this.heightAt(cell),
+    );
+    const mark = () => {
+      for (const layer of this.layers) if (layer) this.touch(layer, touched);
+    };
+    // Where the tiles were, then where they are.
+    mark();
+    this.lifted = [...changes.keys()];
+    this.raised = next;
+    this.top = highest(next);
+    mark();
+  }
+  private lifted: number[] = [];
+  private raised: number[] | undefined;
 
   private put(layer: DrawnLayer, tiles: number[]): void {
     const touched: number[] = [];
@@ -287,7 +311,7 @@ export class MapView {
   }
 
   private heightAt(index: number): number {
-    return this.map.heights?.[index] ?? 0;
+    return (this.raised ?? this.map.heights)?.[index] ?? 0;
   }
 
   /** Calls `visit` for the cells whose tiles can show in a rectangle, back to front. */
@@ -744,7 +768,10 @@ export class MapView {
     for (const { l, key } of kept.slice(0, kept.length - most)) l.blocks.delete(key);
   }
 
-  /** Cell seen at a point of the map: its ground, or what the height of a cell hides. */
+  /**
+   * Cell seen at a point of the map: its ground, or what the height of a cell hides. A stroke that
+   * changes heights picks as before it began: the ground must not slip from under the pointer.
+   */
   pick(point: Point): { column: number; row: number } | undefined {
     const { grid } = this;
     if (!this.top) {
@@ -761,7 +788,7 @@ export class MapView {
       const back = center.y - half;
       if (
         grid.contains(cell.column, cell.row) &&
-        back - this.heightAt(cell.row * grid.columns + cell.column) <= point.y
+        back - (this.map.heights?.[cell.row * grid.columns + cell.column] ?? 0) <= point.y
       )
         return cell;
       at = Math.min(back, at) - 0.001;
@@ -777,6 +804,9 @@ export class MapView {
     return this.grid.outline(column, row).map((p) => ({ x: p.x, y: p.y - lift }));
   }
 }
+
+const highest = (heights: number[] | undefined): number =>
+  (heights ?? []).reduce((a, b) => Math.max(a, b), 0);
 
 function flipPoint([x, y]: [number, number], t: Tileset, value: number): [number, number] {
   const flips = flipsOf(value);

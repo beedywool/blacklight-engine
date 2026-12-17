@@ -12,6 +12,11 @@
   "dependencies": {
     "@blacklight/core": "workspace:*",
     "@blacklight/lights": "workspace:*",
+    "@blacklight/sequencer": "workspace:*",
+    "@blacklight/action": "workspace:*",
+    "@blacklight/ai": "workspace:*",
+    "@blacklight/procgen": "workspace:*",
+    "@blacklight/skeletal": "workspace:*",
     "@blacklight/physics": "workspace:*",
     "@blacklight/rpg": "workspace:*",
     "@blacklight/ui": "workspace:*",

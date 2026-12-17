@@ -1,4 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
+import { GPU_ARGS } from './e2e/gpu';
+
+/** Timings: they need an idle machine. */
+const BENCHMARKS = [
+  'bench.spec.ts',
+  'bench-stress.spec.ts',
+  'cold-start.spec.ts',
+  'bench-android.spec.ts',
+];
 
 export default defineConfig({
   testDir: 'e2e',
@@ -13,20 +22,22 @@ export default defineConfig({
   use: { trace: 'retain-on-failure' },
   // One reference per screenshot for every OS: scenes in gate tests avoid text, whose rendering differs.
   snapshotPathTemplate: '{testDir}/__screenshots__/{testFileName}/{arg}{ext}',
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
+  // Longer than Playwright's 5 s: specs side by side make each other wait. It costs nothing to a test
+  // that passes.
+  expect: { timeout: 15_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
   // Missing references (a new OS in CI) are written and the test passes; CI uploads them.
   updateSnapshots: 'missing',
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
-      testIgnore: ['bench.spec.ts', 'cold-start.spec.ts', 'bench-android.spec.ts'],
+      use: { ...devices['Desktop Chrome'], launchOptions: { args: GPU_ARGS } },
+      testIgnore: BENCHMARKS,
     },
     // NF-01 and NF-02 benchmarks: timings need an idle machine, so they run on their own
     // (`pnpm bench`), one file at a time.
     {
       name: 'bench',
-      testMatch: ['bench.spec.ts', 'cold-start.spec.ts', 'bench-android.spec.ts'],
+      testMatch: BENCHMARKS,
       workers: 1,
     },
   ],

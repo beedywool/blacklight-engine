@@ -40,19 +40,20 @@ Signing identities are read with `security find-identity` on macOS; nothing is r
 
 `blacklight lint` checks a game against the engine's rules. It exits with code 1 when it finds an error, so it fits in CI and pre-commit hooks.
 
-| Rule                                              | Severity | What it checks                                                                                             |
-| ------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
-| `config`                                          | error    | `game.config.ts` loads and passes validation (every invalid field is listed).                              |
-| `scene-file-name`, `object-file-name`             | error    | `scenes/<name>/<name>.scene.ts` and `objects/<name>/<name>.object.ts` are named after their folder.        |
-| `default-export`                                  | error    | Scene and object files `export default class …`.                                                           |
-| `anim-schema`, `layout-schema`, `timeline-schema` | error    | `.anim.json`, `.layout.json` and `.timeline.json` files match the engine's JSON Schemas.                   |
-| `json-syntax`                                     | error    | Those files are valid JSON.                                                                                |
-| `anim-source`                                     | error    | The `source` of an `.anim.json` exists next to it.                                                         |
-| `layout-object`                                   | error    | Objects placed in a layout exist.                                                                          |
-| `missing-asset`                                   | error    | Every `static assets` entry points to a file (or a folder, with a trailing `/`).                           |
-| `unknown-scene`                                   | error    | `goto`, `overlay`, `hostScene` and `preload` name an existing scene.                                       |
-| `unknown-action`                                  | error    | `input.pressed/held/released('x')` names an action of `input.actions` or a default action.                 |
-| `unknown-animation`                               | warning  | `this.play('x')` in an object names an animation of its `.anim.json` (directional fallbacks are accepted). |
+| Rule                                                                 | Severity | What it checks                                                                                             |
+| -------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `config`                                                             | error    | `game.config.ts` loads and passes validation (every invalid field is listed).                              |
+| `scene-file-name`, `object-file-name`                                | error    | `scenes/<name>/<name>.scene.ts` and `objects/<name>/<name>.object.ts` are named after their folder.        |
+| `default-export`                                                     | error    | Scene and object files `export default class …`.                                                           |
+| `anim-schema`, `layout-schema`, `timeline-schema`, `sequence-schema` | error    | `.anim.json`, `.layout.json`, `.timeline.json` and `.sequence.json` files match the engine's JSON Schemas. |
+| `sequence-scene`                                                     | error    | The `scene` of a `.sequence.json` exists.                                                                  |
+| `json-syntax`                                                        | error    | Those files are valid JSON.                                                                                |
+| `anim-source`                                                        | error    | The `source` of an `.anim.json` exists next to it.                                                         |
+| `layout-object`                                                      | error    | Objects placed in a layout exist.                                                                          |
+| `missing-asset`                                                      | error    | Every `static assets` entry points to a file (or a folder, with a trailing `/`).                           |
+| `unknown-scene`                                                      | error    | `goto`, `overlay`, `hostScene` and `preload` name an existing scene.                                       |
+| `unknown-action`                                                     | error    | `input.pressed/held/released('x')` names an action of `input.actions` or a default action.                 |
+| `unknown-animation`                                                  | warning  | `this.play('x')` in an object names an animation of its `.anim.json` (directional fallbacks are accepted). |
 
 Names are checked where they are written as string literals; computed names are left to TypeScript, which already types scene, object and action names through `.blacklight/types.d.ts`.
 

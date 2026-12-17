@@ -59,6 +59,25 @@ Only HTTPS addresses with a host are accepted, plus `http://localhost` for a cop
 
 The embedded page is a separate website: it cannot reach the game's data, the save or the desktop bridge. Exchange messages with `postMessage`, and check `event.origin` against the address you embedded before using one. Cookies of an embedded site count as third-party cookies, which browsers may block, so a sign-in inside it can fail.
 
+### Sign-in popups
+
+A website shown in the game, or the game itself, may open its sign-in page with `window.open()` and wait for the answer with `postMessage`. In the desktop app nothing opens inside the game unless you list the site: other addresses go to the player's browser, where the answer cannot come back.
+
+```ts
+security: {
+  popups: ['https://accounts.example.com'],
+},
+```
+
+List each site the sign-in goes through, the provider's included, as scheme and host, without a path or a wildcard. The popup stays on those sites. When it is kept from going to another one, the app writes that site in its log (`blacklight desktop` shows it), so you know what to add. The setting applies to dev and release builds.
+
+The window is a bare web page: no bridge, no Node, no camera, no fullscreen. Its title is the host of the site, because there is no address bar to check before typing a password. One popup is open at a time, and links that the page opens itself go to the browser. Check `event.origin` in the game before using an answer.
+
+- Open the page in answer to a click, with its address: `window.open('')` filled later is refused.
+- An `<iframe>` with a `sandbox` attribute also needs `allow-popups`.
+- Some providers refuse to sign anyone in inside an app, Google among them. Use the [accounts module](./accounts), which goes through the player's browser.
+- In a browser, the browser decides. On Android and iOS popups stay closed; the accounts module is the way to sign in there.
+
 ## Obfuscation
 
 Only chunks made mostly of your code are obfuscated (scenes, objects, modules of the game); the engine and libraries are open source, and obfuscating them would only slow them down. The levels:

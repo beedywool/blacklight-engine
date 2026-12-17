@@ -120,6 +120,19 @@ describe('relay server', () => {
     expect(await left).toBe(theirs.self);
   });
 
+  it('shows the tag and counts the players of a member who enters a named room', async () => {
+    const ana = await client('Ana');
+    const bo = await client('Bo');
+    await ana.enterNamedRoom('tagged', { tag: 'red' });
+    const room = await bo.enterNamedRoom('tagged', { players: 2, tag: 'b'.repeat(40) });
+    expect(room.members.map((m) => [m.players, m.tag])).toEqual([
+      [1, 'red'],
+      [2, 'b'.repeat(32)],
+    ]);
+    ana.close();
+    bo.close();
+  });
+
   it('enters rooms by name: the first creates, the others join, spelling kept', async () => {
     const ana = await client('Ana');
     const bo = await client('Bo');

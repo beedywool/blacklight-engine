@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blacklight particle effect",
+  "description": "Settings of one particle emitter, played by name with `spawn(Particles, { effect })` or `play()`.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "texture": {
+      "type": "string",
+      "description": "Particle image: a key or a path, relative to this file when it starts with ./. The scene preloads it. The built-in shape when omitted."
+    },
+    "shape": {
+      "enum": ["circle", "soft", "square", "star"],
+      "default": "circle",
+      "description": "Built-in white image of 16 × 16 px, used without a texture."
+    },
+    "rate": {
+      "type": "number",
+      "minimum": 0,
+      "default": 20,
+      "description": "Particles per second while emitting."
+    },
+    "burst": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Particles emitted at once when the effect starts."
+    },
+    "max": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 500,
+      "description": "Most particles alive at once."
+    },
+    "lifetime": {
+      "$ref": "#/$defs/positiveRange",
+      "default": [600, 1000],
+      "description": "Lifetime in ms."
+    },
+    "speed": {
+      "$ref": "#/$defs/range",
+      "default": [60, 120],
+      "description": "Initial speed in px/s."
+    },
+    "angle": {
+      "$ref": "#/$defs/range",
+      "default": [0, 360],
+      "description": "Direction in degrees: 0 is right, 90 down, 270 up."
+    },
+    "gravity": {
+      "type": "object",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+      "description": "Acceleration in px/s²; a positive y pulls down."
+    },
+    "area": {
+      "description": "Where particles are born around the emitter: a radius, or a rectangle.",
+      "oneOf": [
+        { "type": "number", "minimum": 0 },
+        {
+          "type": "object",
+          "required": ["width", "height"],
+          "additionalProperties": false,
+          "properties": {
+            "width": { "type": "number", "minimum": 0 },
+            "height": { "type": "number", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "scale": { "$ref": "#/$defs/pair", "description": "Scale at birth and at death." },
+    "scaleCurve": {
+      "$ref": "#/$defs/curve",
+      "description": "Scale over the life of a particle; used instead of scale."
+    },
+    "alpha": { "$ref": "#/$defs/pair", "description": "Alpha at birth and at death." },
+    "alphaCurve": {
+      "$ref": "#/$defs/curve",
+      "description": "Alpha over the life of a particle, 0 to 1; used instead of alpha."
+    },
+    "tint": {
+      "description": "Tint as a number, or tint at birth and at death.",
+      "oneOf": [
+        { "type": "integer", "minimum": 0, "maximum": 16777215 },
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 0, "maximum": 16777215 }
+        }
+      ]
+    },
+    "colors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["at", "color"],
+        "additionalProperties": false,
+        "properties": {
+          "at": { "type": "number", "minimum": 0, "maximum": 1 },
+          "color": {
+            "oneOf": [
+              { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" },
+              { "type": "integer", "minimum": 0, "maximum": 16777215 }
+            ]
+          }
+        }
+      },
+      "description": "Tint over the life of a particle, in order of at; used instead of tint."
+    },
+    "rotation": {
+      "$ref": "#/$defs/range",
+      "default": 0,
+      "description": "Angle of the image at birth, in degrees."
+    },
+    "spin": { "$ref": "#/$defs/range", "default": 0, "description": "Degrees per second." },
+    "align": {
+      "type": "boolean",
+      "default": false,
+      "description": "Each particle faces where it moves; rotation and spin are ignored."
+    },
+    "stretch": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 1,
+      "description": "Width of the image divided by its height."
+    },
+    "additive": {
+      "type": "boolean",
+      "default": false,
+      "description": "Adds the light of the particles together: fire, sparks, magic."
+    },
+    "emitting": {
+      "type": "boolean",
+      "default": true,
+      "description": "Emits as soon as the effect starts."
+    }
+  },
+  "$defs": {
+    "range": {
+      "oneOf": [
+        { "type": "number" },
+        { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }
+      ]
+    },
+    "positiveRange": {
+      "oneOf": [
+        { "type": "number", "exclusiveMinimum": 0 },
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      ]
+    },
+    "pair": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    },
+    "curve": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["at", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "at": { "type": "number", "minimum": 0, "maximum": 1 },
+          "value": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

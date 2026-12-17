@@ -1,8 +1,16 @@
-import type { ActionName, PlayerInput, Scene, SceneSnapshot, SoundHandle } from '@blacklight/core';
+import {
+  recorderOf,
+  type ReplayRecorder,
+  type ActionName,
+  type PlayerInput,
+  type Scene,
+  type SceneSnapshot,
+  type SoundHandle,
+} from '@blacklight/core';
 import { stableStringify } from './checksum';
 import { InputCodec, type ActionState, type InputLayout } from './codec';
 import { RollbackSession, type RollbackOptions } from './rollback';
-import type { OnlineMatch } from './transport';
+import type { OnlineMatch, Transport } from './transport';
 
 /** Options of {@link rollback}. */
 export interface SceneRollbackOptions extends Omit<RollbackOptions, 'inputSize' | 'sample'> {
@@ -29,6 +37,53 @@ const SILENT: SoundHandle = {
   setPosition() {},
 };
 
+/** Mark of a replay where players left the match. */
+const LEFT_MARK = 'net:left';
+
+/** A replay has nobody to talk to. */
+const NOWHERE: Transport = { send() {}, onMessage: () => () => {}, onLeave: () => () => {} };
+
+/** Parameters of a recorded match: who played is nobody's business but theirs. */
+function withoutNames(params: unknown, seed: string): unknown {
+  if (typeof params !== 'object' || params === null) return params;
+  const match = params as Partial<OnlineMatch>;
+  if (match.seed === seed && Array.isArray(match.players))
+    return {
+      ...match,
+      players: match.players.map((p) => ({ ...p, name: `Player ${p.number}` })),
+      transport: undefined,
+    };
+  if (Array.isArray(params)) return params.map((value) => withoutNames(value, seed));
+  return Object.fromEntries(
+    Object.entries(params).map(([key, value]) => [key, withoutNames(value, seed)]),
+  );
+}
+
+/**
+ * @internal Text of a snapshot, equal to `stableStringify({ ...snapshot, memory: undefined })`. Snapshots
+ * share the records of unchanged objects, so their text is kept and only the others are written.
+ */
+export class SnapshotText {
+  private readonly known = new WeakMap<object, string>();
+
+  of(snapshot: SceneSnapshot): string {
+    const objects = `[${snapshot.objects.map((o) => this.object(o)).join(',')}]`;
+    const parts: string[] = [];
+    for (const key of Object.keys(snapshot).sort() as (keyof SceneSnapshot)[]) {
+      if (key === 'memory') continue;
+      const text = key === 'objects' ? objects : stableStringify(snapshot[key]);
+      if (text !== undefined) parts.push(`${JSON.stringify(key)}:${text}`);
+    }
+    return `{${parts.join(',')}}`;
+  }
+
+  private object(record: object): string {
+    let text = this.known.get(record);
+    if (text === undefined) this.known.set(record, (text = stableStringify(record)));
+    return text;
+  }
+}
+
 /**
  * A rollback session running a scene: the scene's `step` goes through the session, which feeds
  * every player's network input to `input.player(n)` and restores snapshots on rollback.
@@ -46,19 +101,27 @@ export class SceneRollback {
   readonly session: RollbackSession<SceneSnapshot>;
   /** Packs the scene's actions for the network. */
   readonly codec: InputCodec;
+  /** The match being played. */
+  readonly match: OnlineMatch;
   private readonly original: (dt: number) => void;
+  private readonly recorder: ReplayRecorder | undefined;
+  /** The step another wrapper (a recording) put on the scene before this session. */
+  private outer: ((dt: number) => void) | undefined;
   private dt: number;
   private local: Uint8Array[] = [];
   private stepping: number | undefined;
   private disposed = false;
+  private last: SceneSnapshot | undefined;
+  private readonly text = new SnapshotText();
 
   constructor(
     /** The scene played online. */
     readonly scene: Scene<never>,
-    /** The match being played. */
-    readonly match: OnlineMatch,
+    match: OnlineMatch,
     options: SceneRollbackOptions,
   ) {
+    this.recorder = recorderOf(scene);
+    this.match = match = this.recorder?.playing ? { ...match, transport: NOWHERE } : match;
     this.codec =
       options.inputs instanceof InputCodec
         ? options.inputs
@@ -69,6 +132,7 @@ export class SceneRollback {
           );
     // Same random sequence on every machine, whatever happened before the match.
     scene.random.seed(match.seed);
+    scene.synced = true;
     this.dt = scene.game.time.dt;
     this.original = scene.step.bind(scene);
     const sample = options.sample ?? ((player: number) => this.local[match.local.indexOf(player)]!);
@@ -77,14 +141,34 @@ export class SceneRollback {
       inputSize: this.codec.size,
       sample,
     });
-    scene.step = (dt: number) => this.tick(dt);
+    // A replay already gives the scene the input every machine agreed on.
+    if (this.recorder?.playing) this.session.dispose();
+    else {
+      this.record();
+      this.outer = Object.hasOwn(scene, 'step') ? scene.step : undefined;
+      scene.step = (dt: number) => this.tick(dt);
+    }
     scene.disposables.add(() => this.dispose());
+  }
+
+  /** What a replay of the match needs and the scene's input does not tell. */
+  private record(): void {
+    const { recorder, match } = this;
+    if (!recorder) return;
+    this.session.events.on('leave', ({ players, frame }) =>
+      recorder.mark(LEFT_MARK, { players }, frame),
+    );
+    recorder.params = withoutNames(recorder.params, match.seed);
   }
 
   private game() {
     return {
-      save: () => this.scene.snapshot(),
-      load: (state: SceneSnapshot) => this.scene.restore(state),
+      // Each snapshot shares what did not change with the one before it (OPT-07).
+      save: () => (this.last = this.scene.snapshot(this.last)),
+      load: (state: SceneSnapshot) => {
+        this.scene.restore(state);
+        this.last = state;
+      },
       step: (inputs: readonly Uint8Array[], previous: readonly Uint8Array[], frame: number) => {
         inputs.forEach((input, i) => {
           const player = this.scene.game.input.player(i + 1) as unknown as InjectablePlayer;
@@ -97,7 +181,7 @@ export class SceneRollback {
           this.stepping = undefined;
         }
       },
-      serialize: (state: SceneSnapshot) => stableStringify({ ...state, memory: undefined }),
+      serialize: (state: SceneSnapshot) => this.text.of(state),
       deserialize: (text: string) => JSON.parse(text) as SceneSnapshot,
     };
   }
@@ -127,6 +211,7 @@ export class SceneRollback {
 
   /** Step being simulated (during `update`), or the next one. */
   get frame(): number {
+    if (this.recorder?.playing) return this.recorder.frame;
     return this.stepping ?? this.session.frame;
   }
 
@@ -159,7 +244,11 @@ export class SceneRollback {
    * machine sees the player leave at the same step.
    */
   connected(player: number): boolean {
-    return this.session.connected(player, this.frame);
+    if (!this.recorder?.playing) return this.session.connected(player, this.frame);
+    const left = this.recorder.marks.find(
+      (m) => m.name === LEFT_MARK && (m.data as { players: number[] }).players.includes(player),
+    );
+    return left === undefined || this.frame < left.step;
   }
 
   /** The `PlayerInput` of player `n` of the match (what simulation code reads). */
@@ -172,7 +261,9 @@ export class SceneRollback {
     if (this.disposed) return;
     this.disposed = true;
     this.session.dispose();
-    delete (this.scene as { step?: unknown }).step;
+    if (this.recorder?.playing) return;
+    if (this.outer) this.scene.step = this.outer;
+    else delete (this.scene as { step?: unknown }).step;
   }
 }
 

@@ -7,10 +7,13 @@ import {
 import type { AnimatorState } from './anim/animator';
 import { resolveProjectPath } from './assets';
 import type { PlayOptions, SoundHandle } from './audio';
+import type { MusicCue } from './audio-beat';
+import type { MusicHandle, MusicOptions } from './audio-music';
 import type { Behavior } from './behaviors/behavior';
 import { Camera, type FollowOptions } from './camera';
 import { CollisionWorld, type CollisionState, type RaycastHit } from './collision/world';
 import type { WorldShape } from './collision/shapes';
+import { cullLayers, cullMaps, type View } from './cull';
 import { DepthLayer, type LayerSort } from './depth';
 import type { WaterEvent } from './objects/zones';
 import { Disposables, EventBus, type EventMap, type Unsubscribe } from './events';
@@ -24,7 +27,16 @@ import { Sprite } from './objects/sprite';
 import { Random } from './random';
 import type { AssetKey, ObjectName, SceneName } from './register';
 import { nameOf } from './registry';
-import { applyFields, decode, encode, encodeFields, type Encoded } from './serialize';
+import {
+  applyFields,
+  areFieldsEncodedAs,
+  decode,
+  encode,
+  encodeFields,
+  isEncodedAs,
+  type Encoded,
+} from './serialize';
+import { ObjectIndex } from './object-index';
 import { didYouMean } from './suggest';
 import { Timers, type TimersState } from './timers';
 import { Tweens, type Tween, type TweenOptions } from './tween';
@@ -79,6 +91,8 @@ export interface ObjectSnapshot {
     zIndex: number;
     /** Height above the ground, when not 0. */
     elevation?: number;
+    /** Time it still stands still for, in ms, when not 0. */
+    holding?: number;
     /** Feet for depth sorting, when set (`null` when the object cleared its class's value). */
     sortOffset?: number | null;
     /** Velocity, in pixels per second. */
@@ -156,14 +170,166 @@ export interface SceneSnapshot {
   };
 }
 
+/** Fields of a behavior that are not its state. */
+const BEHAVIOR_KEYS = new Set(['name', 'options', 'object', 'enabled', 'ownsMovement']);
+
+/**
+ * Finds saved objects by id. Objects keep their order from one snapshot to the next, so asking in
+ * that order costs one comparison; the index is only built when the order differs.
+ */
+function savedById(list: readonly ObjectSnapshot[]): (id: number) => ObjectSnapshot | undefined {
+  let next = 0;
+  let index: Map<number, ObjectSnapshot> | undefined;
+  return (id) => {
+    const expected = list[next++];
+    if (expected?.id === id) return expected;
+    index ??= new Map(list.map((o) => [o.id, o]));
+    return index.get(id);
+  };
+}
+
+/** Deep copy of the plain data in a saved state. */
+function copyData<T>(value: T): T {
+  if (typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) return value.map(copyData) as T;
+  const proto: unknown = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, copyData(v)])) as T;
+}
+
+/** Own keys of an object seen last, and those that are data of the game. */
+const DATA_KEYS = new WeakMap<object, { all: string[]; data: string[] }>();
+
+/** The fields of `target` a snapshot saves, without testing each one when there is no new field. */
+function dataKeys(target: object, skip: ReadonlySet<string>): string[] {
+  const all = Object.keys(target);
+  const known = DATA_KEYS.get(target);
+  if (known?.all.length === all.length) {
+    let i = 0;
+    while (i < all.length && known.all[i] === all[i]) i++;
+    if (i === all.length) return known.data;
+  }
+  const data = all.filter((k) => !skip.has(k));
+  DATA_KEYS.set(target, { all, data });
+  return data;
+}
+
+type SavedCore = ObjectSnapshot['core'];
+
+function initialSortOffset(o: GameObject): number | undefined {
+  return (o.constructor as typeof GameObject).sortOffset;
+}
+
+function captureCore(o: GameObject): SavedCore {
+  return {
+    x: o.x,
+    y: o.y,
+    rotation: o.rotation,
+    scaleX: o.scale.x,
+    scaleY: o.scale.y,
+    alpha: o.alpha,
+    visible: o.visible,
+    zIndex: o.zIndex,
+    ...(o.elevation !== 0 && { elevation: o.elevation }),
+    ...(o.holding > 0 && { holding: o.holding }),
+    ...(o.sortOffset !== initialSortOffset(o) && { sortOffset: o.sortOffset ?? null }),
+    vx: o.velocity.x,
+    vy: o.velocity.y,
+    player: o.player,
+    tags: [...o.tags],
+    hitbox: encode(o.hitbox),
+    collision: encode(o.collision),
+  };
+}
+
+/** `true` when {@link captureCore} would give `core` again. Keep the two lists of fields alike. */
+function isCore(o: GameObject, core: SavedCore): boolean {
+  return (
+    Object.is(o.x, core.x) &&
+    Object.is(o.y, core.y) &&
+    Object.is(o.velocity.x, core.vx) &&
+    Object.is(o.velocity.y, core.vy) &&
+    Object.is(o.rotation, core.rotation) &&
+    Object.is(o.scale.x, core.scaleX) &&
+    Object.is(o.scale.y, core.scaleY) &&
+    Object.is(o.alpha, core.alpha) &&
+    o.visible === core.visible &&
+    Object.is(o.zIndex, core.zIndex) &&
+    o.player === core.player &&
+    Object.is(o.elevation === 0 ? undefined : o.elevation, core.elevation) &&
+    Object.is(o.holding > 0 ? o.holding : undefined, core.holding) &&
+    (o.sortOffset === initialSortOffset(o)
+      ? core.sortOffset === undefined
+      : Object.is(o.sortOffset ?? null, core.sortOffset)) &&
+    o.tags.size === core.tags.length &&
+    (o.tags.size === 0 || [...o.tags].every((tag, i) => tag === core.tags[i])) &&
+    isEncodedAs(o.hitbox, core.hitbox) &&
+    isEncodedAs(o.collision, core.collision)
+  );
+}
+
+function captureData(target: object, keys: string[], before?: Record<string, Encoded>) {
+  return before && areFieldsEncodedAs(target, keys, before) ? before : encodeFields(target, keys);
+}
+
+const isShared = <T extends object>(value: T, before: T | undefined): before is T =>
+  before !== undefined && isEncodedAs(value, before);
+
+/** State of one object. What did not change since `before` is shared with it. */
+function captureObject(
+  o: GameObject,
+  layers: ReadonlyMap<PixiContainer | null, string>,
+  before: ObjectSnapshot | undefined,
+): ObjectSnapshot {
+  const type = nameOf(o.constructor as typeof GameObject);
+  const parent = o.parent instanceof GameObject ? o.parent.id : undefined;
+  const layer = parent === undefined ? layers.get(o.parent) : undefined;
+  const core = before && isCore(o, before.core) ? before.core : captureCore(o);
+  const keys = (o.constructor as typeof GameObject).serialize ?? dataKeys(o, o.engineKeys);
+  const data = captureData(o, keys, before?.data);
+  const captured = o.snapshotState(before?.state);
+  const state = isShared(captured, before?.state) ? before!.state : captured;
+  let same = before?.behaviors.length === o.behaviors.length;
+  const behaviors = o.behaviors.map((b, i) => {
+    const old = before?.behaviors[i];
+    const saved = captureData(b, dataKeys(b, BEHAVIOR_KEYS), old?.data);
+    if (old && saved === old.data && old.enabled === b.enabled) return old;
+    same = false;
+    return { enabled: b.enabled, data: saved };
+  });
+  let animation = o instanceof Sprite && o.animator ? o.animator.capture() : undefined;
+  if (animation && isShared(animation, before?.animation)) animation = before!.animation;
+  // The parts are shared by now: comparing references is enough.
+  if (
+    before &&
+    same &&
+    type === before.type &&
+    parent === before.parent &&
+    layer === before.layer &&
+    core === before.core &&
+    data === before.data &&
+    state === before.state &&
+    animation === before.animation
+  )
+    return before;
+  return { id: o.id, type, parent, layer, core, data, state, behaviors, animation };
+}
+
 /** Audio bound to a scene: keys are looked up in the scene's folder first. */
 export interface SceneAudio {
   /** Plays a sound effect by key (`'coin'`) or path. */
   play(key: AssetKey, options?: PlayOptions): SoundHandle;
-  /** Starts a music track, replacing the current one (cross-faded with `fade`). */
-  music(key: AssetKey, options?: Omit<PlayOptions, 'bus' | 'at'>): SoundHandle;
+  /** Starts a music track, replacing the current one (`fade`), at once or on the beat (`on`). */
+  music(key: AssetKey, options?: MusicOptions): MusicHandle;
+  /** Reads or changes the intensity of the music, 0 to 1, which its layers follow. */
+  intensity(value?: number, fade?: number): number;
   /** Stops the music, fading out over `fade` milliseconds. */
-  stopMusic(options?: { fade?: number }): void;
+  stopMusic(options?: { fade?: number; on?: MusicCue }): void;
+}
+
+function isInside(node: PixiContainer, root: PixiContainer): boolean {
+  for (let at: PixiContainer | null = node; at; at = at.parent) if (at === root) return true;
+  return false;
 }
 
 /**
@@ -196,6 +362,16 @@ export abstract class Scene<P = void> {
    * tree and in front of it: `{ actors: 'y' }`. See {@link LayerSort}.
    */
   static layerSort: Record<string, LayerSort> | undefined;
+  /**
+   * Keeps the images of this scene after it ends, on the graphics card too. By default those that
+   * no other running or preloaded scene needs leave it, and memory with `freeImages` in the config.
+   */
+  static keepAssets = false;
+  /**
+   * Leaves out of the picture what no camera shows: parts of tile maps, and the objects that ask
+   * for it with `cullable = true`. Their logic runs all the same. `false` draws everything.
+   */
+  static culling = true;
   /** World size: `onLeave`, `destroyOutsideLayout` and the default camera bounds. Defaults to the design size, without bounds. */
   static size:
     | {
@@ -233,6 +409,11 @@ export abstract class Scene<P = void> {
   /** Fixed steps run since `create()`. */
   steps = 0;
   /**
+   * `true` while several machines simulate this scene together (`rollback` of `@blacklight/net`
+   * sets it): rules must then not depend on the settings of one player.
+   */
+  synced = false;
+  /**
    * Called every step after the objects and before collision detection; packages such as
    * `@blacklight/physics` step their world here.
    */
@@ -247,12 +428,17 @@ export abstract class Scene<P = void> {
   hostRect: Rect | undefined;
 
   private readonly objectList: GameObject[] = [];
+  private readonly objectIndex = new ObjectIndex(this.objectList);
   private readonly layerMap = new Map<string, PixiContainer>();
   private readonly view = new PixiContainer();
   private nextId = 1;
   private split: { camera: Camera; texture: RenderTexture; sprite: PixiSprite }[] = [];
   private cameraPrev: Point[] = [];
   private sceneAudio: SceneAudio | undefined;
+  /** Every camera of a split screen, while they draw one after the other. */
+  private splitViews: View[] | undefined;
+  /** @internal Objects the last frame left out, for the profiler. */
+  culled = 0;
 
   constructor() {
     this.collisions = new CollisionWorld(() => this.objectList);
@@ -318,6 +504,7 @@ export abstract class Scene<P = void> {
     this.sceneAudio ??= {
       play: (key, options) => this.game.audio.play(key, options, prefer),
       music: (key, options) => this.game.audio.music(key, options, prefer),
+      intensity: (value, fade) => this.game.audio.intensity(value, fade),
       stopMusic: (options) => this.game.audio.stopMusic(options),
     };
     return this.sceneAudio;
@@ -449,10 +636,12 @@ export abstract class Scene<P = void> {
     object.prevY = object.y;
     object.prevElevation = object.elevation;
     this.objectList.push(object);
+    this.objectIndex.add(object);
     this.game.rememberClass(object.constructor as typeof GameObject);
     if (object instanceof Sprite && !object.animator)
       object.initSheet(this.game.sheets.get(object.constructor as typeof Sprite));
     if (object instanceof Text) object.setScreenResolution(this.textResolution);
+    object.onAttach();
     const type = object.constructor as typeof GameObject;
     if (object.behaviors.length === 0)
       for (const spec of type.behaviors ?? []) object.behaviors.push(spec());
@@ -466,7 +655,10 @@ export abstract class Scene<P = void> {
   /** @internal Called by `GameObject.destroy`. */
   forget(object: GameObject): void {
     const index = this.objectList.indexOf(object);
-    if (index >= 0) this.objectList.splice(index, 1);
+    if (index >= 0) {
+      this.objectList.splice(index, 1);
+      this.objectIndex.remove(object);
+    }
     this.collisions.remove(object);
     this.tweens.stopTweensOf(object);
   }
@@ -475,19 +667,19 @@ export abstract class Scene<P = void> {
   find<T extends GameObject = GameObject>(
     what: ObjectName | (string & {}) | (abstract new (...args: never[]) => T),
   ): T | undefined {
-    return this.objectList.find((o) => o.alive && o.is(what as string)) as T | undefined;
+    return this.objectIndex.matching(what).find((o) => o.alive) as T | undefined;
   }
 
   /** Every object with that name, tag or class. */
   findAll<T extends GameObject = GameObject>(
     what: ObjectName | (string & {}) | (abstract new (...args: never[]) => T),
   ): T[] {
-    return this.objectList.filter((o) => o.alive && o.is(what as string)) as T[];
+    return this.objectIndex.matching(what).filter((o) => o.alive) as T[];
   }
 
   /** Object with that id. */
   byId(id: number): GameObject | undefined {
-    return this.objectList.find((o) => o.id === id);
+    return this.objectIndex.byId(id);
   }
 
   /** @internal Id of the last object spawned. */
@@ -586,58 +778,24 @@ export abstract class Scene<P = void> {
     if (index >= 0) this.cameras.splice(index, 1);
   }
 
-  /** Captures the state of every object, the random generator and the cameras (RT-19). */
-  snapshot(): SceneSnapshot {
+  /**
+   * Captures the state of every object, the random generator and the cameras (RT-19).
+   *
+   * @param previous - An earlier snapshot of this scene, for code that takes one at every step
+   *   (rollback, replays): the records of objects that did not change are shared with it instead of
+   *   copied. The result holds the same data either way. Treat snapshots as read-only.
+   */
+  snapshot(previous?: SceneSnapshot): SceneSnapshot {
     const objectTimers = new Map<number, TimersState>();
-    const objects = this.objectList
-      .filter((o) => o.alive)
-      .map<ObjectSnapshot>((o) => {
-        objectTimers.set(o.id, o.timers.capture());
-        const type = o.constructor as typeof GameObject;
-        const keys = type.serialize ?? Object.keys(o).filter((k) => !o.engineKeys.has(k));
-        const parent = o.parent instanceof GameObject ? o.parent.id : undefined;
-        const layer =
-          parent === undefined
-            ? ([...this.layerMap].find(([, c]) => c === o.parent)?.[0] ??
-              (o.parent === this.hud ? 'hud' : undefined))
-            : undefined;
-        return {
-          id: o.id,
-          type: nameOf(type),
-          parent,
-          layer,
-          core: {
-            x: o.x,
-            y: o.y,
-            rotation: o.rotation,
-            scaleX: o.scale.x,
-            scaleY: o.scale.y,
-            alpha: o.alpha,
-            visible: o.visible,
-            zIndex: o.zIndex,
-            ...(o.elevation !== 0 && { elevation: o.elevation }),
-            ...(o.sortOffset !== type.sortOffset && { sortOffset: o.sortOffset ?? null }),
-            vx: o.velocity.x,
-            vy: o.velocity.y,
-            player: o.player,
-            tags: [...o.tags],
-            hitbox: encode(o.hitbox),
-            collision: encode(o.collision),
-          },
-          data: encodeFields(o, keys),
-          state: o.snapshotState(),
-          behaviors: o.behaviors.map((b) => ({
-            enabled: b.enabled,
-            data: encodeFields(
-              b,
-              Object.keys(b).filter(
-                (k) => !['name', 'options', 'object', 'enabled', 'ownsMovement'].includes(k),
-              ),
-            ),
-          })),
-          animation: o instanceof Sprite && o.animator ? o.animator.capture() : undefined,
-        };
-      });
+    const layers = new Map<PixiContainer | null, string>([[this.hud, 'hud']]);
+    for (const [name, container] of this.layerMap) layers.set(container, name);
+    const before = previous && savedById(previous.objects);
+    const objects: ObjectSnapshot[] = [];
+    for (const o of this.objectList) {
+      if (!o.alive) continue;
+      objectTimers.set(o.id, o.timers.capture());
+      objects.push(captureObject(o, layers, before?.(o.id)));
+    }
     return {
       scene: this.name,
       steps: this.steps,
@@ -713,6 +871,7 @@ export abstract class Scene<P = void> {
       const o = byId.get(saved.id)!;
       const c = saved.core;
       o.elevation = c.elevation ?? 0;
+      o.holding = c.holding ?? 0;
       o.sortOffset =
         c.sortOffset === undefined
           ? (o.constructor as typeof GameObject).sortOffset
@@ -730,7 +889,8 @@ export abstract class Scene<P = void> {
       o.hitbox = decode(c.hitbox, lookup) as GameObject['hitbox'];
       o.collision = decode(c.collision, lookup) as GameObject['collision'];
       applyFields(o, saved.data, lookup);
-      o.restoreState(saved.state);
+      // A copy: an object may keep the value and change it, and the snapshot may be restored again.
+      o.restoreState(copyData(saved.state));
       if (created.has(o)) o.onRestore?.();
       saved.behaviors.forEach((b, i) => {
         const behavior = o.behaviors[i];
@@ -749,6 +909,7 @@ export abstract class Scene<P = void> {
     // and objects spawned after a rollback must get the ids they had the first time.
     const order = new Map(snapshot.objects.map((o, i) => [o.id, i]));
     this.objectList.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    this.objectIndex.reset();
     this.steps = snapshot.steps;
     this.nextId = snapshot.nextId;
     this.random.state = [...snapshot.random];
@@ -775,6 +936,7 @@ export abstract class Scene<P = void> {
   init(game: Game, name: string): void {
     this.game = game;
     this.name = name;
+    game.holdImages?.(this as Scene<never>);
     this.random = new Random(game.random.int(0, 2 ** 31));
     this.cosmetic = new Random(`${name}:${this.random.state.join(',')}`);
     const { layers, layerSort = {} } = this.constructor as typeof Scene;
@@ -852,21 +1014,69 @@ export abstract class Scene<P = void> {
     for (const scene of [...this.hosted]) scene.step(dt);
   }
 
+  /** @internal Shows the scene where it is, without sliding from the step before: it stands still. */
+  settle(): void {
+    this.cameraPrev = this.cameras.map((c) => ({ x: c.x, y: c.y }));
+    for (const object of this.objectList) {
+      object.prevX = object.x;
+      object.prevY = object.y;
+      object.prevElevation = object.elevation;
+    }
+    for (const scene of this.hosted) scene.settle();
+  }
+
   /** @internal Draws one frame. */
   draw(alpha: number): void {
     const round = this.game.config.resolution.pixelArt;
     for (const object of this.objectList) object.interpolate(alpha, round);
     this.followCameraZoom();
     this.render(alpha);
-    for (const layer of this.layerMap.values()) if (layer instanceof DepthLayer) layer.refresh();
     if (this.cameras.length === 1) {
       this.clearSplit();
       if (this.world.parent !== this.view) this.view.addChildAt(this.world, 0);
       this.placeWorld(this.camera, 0, alpha, 0, 0);
+      this.prepareMaps(this.screenViews());
+      this.sortLayers();
     } else {
       this.drawSplit(alpha);
     }
     for (const scene of this.hosted) scene.draw(alpha);
+  }
+
+  private sortLayers(): void {
+    for (const layer of this.layerMap.values()) if (layer instanceof DepthLayer) layer.refresh();
+  }
+
+  /** Draws the parts of the maps that are about to show; all of them without views. */
+  private prepareMaps(views: readonly View[] | undefined): void {
+    const { culling } = this.constructor as typeof Scene;
+    cullMaps(this.collisions.providers, culling ? views : undefined, true);
+  }
+
+  /** What the next frame shows: the whole screen, from the top of the display tree. */
+  private screenViews(): View[] | undefined {
+    const renderer = this.game.app?.renderer;
+    if (!renderer) return undefined;
+    let root: PixiContainer = this.stage;
+    while (root.parent) root = root.parent;
+    root.updateLocalTransform();
+    const { width, height } = renderer.screen;
+    return [{ root, transform: root.localTransform, width, height }];
+  }
+
+  /**
+   * @internal Before every render of the Pixi renderer, the game's frame or any other picture of
+   * the scene (a screenshot, a small map): leaves out what it does not show.
+   */
+  cull(view: View): void {
+    if (!(this.constructor as typeof Scene).culling) return;
+    let views: readonly View[] = [view];
+    if (view.root === this.world && this.splitViews) views = this.splitViews;
+    else if (!isInside(this.world, view.root)) views = [];
+    // Maps can also be in the HUD, outside the world.
+    cullMaps(this.collisions.providers, views.length > 0 ? views : [view], false);
+    if (views.length > 0) this.culled = cullLayers(this.layerMap.values(), views);
+    for (const scene of this.hosted) scene.cull(view);
   }
 
   private placeWorld(
@@ -898,7 +1108,9 @@ export abstract class Scene<P = void> {
     const resolution = renderer.resolution * (this.game.viewport?.scale ?? 1);
     if (
       this.split.length !== this.cameras.length ||
-      this.split.some((s, i) => s.camera !== this.cameras[i])
+      this.split.some(
+        (s, i) => s.camera !== this.cameras[i] || s.texture.source.resolution !== resolution,
+      )
     ) {
       this.clearSplit();
       this.split = this.cameras.map((camera) => {
@@ -913,10 +1125,22 @@ export abstract class Scene<P = void> {
         return { camera, texture, sprite };
       });
     }
+    // What one camera shows is drawn for all: hiding it from the others would change the draw list
+    // at each of them.
+    const views = this.split.map(({ camera, texture }, i) => {
+      this.placeWorld(camera, i, alpha, 0, 0);
+      this.world.updateLocalTransform();
+      const { width, height } = texture;
+      return { root: this.world, transform: this.world.localTransform.clone(), width, height };
+    });
+    this.prepareMaps([...views, ...(this.screenViews() ?? [])]);
+    this.sortLayers();
+    this.splitViews = views;
     this.split.forEach(({ camera, texture }, i) => {
       this.placeWorld(camera, i, alpha, 0, 0);
       renderer.render({ container: this.world, target: texture, clear: true });
     });
+    this.splitViews = undefined;
   }
 
   private clearSplit(): void {
@@ -940,6 +1164,7 @@ export abstract class Scene<P = void> {
     this.clearSplit();
     this.world.destroy({ children: true });
     this.stage.destroy({ children: true });
+    this.game.releaseImages?.(this as Scene<never>);
   }
 
   /** @internal Resolves `static assets` entries to project paths. */

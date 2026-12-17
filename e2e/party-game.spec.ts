@@ -3,7 +3,8 @@
 // match between two browsers through the relay without desync.
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
+import { chromium, expect, type Browser, type Page } from '@playwright/test';
+import { test } from './fast-clock';
 import { startRelay, type RelayServer } from '../servers/relay/src/index';
 import { run, serve } from './server';
 import { RENDERING_RETRIES } from './tiers';

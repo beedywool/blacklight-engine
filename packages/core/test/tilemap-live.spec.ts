@@ -207,6 +207,7 @@ describe('editor.tilemap', () => {
     const scene = await start(Bare);
     const layer = scene.spawn(TilemapLayer, { map: copy(disk) });
     layer.setTile(5, 5, 2);
+    scene.draw(1);
     const built: string[] = [];
     const inner = layer as unknown as { buildChunk(x: number, y: number): void };
     const build = inner.buildChunk.bind(layer);
@@ -217,6 +218,8 @@ describe('editor.tilemap', () => {
     const map = copy(disk);
     for (const i of [0, 1, 2, 17, 40 * 19]) map.tiles[i] = 0;
     expect(await edit(game, disk, map)).toEqual({ layers: 1, maps: 1 });
+    expect(built).toEqual([]);
+    scene.draw(1);
     expect(built.sort()).toEqual(['0,0', '0,1', '1,0']);
     expect([layer.getTile(1, 0), layer.getTile(5, 5), layer.getTile(0, 19)]).toEqual([0, 2, 0]);
     // The unsaved content is compared with nothing on disk any more: the path links them.
@@ -224,6 +227,7 @@ describe('editor.tilemap', () => {
     const later = copy(map);
     later.tiles[0] = 1;
     expect(await edit(game, map, later)).toEqual({ layers: 1, maps: 1 });
+    scene.draw(1);
     expect(built).toEqual(['0,0']);
     // Another size: the layer starts over.
     expect(await edit(game, disk, single([2, 2, 2, 2]))).toEqual({ layers: 1, maps: 1 });

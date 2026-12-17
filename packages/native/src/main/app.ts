@@ -19,6 +19,7 @@ import {
   session,
   shell,
   type IpcMainInvokeEvent,
+  type WebContents,
 } from 'electron';
 import { GAME_CONTROLLER_DB } from '../../../core/src/input/gamecontrollerdb';
 import { CHANNELS, type InvokeResult, type NativeInfo } from '../bridge';
@@ -36,8 +37,9 @@ import {
 import { dataFolder, defaultDataDir } from './files';
 import { loadSaveKey } from './keystore';
 import { APP_HOST, APP_ORIGIN, APP_SCHEME, type AppManifest } from './manifest';
+import { allowPopups } from './popups';
 import { addEventSink, callNative, emitToGame, method, registerNative } from './registry';
-import { startGamepads, type SdlBinding } from './sdl';
+import { startGamepadsWhenAsked, type SdlBinding } from './sdl';
 import { classifyKey, debugSwitches } from './security';
 import { startSteam, type Steamworks } from './steam';
 import { v } from './validate';
@@ -154,6 +156,7 @@ export function startApp(options: StartOptions = {}): void {
     version: manifest.version,
   };
   let window: BrowserWindow | undefined;
+  let isPopup: (contents: WebContents | null) => boolean = () => false;
 
   app.whenReady().then(() => {
     serveGame(
@@ -172,11 +175,12 @@ export function startApp(options: StartOptions = {}): void {
       app.once('will-quit', () => void dispose());
     });
 
-    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) =>
-      callback(ALLOWED_PERMISSIONS.has(permission)),
+    // A sign-in popup gets none: it could go fullscreen and pass for something else.
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback) =>
+      callback(ALLOWED_PERMISSIONS.has(permission) && !isPopup(wc)),
     );
-    session.defaultSession.setPermissionCheckHandler((_wc, permission) =>
-      ALLOWED_PERMISSIONS.has(permission),
+    session.defaultSession.setPermissionCheckHandler(
+      (wc, permission) => ALLOWED_PERMISSIONS.has(permission) && !isPopup(wc),
     );
     // Module setup (opening databases…) finishes before the game can call them.
     void ready.then(
@@ -300,20 +304,17 @@ export function startApp(options: StartOptions = {}): void {
     process.env.SDL_VIDEODRIVER ??= 'dummy';
     process.env.SDL_AUDIODRIVER ??= 'dummy';
     process.env.SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS ??= '1';
-    let sdl: SdlBinding;
-    try {
-      sdl = requireNative('@kmamal/sdl') as SdlBinding;
-    } catch (error) {
-      console.warn(
-        `[blacklight] SDL gamepads unavailable (${(error as Error).message}); the game reads pads through the browser Gamepad API.`,
-      );
-      return;
-    }
-    try {
-      startGamepads(sdl, emitToGame, GAME_CONTROLLER_DB);
-    } catch (error) {
-      console.warn(`[blacklight] SDL gamepads could not start: ${(error as Error).message}`);
-    }
+    const load = () => {
+      try {
+        return requireNative('@kmamal/sdl') as SdlBinding;
+      } catch (error) {
+        console.warn(
+          `[blacklight] SDL gamepads unavailable (${(error as Error).message}); the game reads pads through the browser Gamepad API.`,
+        );
+        throw error;
+      }
+    };
+    startGamepadsWhenAsked(load, emitToGame, GAME_CONTROLLER_DB);
   }
 
   function loadNatives(): NativeModule[] {
@@ -432,10 +433,11 @@ export function startApp(options: StartOptions = {}): void {
     win.webContents.on('will-navigate', (event, url) => {
       if (!isGameUrl(url)) event.preventDefault();
     });
-    win.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/.test(url)) void shell.openExternal(url);
-      return { action: 'deny' };
-    });
+    isPopup = allowPopups(win, {
+      allowed: manifest.security.popups ?? [],
+      devTools: !hardened,
+      openExternal: (url) => void shell.openExternal(url),
+    }).isPopup;
     win.webContents.on('render-process-gone', (_event, details) =>
       console.error(`[blacklight] the game page stopped: ${details.reason} (${details.exitCode})`),
     );

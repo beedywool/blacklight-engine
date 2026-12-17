@@ -57,4 +57,17 @@ describe('resolveConfig', () => {
   it('rejects a non-object export', () => {
     expect(() => resolveConfig(undefined)).toThrow(/defineConfig/);
   });
+
+  it('refuses compressed images with pixel art', () => {
+    const base = { name: 'x', id: 'dev.x.y', version: '1.0.0', entry: 'main' };
+    const resolution = { width: 320, height: 180 };
+    expect(resolveConfig({ ...base, resolution, compressImages: true }).compressImages).toBe(true);
+    expect(() =>
+      resolveConfig({
+        ...base,
+        resolution: { ...resolution, pixelArt: true },
+        compressImages: true,
+      }),
+    ).toThrow(/pixel art/);
+  });
 });

@@ -17,11 +17,14 @@ import type { AnimationController } from '../../src/editors/animation';
 import { layersOf } from '../../src/core/tilemap';
 import type { SceneEditorController } from '../../src/editors/scene';
 import type { SlicerController } from '../../src/editors/slicer';
+import type { ParticlesEditorController } from '../../src/editors/particles';
 import type { TilemapEditorController } from '../../src/editors/tilemap';
+import type { SequenceController } from '../../src/editors/sequence';
 import type { TimelineController } from '../../src/editors/timeline';
 import type { LiveNode } from '../../src/live';
 import type { TranslationsController } from '../../src/localization';
 import type { PluginNode } from '../../src/modules-view';
+import type { ProfilerController } from '../../src/profiler';
 import type { AssetsController, ConfigController, UiPreviewController } from '../../src/panels';
 import {
   api,
@@ -423,6 +426,57 @@ test('Asset browser: thumbnails, unused assets, weight per scene', async () => {
     'scene weight is the sum of its files',
   );
   await closeAll();
+});
+
+test('sequence editor: edits are undo steps, the running game follows and stays', async () => {
+  const { controllers } = await api();
+  const created = await vscode.commands.executeCommand<string[]>('blacklight.newSequence', {
+    name: 'outro',
+    scene: 'arena',
+  });
+  equal(created, ['scenes/arena/outro.sequence.json'], 'new sequence');
+  const uri = vscode.Uri.file(file('scenes/arena/intro.sequence.json'));
+  await vscode.commands.executeCommand('vscode.openWith', uri, 'blacklight.sequenceEditor');
+  const editor = await waitFor(() => {
+    const latest = controllers.latest<SequenceController>('sequence');
+    return latest?.document.uri.fsPath.endsWith('intro.sequence.json') ? latest : undefined;
+  }, 'sequence editor');
+  const before = editor.state();
+  equal([before.scene, before.duration, before.error], ['arena', 2.5, undefined], 'state');
+
+  const sequence = structuredClone(before.sequence!);
+  sequence.duration = 4;
+  await editor.receive({ type: 'edit', sequence, version: 1 });
+  equal([editor.state().duration, editor.state().version], [4, 1], 'edited');
+  await editor.receive({ type: 'undo' });
+  await waitFor(() => editor.state().duration === 2.5, 'one undo step');
+  await editor.receive({ type: 'redo' });
+  await waitFor(() => editor.state().duration === 4, 'redo');
+  await editor.receive({ type: 'undo' });
+
+  const info = (time: number) => ({
+    scene: 'arena',
+    time,
+    duration: 2.5,
+    playing: false,
+    problems: [],
+    objects: [],
+    markers: [],
+    places: {},
+    values: {},
+  });
+  const game = await fakeGame('game-sequence', {
+    'sequence.open': () => info(0),
+    'sequence.seek': (params) => info(Number(params.time)),
+    'sequence.close': () => ({}),
+  });
+  await editor.receive({ type: 'where', where: 'game' });
+  await waitFor(() => editor.state().ready, 'the running game has the sequence');
+  await editor.receive({ type: 'seek', time: 1.25 });
+  equal(editor.state().info?.time, 1.25, 'the playhead of the game');
+  const opened = game.calls.find((c) => c.method === 'sequence.open');
+  equal(opened?.params.scene, 'arena', 'opened in its scene');
+  game.close();
 });
 
 test('UI timeline editor: rows, edits, play in the running game', async () => {
@@ -1059,6 +1113,54 @@ async function refusal(run: Promise<unknown>): Promise<string> {
   );
 }
 
+test('Particle editor: new effect, one undo a change, checked, sync with the text (PE-01, PE-03)', async () => {
+  const path = await vscode.commands.executeCommand<string>('blacklight.newParticles', {
+    folder: 'objects/hero',
+    name: 'Camp Fire',
+    preset: 'fire',
+  });
+  equal(path, 'objects/hero/camp-fire.particles.json', 'path of the new effect');
+  const { controllers } = await api();
+  const editor = await waitFor(
+    () => controllers.latest<ParticlesEditorController>('particles'),
+    'the particle editor',
+  );
+  const { document } = editor;
+  equal(
+    vscode.languages.getDiagnostics(document.uri).map((d) => d.message),
+    [],
+    'a new effect follows the schema',
+  );
+  const before = document.getText();
+  const { effect } = editor.state();
+  assert(effect?.additive === true, 'the fire is read');
+  await editor.receive({ type: 'draft', effect: { ...effect, rate: 5 } });
+  equal(document.getText(), before, 'a slider that moves writes nothing');
+  await editor.receive({ type: 'change', effect: { ...effect, rate: 5 } });
+  equal(editor.state().effect?.rate, 5, 'rate after the change');
+  await editor.receive({ type: 'undo' });
+  await waitFor(() => document.getText() === before, 'one undo for each change');
+  const refused = await refusal(
+    editor.receive({ type: 'change', effect: { ...effect, rate: 'many' } }),
+  );
+  assert(/^rate /.test(refused), `a wrong value is refused: ${refused}`);
+  equal(document.getText(), before, 'and nothing is written');
+  await editor.receive({ type: 'preset', name: 'rain' });
+  equal(editor.state().effect?.align, true, 'another effect to start from');
+  const again = await refusal(
+    Promise.resolve(
+      vscode.commands.executeCommand('blacklight.newParticles', {
+        folder: 'objects/hero',
+        name: 'camp-fire',
+        preset: 'smoke',
+      }),
+    ),
+  );
+  assert(document.getText() !== '' && !/undefined/.test(again), 'an existing effect stays');
+  equal(editor.state().effect?.align, true, 'the existing file was not overwritten');
+  await document.save();
+});
+
 test('Tile map editor: new map, painting, one undo a gesture, sync with the text (TIL-01, TIL-05)', async () => {
   tilesetImage();
   const path = await vscode.commands.executeCommand<string>('blacklight.newTilemap', {
@@ -1334,6 +1436,98 @@ test('Tile map editor: terrains, tile rules, objects with their types; old files
   );
   await closeAll();
   rmSync(file(path));
+});
+
+test('Profiler: frames of the running game, sources, recordings saved and compared (PRO-02, PRO-03)', async () => {
+  let sent = 0;
+  let session = 'one';
+  const entry = { id: 0, kind: 'object', name: 'Hero', source: 'objects/hero/hero.object.ts' };
+  const answer = (frames: unknown[]) => ({
+    session,
+    running: true,
+    game: 'Test',
+    step: 16,
+    entries: [entry],
+    frames,
+    dropped: 0,
+    warnings: [],
+  });
+  const game = await fakeGame('game-profile', {
+    'profile.start': () => answer([]),
+    'profile.read': () => {
+      const index = sent++;
+      const work = index === 1 ? 30 : 2;
+      return answer([
+        {
+          index,
+          at: index * 16,
+          interval: 16,
+          work,
+          steps: 1,
+          objects: 3,
+          culled: 0,
+          drawCalls: 5,
+          times: [[0, work, 1]],
+        },
+      ]);
+    },
+    'profile.stop': () => ({ running: false }),
+  });
+  const { controllers } = await api();
+  await vscode.commands.executeCommand('blacklight.openProfiler');
+  const profiler = await waitFor(
+    () => controllers.latest<ProfilerController>('profiler'),
+    'the profiler',
+  );
+  await waitFor(() => profiler.state().kept >= 3, 'frames of the running game');
+  equal(profiler.state().rows[0]?.name, 'Hero', 'what takes time');
+  equal(
+    (game.calls.filter((c) => c.method === 'profile.read')[1]?.params as { since?: number }).since,
+    0,
+    'only new frames are asked for',
+  );
+
+  await profiler.receive({ type: 'select', index: 1 });
+  equal(profiler.state().rows[0]?.ms, 30, 'one frame');
+  await profiler.receive({ type: 'select' });
+  equal(
+    await profiler.receive({ type: 'source', path: entry.source }),
+    entry.source,
+    'a click opens the source',
+  );
+  const outside = await refusal(profiler.receive({ type: 'source', path: '../../etc/passwd' }));
+  assert(/not a file of this game/.test(outside), `a path outside is refused: ${outside}`);
+
+  await profiler.receive({ type: 'stop' });
+  equal(profiler.state().status, 'stopped', 'stopped');
+  assert(
+    game.calls.some((c) => c.method === 'profile.stop'),
+    'the game is let go',
+  );
+  const { kept } = profiler.state();
+  const target = vscode.Uri.file(file('before.profile.json'));
+  profiler.askSave = async () => target;
+  profiler.askOpen = async () => target;
+  equal(await profiler.receive({ type: 'save' }), 'before.profile.json', 'saved');
+  await profiler.receive({ type: 'compare' });
+  equal(profiler.state().baseline?.totals.frames, kept, 'compared with the recording');
+
+  // The page is loaded again after a fix: another session, measured from nothing.
+  session = 'two';
+  sent = 2;
+  await profiler.receive({ type: 'start' });
+  await waitFor(() => profiler.state().kept > 0 && profiler.state().status === 'running', 'again');
+  assert(profiler.state().kept < 10, 'the frames of the old session are gone');
+  assert((profiler.state().rows[0]?.before ?? 0) > 2, 'each line has what it took before');
+  await profiler.receive({ type: 'open' });
+  equal(profiler.state().mode, 'file', 'a recording is shown');
+  equal(profiler.state().kept, kept, 'all its frames');
+  await profiler.receive({ type: 'close' });
+  equal(profiler.state().mode, 'live', 'back to the game');
+  await profiler.receive({ type: 'stop' });
+  game.close();
+  await closeAll();
+  rmSync(target.fsPath);
 });
 
 test('Tile map editor: the running game gets each edit before it is saved (TIL-05)', async () => {

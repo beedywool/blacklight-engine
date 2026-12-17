@@ -33,6 +33,27 @@ describe('snapshot restore for rollback', () => {
     expect(state(scene)).toBe(reference);
   });
 
+  it('holds an object for a time, also after a restore', () => {
+    const scene = testScene();
+    const ball = scene.spawn(Ball, { x: 0, y: 0 });
+    let rang = 0;
+    ball.after(50, () => rang++);
+    ball.velocity.set(60, 0);
+    ball.hold(100);
+    ball.hold(50);
+    scene.tick(2);
+    const before = scene.snapshot();
+    scene.tick(4);
+    expect([ball.x, ball.holding, rang]).toEqual([0, 0, 0]);
+    scene.tick(4);
+    expect(rang).toBe(1);
+    const reference = ball.x;
+    expect(reference).toBeGreaterThan(0);
+    scene.restore(before);
+    scene.tick(8);
+    expect(ball.x).toBe(reference);
+  });
+
   it('keeps update order and ids of re-created and newly spawned objects', () => {
     const scene = testScene();
     const balls = [1, 2, 3].map((i) => scene.spawn(Ball, { x: i * 100, y: 0 }));

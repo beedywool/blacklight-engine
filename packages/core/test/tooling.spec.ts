@@ -5,6 +5,7 @@ import { lockScene, sceneLocked } from '../src/debug/preview';
 import { editorMethods } from '../src/debug/editor';
 import { layoutIndex } from '../src/layout';
 import { hotReplaceObject, hotReplaceScene, patchClass } from '../src/debug/hot';
+import { Behavior } from '../src/behaviors/behavior';
 import { EventBus } from '../src/events';
 import type { Game } from '../src/game';
 import { InputManager } from '../src/input/input';
@@ -199,6 +200,31 @@ describe('hot reload', () => {
     expect((coin as unknown as Coin2).worth()).toBe(21);
     expect(registry.get('Coin')).toBe(Coin2);
     expect(scene.spawn('Coin', {})).toBeInstanceOf(Coin2);
+  });
+
+  it('gives live objects the new options of their behaviors', async () => {
+    class Spin extends Behavior<{ speed: number }> {
+      readonly name = 'spin';
+      override update(object: GameObject, dt: number) {
+        object.rotation += this.options.speed * dt;
+      }
+    }
+    const make = (speed: number) =>
+      class Wheel extends GameObject {
+        static override behaviors = [() => new Spin({ speed })];
+      };
+    const Wheel = make(0);
+    const { game } = testGame({ Wheel });
+    const scene = await game.start('level', class extends Scene {});
+    const wheel = scene.spawn(Wheel);
+    await hotReplaceObject(
+      game as unknown as Game,
+      { name: 'Wheel', path: 'objects/wheel' },
+      make(60),
+    );
+    const { rotation } = wheel;
+    game.step(1);
+    expect(wheel.rotation).toBeGreaterThan(rotation);
   });
 
   it('rebuilds the running scene from the new class and restores its state', async () => {

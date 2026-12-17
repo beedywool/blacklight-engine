@@ -124,7 +124,7 @@ Set `groundRatio: 0.5` for a 2:1 map. Lights become ellipses, and shadows follow
 | `low`    | old phone GPUs, software rendering | 12              | no      | 0.25                              |
 | `tint`   | no WebGL 2                         | 0               | no      | none: ambient color only          |
 
-With more lights in view than the level allows, those with the lowest `priority` go first, then those that matter least to the view. `lighting(scene).quality` can change at any time, for a settings menu, and `lighting(scene).stats` tells what the last frame drew. Measured costs are in [Benchmarks](/benchmarks#_2d-lights-and-shadows-lgt).
+With more lights in view than the level allows, those with the lowest `priority` go first, then those that matter least to the view. `lighting(scene).quality` can change at any time, for a settings menu, and `lighting(scene).stats` tells what the last frame drew and how many lights it left out (`skipped`). With [automatic quality](./performance#automatic-quality), `quality: 'auto'` also goes down when the frame rate drops. Measured costs are in [Benchmarks](/benchmarks#_2d-lights-and-shadows-lgt).
 
 ## Limits
 

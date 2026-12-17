@@ -1,0 +1,34 @@
+{
+  "name": "@blacklight/procgen",
+  "version": "1.9.0",
+  "description": "Levels generated from a seed for Blacklight Engine.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./schema/procgen.schema.json": "./schema/procgen.schema.json"
+  },
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@blacklight/core": "workspace:*",
+    "pixi.js": "8.22.0"
+  },
+  "devDependencies": {
+    "@blacklight/core": "workspace:*",
+    "pixi.js": "8.22.0",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3"
+  }
+}

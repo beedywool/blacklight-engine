@@ -23,12 +23,15 @@ import {
   flatten,
   floodCells,
   lineCells,
+  paintHeights,
   paintStamp,
   rectangleCells,
+  squareCells,
   stampCells,
   stampFrom,
   turnStamp,
   type Cell,
+  type HeightBrush,
 } from '../src/core/tilemap-tools';
 import {
   button,
@@ -41,6 +44,7 @@ import {
   keepFocus,
   loader,
   pageTitle,
+  segmented,
   select as menu,
   send,
   switchRow,
@@ -102,13 +106,14 @@ const canvas = h('canvas', {
 const stage = h('div', { class: 'scene-stage' }, canvas);
 const status = h('div', { class: 'scene-status', role: 'status' });
 const about = h('div', {});
+const groundCard = h('section', { class: 'card map-ground', hidden: true });
 const layersCard = h('section', { class: 'card map-layers' });
 const mapCard = h('section', { class: 'card map-settings' });
 const side = h('section', { class: 'card map-side' });
 const layout = h(
   'div',
   { class: 'scene-layout map-layout' },
-  h('div', { class: 'scene-left' }, layersCard, mapCard),
+  h('div', { class: 'scene-left' }, groundCard, layersCard, mapCard),
   h(
     'div',
     { class: 'scene-center' },
@@ -417,6 +422,8 @@ function drawCursor(ctx: CanvasRenderingContext2D): void {
       }
       ctx.restore();
       line([at], 1);
+    } else if (ui.tool === 'height') {
+      line(squareCells(map.grid, at, ui.groundSize).map(cellOf), 1);
     } else {
       if (brush && map.grid.contains(at.column, at.row)) {
         const p = map.grid.center(at.column, at.row);
@@ -512,6 +519,7 @@ type Drag =
       changes: Map<number, number>;
       erase: boolean;
     }
+  | { kind: 'ground'; last: Cell; cells: Set<number>; brush: HeightBrush }
   | { kind: 'move'; start: Point; moved: boolean }
   | { kind: 'handle'; id: number; index: number }
   | { kind: 'area'; from: Point; to: Point }
@@ -598,6 +606,101 @@ function moveCells(to: Cell): void {
     map.preview(ui.layer, l.tiles, drag.changes);
   }
   page.redraw();
+}
+
+// ——— Ground heights ———
+
+/** Pixels the ground brush raises by; half a cell, which characters climb by default. */
+const groundStep = () => ui.groundStep || Math.max(1, Math.round(map.grid.cellHeight / 2));
+
+const heightOf = (cell: Cell): number =>
+  store.map?.heights?.[cell.row * map.grid.columns + cell.column] ?? 0;
+
+function startGround(at: Cell, opposite: boolean): void {
+  const mode =
+    opposite && ui.ground !== 'level' ? (ui.ground === 'raise' ? 'lower' : 'raise') : ui.ground;
+  const brush = { mode, step: groundStep(), to: heightOf(at) };
+  drag = { kind: 'ground', last: at, cells: new Set(), brush };
+  moveGround(at);
+}
+
+function moveGround(to: Cell): void {
+  if (drag?.kind !== 'ground') return;
+  for (const index of lineCells(map.grid, drag.last, to))
+    for (const cell of squareCells(map.grid, cellOf(index), ui.groundSize)) drag.cells.add(cell);
+  drag.last = to;
+  map.previewHeights(paintHeights(store.map?.heights, drag.cells, drag.brush));
+  page.redraw();
+}
+
+function endGround(): void {
+  if (drag?.kind !== 'ground') return;
+  const changes = paintHeights(store.map?.heights, drag.cells, drag.brush);
+  drag = undefined;
+  if (changes.size) edit({ op: 'heights', cells: flatten(changes) });
+  statusText();
+  page.redraw();
+}
+
+function buildGround(): void {
+  const on = ui.tool === 'height' && layer()?.type === 'tiles';
+  groundCard.hidden = !on;
+  if (!on) return;
+  keepFocus(groundCard, () =>
+    groundCard.replaceChildren(
+      head('landscape', 'Ground height'),
+      h(
+        'div',
+        { class: 'stack stack--tight' },
+        segmented({
+          key: 'ground-mode',
+          label: 'What the brush does',
+          options: [
+            { value: 'raise', label: 'Raise' },
+            { value: 'lower', label: 'Lower' },
+            { value: 'level', label: 'Level' },
+          ],
+          value: ui.ground,
+          onChange: (value) => {
+            ui.ground = value as HeightBrush['mode'];
+            buildGround();
+          },
+        }),
+        h(
+          'div',
+          { class: 'pair' },
+          num(
+            'ground-size',
+            'Size in cells',
+            ui.groundSize,
+            (n) => {
+              ui.groundSize = Math.max(1, Math.min(32, Math.round(n ?? 1)));
+              buildGround();
+            },
+            { min: 1 },
+          ),
+          ui.ground !== 'level' &&
+            num(
+              'ground-step',
+              'Step in px',
+              groundStep(),
+              (n) => {
+                ui.groundStep = Math.max(0, Math.round(n ?? 0));
+                buildGround();
+              },
+              { min: 1 },
+            ),
+        ),
+        h(
+          'p',
+          { class: 'small muted' },
+          ui.ground === 'level'
+            ? 'Drag from a cell: the others take its height.'
+            : 'A stroke changes each cell once, for every layer. Alt does the opposite.',
+        ),
+      ),
+    ),
+  );
 }
 
 /** Where the pointer dragged a rectangle or a line since the last frame. */
@@ -859,7 +962,8 @@ canvas.addEventListener('pointerdown', (event) => {
       };
     return;
   }
-  if (cell) startCells(cell, ui.tool === 'erase' || event.altKey);
+  if (cell && ui.tool === 'height') startGround(cell, event.altKey);
+  else if (cell) startCells(cell, ui.tool === 'erase' || event.altKey);
 });
 
 canvas.addEventListener('pointermove', (event) => {
@@ -889,6 +993,10 @@ canvas.addEventListener('pointermove', (event) => {
       nextCell = to;
       page.redraw();
     } else if (to.column !== drag.to.column || to.row !== drag.to.row) moveCells(to);
+    return;
+  }
+  if (drag?.kind === 'ground') {
+    if (cell && (cell.column !== drag.last.column || cell.row !== drag.last.row)) moveGround(cell);
     return;
   }
   if (drag?.kind === 'area') drag.to = point;
@@ -921,6 +1029,7 @@ function release(event: PointerEvent): void {
   canvas.style.cursor = spaceDown ? 'grab' : '';
   const done = drag;
   if (done?.kind === 'cells') return endCells();
+  if (done?.kind === 'ground') return endGround();
   drag = undefined;
   if (done?.kind === 'area')
     place(areaBetween(map.grid, done.from, done.to, snapOf(event)), event.shiftKey);
@@ -999,6 +1108,7 @@ canvas.addEventListener(
 function cancel(): void {
   const l = layer();
   if (drag?.kind === 'cells' && l?.type === 'tiles') map.preview(ui.layer, l.tiles, new Map());
+  if (drag?.kind === 'ground') map.previewHeights(new Map());
   drag = undefined;
   anchor = undefined;
   corners = [];
@@ -1022,6 +1132,7 @@ const TILE_KEYS: Record<string, Tool> = {
   r: 'rectangle',
   l: 'line',
   i: 'pick',
+  h: 'height',
 };
 const OBJECT_KEYS: Record<string, Tool> = { v: 'select', o: 'place' };
 
@@ -1030,7 +1141,13 @@ function moveCursor(dc: number, dr: number, extend: boolean): void {
   store.cursor = clampCell({ column: store.cursor.column + dc, row: store.cursor.row + dr });
   byKeys = true;
   show(map.grid.center(store.cursor.column, store.cursor.row));
-  if (anchor && layer()?.type === 'tiles') {
+  if (anchor && layer()?.type === 'tiles' && ui.tool === 'height') {
+    if (drag) moveGround(store.cursor);
+    else {
+      startGround(anchor, false);
+      moveGround(store.cursor);
+    }
+  } else if (anchor && layer()?.type === 'tiles') {
     drag ??= {
       kind: 'cells',
       from: anchor,
@@ -1070,6 +1187,11 @@ function useTool(keep: boolean): void {
   if (drag?.kind === 'cells') {
     anchor = undefined;
     return endCells();
+  }
+  if (ui.tool === 'height') {
+    if (!drag) startGround(store.cursor, false);
+    anchor = undefined;
+    return endGround();
   }
   const twoEnds = ui.tool === 'rectangle' || ui.tool === 'line' || ui.tool === 'pick';
   if (ui.tool === 'pick') {
@@ -1203,7 +1325,8 @@ function statusText(): void {
   const l = layer();
   if (!at || !store.map) return void (status.textContent = '');
   const value = l?.type === 'tiles' ? l.tiles[at.row * map.grid.columns + at.column]! : 0;
-  status.textContent = `Cell ${at.column}, ${at.row}${value ? ` · tile ${tileOf(value)}` : ''}`;
+  const height = map.grid.contains(at.column, at.row) ? heightOf(at) : 0;
+  status.textContent = `Cell ${at.column}, ${at.row}${value ? ` · tile ${tileOf(value)}` : ''}${height || ui.tool === 'height' ? ` · height ${height}` : ''}`;
 }
 
 function liveChip(live: TilemapEditorState['live']): HTMLElement {
@@ -1281,6 +1404,7 @@ function buildToolbar(): void {
               toolButton('rectangle', 'rectangle', 'Rectangle (R)'),
               toolButton('line', 'diagonal_line', 'Line (L)'),
               toolButton('pick', 'colorize', 'Pick tiles from the map (I, or right click)'),
+              toolButton('height', 'landscape', 'Ground height (H)'),
             ),
         ui.tool === 'rectangle' &&
           !objects &&
@@ -1704,6 +1828,7 @@ const KEYS = [
   ['Arrows, Enter', 'Move the cell cursor, use the tool'],
   ['Shift+arrows', 'Paint along the way; Enter ends'],
   ['B E G R L I', 'Brush, erase, fill, rectangle, line, pick'],
+  ['H', 'Raise, lower or level the ground'],
   ['X Y Z', 'Flip and turn the brush'],
   ['V O', 'Select objects, place one'],
   ['Page up, down', 'Next layer, layer below'],
@@ -1720,6 +1845,7 @@ page.panels = () => {
   if (!store.state) return;
   buildToolbar();
   if (!store.map) return;
+  buildGround();
   buildLayers();
   buildMap();
   if (layer()?.type === 'objects') buildObjects(side);

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildAtlases, pack, pngSize } from '../src/atlas';
+import { prepareImage, transcoderFiles, withoutEval } from '../src/compress';
+import { editorMaps } from '../src/editor-maps';
 import { scanAnimations, scanAssets, scanObjects, scanScenes, typesFile } from '../src/project';
 import { manifestModule } from '../src/vite';
 
@@ -50,6 +52,19 @@ describe('project scan', () => {
     expect(scanScenes(root)).toEqual(['level']);
     expect(scanObjects(root)).toEqual(['BigHero', 'Shadow']);
     expect(scanAnimations(root)).toEqual(['idle', 'jump', 'run']);
+  });
+
+  it('knows the animations of skeletons, which are modules and not assets', () => {
+    const dir = join(root, 'objects/big-hero');
+    writeFileSync(
+      join(dir, 'a.skeleton.json'),
+      JSON.stringify({ bones: [], animations: { fly: {} } }),
+    );
+    const animation = [{ name: 'swim' }];
+    writeFileSync(join(dir, 'b_ske.json'), JSON.stringify({ armature: [{ animation }] }));
+    writeFileSync(join(dir, 'b_tex.json'), '{}');
+    expect(scanAnimations(root)).toEqual(['fly', 'idle', 'jump', 'run', 'swim']);
+    expect(Object.keys(scanAssets(root)).join()).not.toMatch(/skeleton|_ske|_tex/);
   });
 
   it('writes the Register types', () => {
@@ -104,5 +119,50 @@ describe('atlases', () => {
     expect(release).toContain('"assets/coin.png": { url: import.meta.ROLLUP_FILE_URL_REF');
     // And as a file, for the `<img>` of a portrait or an icon.
     expect(release).toContain('coin.png?url&no-inline"');
+  });
+});
+
+describe('maps of other editors', () => {
+  const load = (file: string) =>
+    (editorMaps().load as (this: void, id: string) => { code: string } | undefined)(file);
+
+  it('imports .ldtk and .tmj files as JSON', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bl-maps-'));
+    try {
+      const file = join(dir, 'world.ldtk');
+      writeFileSync(file, '{"levels":[{"identifier":"It\'s \\"here\\""}]}');
+      const { code } = load(file)!;
+      const json = /^export default JSON\.parse\((.*)\);$/s.exec(code)![1]!;
+      expect(JSON.parse(JSON.parse(json) as string)).toEqual({
+        levels: [{ identifier: 'It\'s "here"' }],
+      });
+      expect(load(`${file}?url`)).toBeUndefined();
+      expect(load(join(dir, 'town.json'))).toBeUndefined();
+      writeFileSync(file, '<<<<<<< HEAD');
+      expect(() => load(file)).toThrow(/world\.ldtk is not valid JSON.*conflict marks/s);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('compressed images', () => {
+  it('rounds the sides up to blocks and multiplies colors by their alpha', () => {
+    const png = new PNG({ width: 5, height: 1 });
+    for (let x = 0; x < 5; x++) png.data.set([200, 100, 0, x === 4 ? 128 : 255], x * 4);
+    const image = prepareImage(png);
+    expect([image.width, image.height]).toEqual([8, 4]);
+    expect([...image.data.subarray(0, 4)]).toEqual([200, 100, 0, 255]);
+    // The last column and every added pixel: the edge again.
+    expect([...image.data.subarray(16, 20)]).toEqual([100, 50, 0, 128]);
+    expect([...image.data.subarray(8 * 4 * 3 + 28)]).toEqual([100, 50, 0, 128]);
+  });
+
+  it('ships a decoder that needs no eval', () => {
+    const [js, wasm] = transcoderFiles();
+    const source = js!.data.toString();
+    expect(source.slice(source.indexOf('*/'))).not.toMatch(/new Function|\beval\(|new_\(Function/);
+    expect(wasm!.data.subarray(0, 4).toString('latin1')).toBe('\0asm');
+    expect(() => withoutEval('another version')).toThrow(/Remove `compressImages`/);
   });
 });

@@ -117,3 +117,8 @@ export function layoutFile(): string {
 export function timelineFile(depth: number): string {
   return `{\n  "$schema": "${'../'.repeat(depth)}node_modules/@blacklight/core/schema/timeline.schema.json",\n  "steps": [\n    { "to": ".title", "keyframes": { "opacity": [0, 1] }, "duration": 0.3 }\n  ]\n}\n`;
 }
+
+/** A new sequence: the scene comes out of black. */
+export function sequenceFile(depth: number): string {
+  return `{\n  "$schema": "${'../'.repeat(depth)}node_modules/@blacklight/core/schema/sequence.schema.json",\n  "tracks": [\n    { "type": "fade", "keys": [{ "at": 0, "value": 1 }, { "at": 1, "value": 0 }] }\n  ]\n}\n`;
+}

@@ -1,0 +1,530 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blacklight sequence",
+  "description": "A cutscene as data, edited by the sequence editor and played with playSequence() of @blacklight/sequencer. Times are in seconds.",
+  "type": "object",
+  "required": ["tracks"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "scene": {
+      "type": "string",
+      "description": "Scene the editor previews the sequence in. Default: the scene whose folder holds the file."
+    },
+    "duration": {
+      "type": "number",
+      "description": "Length in seconds. Default: the end of the last key or clip.",
+      "minimum": 0
+    },
+    "tracks": {
+      "type": "array",
+      "description": "Tracks in order: a later one wins when two change the same thing.",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/camera"
+          },
+          {
+            "$ref": "#/$defs/object"
+          },
+          {
+            "$ref": "#/$defs/animation"
+          },
+          {
+            "$ref": "#/$defs/sound"
+          },
+          {
+            "$ref": "#/$defs/music"
+          },
+          {
+            "$ref": "#/$defs/dialogue"
+          },
+          {
+            "$ref": "#/$defs/fade"
+          },
+          {
+            "$ref": "#/$defs/marker"
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "time": {
+      "type": "number",
+      "description": "Time in seconds from the start of the sequence.",
+      "minimum": 0
+    },
+    "value": {
+      "type": ["number", "string", "boolean"]
+    },
+    "ease": {
+      "description": "Curve from this key to the next one: a name, or a cubic bezier as in CSS. Default: easeInOut.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "linear",
+            "easeIn",
+            "easeOut",
+            "easeInOut",
+            "backIn",
+            "backOut",
+            "backInOut",
+            "circIn",
+            "circOut",
+            "circInOut",
+            "anticipate",
+            "hold"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      ]
+    },
+    "key": {
+      "type": "object",
+      "required": ["at"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "value": {
+          "description": "Omitted: the value the property had when its first key was reached. Numbers and #rrggbb colors blend.",
+          "type": ["number", "string", "boolean"]
+        },
+        "ease": {
+          "$ref": "#/$defs/ease"
+        }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "camera"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name shown in the editor."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "The track does not play."
+        },
+        "properties": {
+          "type": "object",
+          "description": "x and y (world point at the center), zoom, angle in degrees.",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/key"
+              }
+            },
+            "y": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/key"
+              }
+            },
+            "zoom": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/key"
+              }
+            },
+            "angle": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/key"
+              }
+            }
+          }
+        },
+        "clips": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "duration"],
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/time"
+              },
+              "duration": {
+                "type": "number",
+                "description": "Length in seconds.",
+                "minimum": 0
+              },
+              "follow": {
+                "type": "string",
+                "description": "Object followed during the clip."
+              },
+              "lerp": {
+                "type": "number",
+                "description": "Share of the distance covered each step (1: locked). Default: 0.15.",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "shake": {
+                "type": "number",
+                "description": "Shake of up to that many world pixels, fading over the clip.",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "after": {
+          "enum": ["return", "stay"],
+          "description": "At the end: follow again what the camera followed before, or stay. Default: return."
+        }
+      },
+      "description": "Moves the main camera."
+    },
+    "object": {
+      "type": "object",
+      "required": ["type", "target", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": ["object", "light"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Name shown in the editor."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "The track does not play."
+        },
+        "target": {
+          "type": "string",
+          "description": "Name in the `objects` option of playSequence(), else a tag or a class of the scene."
+        },
+        "properties": {
+          "type": "object",
+          "description": "Keys by property: x, y, alpha, angle, scale.x, visible, tint, or any other field.",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        },
+        "takeControl": {
+          "type": "boolean",
+          "description": "The object's own code (update(), behaviors, timers) stops for the whole sequence, so only the sequence moves it."
+        }
+      },
+      "description": "Moves an object, or changes a light of @blacklight/lights."
+    },
+    "animation": {
+      "type": "object",
+      "required": ["type", "target", "clips"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "animation"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name shown in the editor."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "The track does not play."
+        },
+        "target": {
+          "type": "string",
+          "description": "Name in the `objects` option of playSequence(), else a tag or a class of the scene."
+        },
+        "clips": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "play"],
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/time"
+              },
+              "duration": {
+                "type": "number",
+                "description": "Length in seconds.",
+                "minimum": 0
+              },
+              "play": {
+                "type": "string",
+                "description": "Name of the animation."
+              },
+              "speed": {
+                "type": "number",
+                "description": "Playback speed. Default: 1.",
+                "exclusiveMinimum": 0
+              },
+              "then": {
+                "type": "string",
+                "description": "Animation played when the clip ends. Without it the animation goes on."
+              }
+            }
+          }
+        }
+      },
+      "description": "Plays the animations of an object."
+    },
+    "sound": {
+      "type": "object",
+      "required": ["type", "clips"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "sound"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name shown in the editor."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "The track does not play."
+        },
+        "clips": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "sound"],
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/time"
+              },
+              "duration": {
+                "type": "number",
+                "description": "The sound stops after that many seconds. Default: it plays to its end.",
+                "minimum": 0
+              },
+              "sound": {
+                "type": "string",
+                "description": "Asset key or path."
+              },
+              "volume": {
+                "type": "number",
+                "description": "Default: 1.",
+                "minimum": 0
+              },
+              "rate": {
+                "type": "number",
+                "description": "Playback rate. Default: 1.",
+                "exclusiveMinimum": 0
+              },
+              "loop": {
+                "type": "boolean",
+                "description": "Repeats until the clip, or the sequence, ends."
+              },
+              "fade": {
+                "type": "number",
+                "description": "Fade-in and fade-out in seconds.",
+                "minimum": 0
+              },
+              "bus": {
+                "enum": ["sfx", "voice", "ui"],
+                "description": "Volume bus. Default: sfx."
+              }
+            }
+          }
+        }
+      },
+      "description": "Plays sounds."
+    },
+    "music": {
+      "type": "object",
+      "required": ["type", "clips"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "music"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name shown in the editor."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "The track does not play."
+        },
+        "clips": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "music"],
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/time"
+              },
+              "music": {
+                "type": ["string", "null"],
+                "description": "Asset key or path; null stops the music."
+              },
+              "fade": {
+                "type": "number",
+                "description": "Cross-fade in seconds.",
+                "minimum": 0
+              },
+              "volume": {
+                "type": "number",
+                "description": "Default: 1.",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "description": "Changes the music, which stays after the sequence."
+    },
+    "dialogue": {
+      "type": "object",
+      "required": ["type", "clips"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "dialogue"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name shown in the editor."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "The track does not play."
+        },
+        "clips": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "duration", "text"],
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/time"
+              },
+              "duration": {
+                "type": "number",
+                "description": "Length in seconds.",
+                "minimum": 0
+              },
+              "text": {
+                "type": "string",
+                "description": "The text, or a translation key."
+              },
+              "speaker": {
+                "type": "string",
+                "description": "Speaker id or name."
+              },
+              "portrait": {
+                "type": "string",
+                "description": "Character and expression: \"mira happy\"."
+              },
+              "voice": {
+                "type": "string",
+                "description": "Asset key of the voice."
+              },
+              "wait": {
+                "type": "boolean",
+                "description": "Wait at the end of the clip until the player has moved on. Default: true."
+              }
+            }
+          }
+        }
+      },
+      "description": "Shows lines of dialogue."
+    },
+    "fade": {
+      "type": "object",
+      "required": ["type", "keys"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "fade"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name shown in the editor."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "The track does not play."
+        },
+        "color": {
+          "type": "string",
+          "description": "Default: #000000.",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "description": "Opacity of the cover, 0 to 1. It stays after the sequence when the last key is not 0."
+        }
+      },
+      "description": "Covers the scene with a color."
+    },
+    "marker": {
+      "type": "object",
+      "required": ["type", "markers"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "marker"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name shown in the editor."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "The track does not play."
+        },
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "call"],
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/time"
+              },
+              "call": {
+                "type": "string",
+                "description": "Name of the function in the `markers` option of playSequence()."
+              },
+              "data": {
+                "type": "object",
+                "description": "Plain values given to the function.",
+                "additionalProperties": {
+                  "$ref": "#/$defs/value"
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "Calls functions of the game."
+    }
+  }
+}

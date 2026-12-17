@@ -340,6 +340,8 @@ export type ObjectPatch = {
 export type MapEdit =
   /** `cells`: index and value, in turn. */
   | { op: 'cells'; layer: number; cells: number[] }
+  /** Ground of the map in pixels. `cells`: index and height, in turn. */
+  | { op: 'heights'; cells: number[] }
   | { op: 'map'; patch: MapPatch }
   /** The old map lands `left` / `top` cells from the new corner (negative: cut). */
   | { op: 'resize'; columns: number; rows: number; left: number; top: number }
@@ -417,6 +419,19 @@ export function applyMapEdit(file: MapFile, edit: MapEdit): MapFile {
         tiles[index] = edit.cells[i + 1]!;
       }
       return withLayer(file, edit.layer, { ...layer, tiles });
+    }
+    case 'heights': {
+      const count = file.columns * file.rows;
+      const heights = file.heights?.slice() ?? new Array<number>(count).fill(0);
+      for (let i = 0; i + 1 < edit.cells.length; i += 2) {
+        const index = edit.cells[i]!;
+        if (index >= count) throw new Error(`The map has no cell ${index}.`);
+        heights[index] = edit.cells[i + 1]!;
+      }
+      const next: MapFile = { ...file, heights };
+      // A flat map has no heights to say.
+      if (heights.every((height) => height === 0)) delete next.heights;
+      return next;
     }
     case 'map': {
       const next = patched(file, edit.patch);

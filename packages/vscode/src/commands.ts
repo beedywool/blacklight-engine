@@ -1,11 +1,12 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
-import { listScenes, rel } from './core/project';
+import { listScenes, sceneOfPath, rel } from './core/project';
 import {
   objectFiles,
   sceneFiles,
   timelineFile,
+  sequenceFile,
   toFolderName,
   validateName,
   type ObjectKind,
@@ -123,6 +124,45 @@ export function registerFileCommands(context: vscode.ExtensionContext): void {
         const path = `animations/${toFolderName(input)}.timeline.json`;
         const [uri] = await writeFiles(root, { [path]: timelineFile(1) });
         await vscode.commands.executeCommand('vscode.openWith', uri, 'blacklight.timelineEditor');
+        return [path];
+      }),
+    ),
+    vscode.commands.registerCommand(
+      'blacklight.newSequence',
+      guarded(async (arg?: vscode.Uri | { name: string; scene?: string }) => {
+        const uri = arg instanceof vscode.Uri ? arg : undefined;
+        const options = arg instanceof vscode.Uri ? undefined : arg;
+        const root = gameRoot(uri);
+        const scenes = listScenes(root);
+        // A sequence lives in the folder of its scene.
+        const near = uri ?? vscode.window.activeTextEditor?.document.uri;
+        let scene = options?.scene ?? (near && sceneOfPath(root, near.fsPath));
+        if (!scene && !options)
+          scene =
+            scenes.length > 1
+              ? await vscode.window.showQuickPick(scenes, {
+                  placeHolder: 'Scene the sequence plays in',
+                })
+              : scenes[0];
+        scene ??= scenes[0];
+        if (!scene) throw new Error('This game has no scene yet: create one with "New Scene".');
+        const folder = `scenes/${scene}`;
+        const existing = readdirSync(join(root, folder))
+          .filter((f) => f.endsWith('.sequence.json'))
+          .map((f) => f.replace(/\.sequence\.json$/, ''));
+        const input =
+          options?.name ??
+          (await askName(`Name of the new sequence in ${scene}`, existing, 'intro'));
+        if (!input) return undefined;
+        const problem = validateName(input, existing);
+        if (problem) throw new Error(problem);
+        const path = `${folder}/${toFolderName(input)}.sequence.json`;
+        const [created] = await writeFiles(root, { [path]: sequenceFile(2) });
+        await vscode.commands.executeCommand(
+          'vscode.openWith',
+          created,
+          'blacklight.sequenceEditor',
+        );
         return [path];
       }),
     ),

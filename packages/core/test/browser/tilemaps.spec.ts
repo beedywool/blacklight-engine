@@ -216,6 +216,9 @@ describe('chunks of a map', () => {
     const column = (x: number) =>
       Array.from({ length: 20 }, (_, i) => pixels[((80 + i) * 320 + x) * 4 + 3]);
     expect(column(100)).toContain(255);
-    expect(column(100)).toEqual(column(220));
+    // Graphics cards round the blend of an edge their own way, by a unit out of 255.
+    column(100).forEach((alpha, i) => {
+      expect(Math.abs(alpha! - column(220)[i]!), `row ${i}`).toBeLessThanOrEqual(2);
+    });
   });
 });

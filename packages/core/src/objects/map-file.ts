@@ -15,6 +15,7 @@ import {
   type TilemapData,
   type Tileset,
 } from './tilemap';
+import { AudioZone } from './audio-zone';
 import { TriggerZone, WaterZone } from './zones';
 
 /** Shape of an object of a map. */
@@ -282,6 +283,7 @@ export function tilemapLayers(file: TilemapFile): Map<string, TilemapData> {
 const BUILT_IN: Record<string, GameObjectClass> = {
   TriggerZone: TriggerZone as unknown as GameObjectClass,
   WaterZone: WaterZone as unknown as GameObjectClass,
+  AudioZone: AudioZone as unknown as GameObjectClass,
 };
 
 /**
@@ -289,8 +291,8 @@ const BUILT_IN: Record<string, GameObjectClass> = {
  * layer of the same name (or `layer`, or the default one). Each object is, in this order:
  *
  * 1. given to `options.on[type]` when there is one;
- * 2. spawned when its type is an object of the game, `TriggerZone` or `WaterZone`: at its center,
- *    with its `properties` as props, its name as a tag, and its area as hitbox when its class has
+ * 2. spawned when its type is an object of the game, `TriggerZone`, `WaterZone` or `AudioZone`: at
+ *    its center, with its `properties` as props, its name as a tag, and its area as hitbox when its class has
  *    none;
  * 3. drawn when it is a tile without a type (a tree placed by hand);
  * 4. left in `map.objects` for the game to read: spawn points, events.

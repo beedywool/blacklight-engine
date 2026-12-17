@@ -1,0 +1,1318 @@
+{
+  "image": "@assets/robot.png",
+  "parts": {
+    "body": {
+      "x": 0,
+      "y": 0,
+      "width": 64,
+      "height": 76
+    },
+    "head": {
+      "x": 66,
+      "y": 0,
+      "width": 76,
+      "height": 62
+    },
+    "body-gold": {
+      "x": 0,
+      "y": 80,
+      "width": 64,
+      "height": 76
+    },
+    "head-gold": {
+      "x": 66,
+      "y": 80,
+      "width": 76,
+      "height": 62
+    },
+    "arm": {
+      "x": 144,
+      "y": 0,
+      "width": 46,
+      "height": 22
+    },
+    "arm-back": {
+      "x": 144,
+      "y": 24,
+      "width": 46,
+      "height": 22
+    },
+    "leg": {
+      "x": 144,
+      "y": 48,
+      "width": 50,
+      "height": 26
+    },
+    "leg-back": {
+      "x": 144,
+      "y": 76,
+      "width": 50,
+      "height": 26
+    },
+    "gun": {
+      "x": 144,
+      "y": 104,
+      "width": 70,
+      "height": 26
+    },
+    "hand": {
+      "x": 144,
+      "y": 132,
+      "width": 44,
+      "height": 20
+    },
+    "foot": {
+      "x": 144,
+      "y": 154,
+      "width": 44,
+      "height": 20
+    },
+    "foot-back": {
+      "x": 144,
+      "y": 176,
+      "width": 44,
+      "height": 20
+    },
+    "scarf": {
+      "x": 0,
+      "y": 200,
+      "width": 110,
+      "height": 24
+    },
+    "flash": {
+      "x": 200,
+      "y": 0,
+      "width": 40,
+      "height": 40
+    }
+  },
+  "bones": [
+    {
+      "name": "root"
+    },
+    {
+      "name": "hip",
+      "parent": "root",
+      "y": -88
+    },
+    {
+      "name": "leg-back",
+      "parent": "hip",
+      "x": -8,
+      "y": 0,
+      "rotation": 90,
+      "length": 34
+    },
+    {
+      "name": "shin-back",
+      "parent": "leg-back",
+      "x": 34,
+      "length": 34
+    },
+    {
+      "name": "foot-back",
+      "parent": "shin-back",
+      "x": 34,
+      "rotation": -90
+    },
+    {
+      "name": "leg",
+      "parent": "hip",
+      "x": 8,
+      "y": 0,
+      "rotation": 90,
+      "length": 34
+    },
+    {
+      "name": "shin",
+      "parent": "leg",
+      "x": 34,
+      "length": 34
+    },
+    {
+      "name": "foot",
+      "parent": "shin",
+      "x": 34,
+      "rotation": -90
+    },
+    {
+      "name": "chest",
+      "parent": "hip",
+      "y": -4
+    },
+    {
+      "name": "head",
+      "parent": "chest",
+      "x": 4,
+      "y": -66
+    },
+    {
+      "name": "arm-back",
+      "parent": "chest",
+      "x": -6,
+      "y": -46,
+      "rotation": 100,
+      "length": 30
+    },
+    {
+      "name": "hand-back",
+      "parent": "arm-back",
+      "x": 30,
+      "rotation": -20,
+      "length": 30
+    },
+    {
+      "name": "arm",
+      "parent": "chest",
+      "x": 2,
+      "y": -46,
+      "rotation": 60,
+      "length": 28
+    },
+    {
+      "name": "gun",
+      "parent": "arm",
+      "x": 28,
+      "rotation": -60,
+      "length": 58
+    },
+    {
+      "name": "muzzle",
+      "parent": "gun",
+      "x": 58,
+      "y": 0
+    },
+    {
+      "name": "scarf-1",
+      "parent": "chest",
+      "x": -14,
+      "y": -62,
+      "rotation": 165,
+      "length": 36
+    },
+    {
+      "name": "scarf-2",
+      "parent": "scarf-1",
+      "x": 36,
+      "length": 36
+    },
+    {
+      "name": "scarf-3",
+      "parent": "scarf-2",
+      "x": 36,
+      "length": 36
+    }
+  ],
+  "slots": [
+    {
+      "name": "scarf",
+      "bone": "chest",
+      "attachment": "scarf"
+    },
+    {
+      "name": "arm-back",
+      "bone": "arm-back",
+      "attachment": "arm-back"
+    },
+    {
+      "name": "hand-back",
+      "bone": "hand-back",
+      "attachment": "hand"
+    },
+    {
+      "name": "leg-back",
+      "bone": "leg-back",
+      "attachment": "leg-back"
+    },
+    {
+      "name": "shin-back",
+      "bone": "shin-back",
+      "attachment": "leg-back"
+    },
+    {
+      "name": "foot-back",
+      "bone": "foot-back",
+      "attachment": "foot-back"
+    },
+    {
+      "name": "leg",
+      "bone": "leg",
+      "attachment": "leg"
+    },
+    {
+      "name": "shin",
+      "bone": "shin",
+      "attachment": "leg"
+    },
+    {
+      "name": "foot",
+      "bone": "foot",
+      "attachment": "foot"
+    },
+    {
+      "name": "body",
+      "bone": "chest",
+      "attachment": "body"
+    },
+    {
+      "name": "head",
+      "bone": "head",
+      "attachment": "head"
+    },
+    {
+      "name": "arm",
+      "bone": "arm",
+      "attachment": "arm"
+    },
+    {
+      "name": "gun",
+      "bone": "gun",
+      "attachment": "gun"
+    },
+    {
+      "name": "flash",
+      "bone": "muzzle"
+    }
+  ],
+  "skins": {
+    "default": {
+      "arm-back": {
+        "arm-back": {
+          "x": 15
+        }
+      },
+      "arm": {
+        "arm": {
+          "x": 15
+        }
+      },
+      "hand-back": {
+        "hand": {
+          "x": 14
+        }
+      },
+      "leg-back": {
+        "leg-back": {
+          "x": 15
+        }
+      },
+      "shin-back": {
+        "leg-back": {
+          "x": 15
+        }
+      },
+      "leg": {
+        "leg": {
+          "x": 15
+        }
+      },
+      "shin": {
+        "leg": {
+          "x": 15
+        }
+      },
+      "foot": {
+        "foot": {
+          "x": 8,
+          "y": 8
+        }
+      },
+      "foot-back": {
+        "foot-back": {
+          "x": 8,
+          "y": 8
+        }
+      },
+      "body": {
+        "body": {
+          "y": -30
+        }
+      },
+      "head": {
+        "head": {
+          "x": 4,
+          "y": -24
+        }
+      },
+      "gun": {
+        "gun": {
+          "x": 24
+        }
+      },
+      "flash": {
+        "flash": {
+          "x": 14
+        }
+      },
+      "scarf": {
+        "scarf": {
+          "type": "mesh",
+          "vertices": [
+            -17.11, -165.59, -10.89, -142.41, -34.49, -160.93, -28.28, -137.75, -51.88, -156.27,
+            -45.67, -133.09, -69.27, -151.61, -63.05, -128.43, -86.65, -146.96, -80.44, -123.77,
+            -104.04, -142.3, -97.83, -119.12, -121.43, -137.64, -115.21, -114.46
+          ],
+          "uvs": [
+            0.0, 0, 0.0, 1, 0.1667, 0, 0.1667, 1, 0.3333, 0, 0.3333, 1, 0.5, 0, 0.5, 1, 0.6667, 0,
+            0.6667, 1, 0.8333, 0, 0.8333, 1, 1.0, 0, 1.0, 1
+          ],
+          "triangles": [
+            0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5, 4, 6, 5, 5, 6, 7, 6, 8, 7, 7, 8, 9, 8, 10, 9, 9, 10,
+            11, 10, 12, 11, 11, 12, 13
+          ],
+          "weights": [
+            ["scarf-1", 1.0],
+            ["scarf-1", 1.0],
+            ["scarf-1", 1.0],
+            ["scarf-1", 1.0],
+            ["scarf-1", 0.5, "scarf-2", 0.5],
+            ["scarf-1", 0.5, "scarf-2", 0.5],
+            ["scarf-2", 1.0],
+            ["scarf-2", 1.0],
+            ["scarf-2", 0.5, "scarf-3", 0.5],
+            ["scarf-2", 0.5, "scarf-3", 0.5],
+            ["scarf-3", 1.0],
+            ["scarf-3", 1.0],
+            ["scarf-3", 1.0],
+            ["scarf-3", 1.0]
+          ]
+        }
+      }
+    },
+    "gold": {
+      "body": {
+        "body": {
+          "y": -30,
+          "part": "body-gold"
+        }
+      },
+      "head": {
+        "head": {
+          "x": 4,
+          "y": -24,
+          "part": "head-gold"
+        }
+      }
+    }
+  },
+  "animations": {
+    "idle": {
+      "duration": 2000,
+      "bones": {
+        "chest": {
+          "move": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "y": 0
+            },
+            {
+              "at": 1000,
+              "ease": [0.37, 0, 0.63, 1],
+              "y": 2.5
+            },
+            {
+              "at": 2000,
+              "y": 0
+            }
+          ]
+        },
+        "head": {
+          "move": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "y": 0
+            },
+            {
+              "at": 1000,
+              "ease": [0.37, 0, 0.63, 1],
+              "y": 1.5
+            },
+            {
+              "at": 2000,
+              "y": 0
+            }
+          ],
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 0
+            },
+            {
+              "at": 1000,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 2
+            },
+            {
+              "at": 2000,
+              "value": 0
+            }
+          ]
+        },
+        "arm-back": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 0
+            },
+            {
+              "at": 1000,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 5
+            },
+            {
+              "at": 2000,
+              "value": 0
+            }
+          ]
+        },
+        "arm": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 0
+            },
+            {
+              "at": 1000,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 3
+            },
+            {
+              "at": 2000,
+              "value": 0
+            }
+          ]
+        },
+        "gun": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 0
+            },
+            {
+              "at": 1000,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": -3
+            },
+            {
+              "at": 2000,
+              "value": 0
+            }
+          ]
+        },
+        "scarf-1": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": -50.0
+            },
+            {
+              "at": 250,
+              "value": -46.46
+            },
+            {
+              "at": 500,
+              "value": -45.0
+            },
+            {
+              "at": 750,
+              "value": -46.46
+            },
+            {
+              "at": 1000,
+              "value": -50.0
+            },
+            {
+              "at": 1250,
+              "value": -53.54
+            },
+            {
+              "at": 1500,
+              "value": -55.0
+            },
+            {
+              "at": 1750,
+              "value": -53.54
+            },
+            {
+              "at": 2000,
+              "value": -50.0
+            }
+          ]
+        },
+        "scarf-2": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": -16.47
+            },
+            {
+              "at": 250,
+              "value": -11.25
+            },
+            {
+              "at": 500,
+              "value": -5.3
+            },
+            {
+              "at": 750,
+              "value": -2.1
+            },
+            {
+              "at": 1000,
+              "value": -3.53
+            },
+            {
+              "at": 1250,
+              "value": -8.75
+            },
+            {
+              "at": 1500,
+              "value": -14.7
+            },
+            {
+              "at": 1750,
+              "value": -17.9
+            },
+            {
+              "at": 2000,
+              "value": -16.47
+            }
+          ]
+        },
+        "scarf-3": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": -11.41
+            },
+            {
+              "at": 250,
+              "value": -10.69
+            },
+            {
+              "at": 500,
+              "value": -3.71
+            },
+            {
+              "at": 750,
+              "value": 5.45
+            },
+            {
+              "at": 1000,
+              "value": 11.41
+            },
+            {
+              "at": 1250,
+              "value": 10.69
+            },
+            {
+              "at": 1500,
+              "value": 3.71
+            },
+            {
+              "at": 1750,
+              "value": -5.45
+            },
+            {
+              "at": 2000,
+              "value": -11.41
+            }
+          ]
+        }
+      }
+    },
+    "run": {
+      "duration": 560,
+      "bones": {
+        "hip": {
+          "move": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "y": 0
+            },
+            {
+              "at": 140,
+              "ease": [0.37, 0, 0.63, 1],
+              "y": -7
+            },
+            {
+              "at": 280,
+              "ease": [0.37, 0, 0.63, 1],
+              "y": 0
+            },
+            {
+              "at": 420,
+              "ease": [0.37, 0, 0.63, 1],
+              "y": -7
+            },
+            {
+              "at": 560,
+              "y": 0
+            }
+          ]
+        },
+        "leg": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": -46.0
+            },
+            {
+              "at": 70,
+              "value": -34.9
+            },
+            {
+              "at": 140,
+              "value": -8.0
+            },
+            {
+              "at": 210,
+              "value": 18.9
+            },
+            {
+              "at": 280,
+              "value": 30.0
+            },
+            {
+              "at": 350,
+              "value": 18.9
+            },
+            {
+              "at": 420,
+              "value": -8.0
+            },
+            {
+              "at": 490,
+              "value": -34.9
+            },
+            {
+              "at": 560,
+              "value": -46.0
+            }
+          ]
+        },
+        "shin": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 38.0
+            },
+            {
+              "at": 70,
+              "value": 8.3
+            },
+            {
+              "at": 140,
+              "value": -4.0
+            },
+            {
+              "at": 210,
+              "value": 8.3
+            },
+            {
+              "at": 280,
+              "value": 38.0
+            },
+            {
+              "at": 350,
+              "value": 67.7
+            },
+            {
+              "at": 420,
+              "value": 80.0
+            },
+            {
+              "at": 490,
+              "value": 67.7
+            },
+            {
+              "at": 560,
+              "value": 38.0
+            }
+          ]
+        },
+        "leg-back": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 30.0
+            },
+            {
+              "at": 70,
+              "value": 18.9
+            },
+            {
+              "at": 140,
+              "value": -8.0
+            },
+            {
+              "at": 210,
+              "value": -34.9
+            },
+            {
+              "at": 280,
+              "value": -46.0
+            },
+            {
+              "at": 350,
+              "value": -34.9
+            },
+            {
+              "at": 420,
+              "value": -8.0
+            },
+            {
+              "at": 490,
+              "value": 18.9
+            },
+            {
+              "at": 560,
+              "value": 30.0
+            }
+          ]
+        },
+        "shin-back": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 38.0
+            },
+            {
+              "at": 70,
+              "value": 67.7
+            },
+            {
+              "at": 140,
+              "value": 80.0
+            },
+            {
+              "at": 210,
+              "value": 67.7
+            },
+            {
+              "at": 280,
+              "value": 38.0
+            },
+            {
+              "at": 350,
+              "value": 8.3
+            },
+            {
+              "at": 420,
+              "value": -4.0
+            },
+            {
+              "at": 490,
+              "value": 8.3
+            },
+            {
+              "at": 560,
+              "value": 38.0
+            }
+          ]
+        },
+        "foot": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 8.0
+            },
+            {
+              "at": 70,
+              "value": -3.3
+            },
+            {
+              "at": 140,
+              "value": -8.0
+            },
+            {
+              "at": 210,
+              "value": -3.3
+            },
+            {
+              "at": 280,
+              "value": 8.0
+            },
+            {
+              "at": 350,
+              "value": 19.3
+            },
+            {
+              "at": 420,
+              "value": 24.0
+            },
+            {
+              "at": 490,
+              "value": 19.3
+            },
+            {
+              "at": 560,
+              "value": 8.0
+            }
+          ]
+        },
+        "foot-back": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 8.0
+            },
+            {
+              "at": 70,
+              "value": 19.3
+            },
+            {
+              "at": 140,
+              "value": 24.0
+            },
+            {
+              "at": 210,
+              "value": 19.3
+            },
+            {
+              "at": 280,
+              "value": 8.0
+            },
+            {
+              "at": 350,
+              "value": -3.3
+            },
+            {
+              "at": 420,
+              "value": -8.0
+            },
+            {
+              "at": 490,
+              "value": -3.3
+            },
+            {
+              "at": 560,
+              "value": 8.0
+            }
+          ]
+        },
+        "chest": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 9
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": -7
+            },
+            {
+              "at": 140,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": -4
+            },
+            {
+              "at": 280,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": -7
+            },
+            {
+              "at": 420,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": -4
+            },
+            {
+              "at": 560,
+              "value": -7
+            }
+          ]
+        },
+        "arm-back": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 45
+            },
+            {
+              "at": 280,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": -45
+            },
+            {
+              "at": 560,
+              "value": 45
+            }
+          ]
+        },
+        "hand-back": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": -45
+            }
+          ]
+        },
+        "arm": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": -12
+            },
+            {
+              "at": 280,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 12
+            },
+            {
+              "at": 560,
+              "value": -12
+            }
+          ]
+        },
+        "gun": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 8
+            },
+            {
+              "at": 280,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": -14
+            },
+            {
+              "at": 560,
+              "value": 8
+            }
+          ]
+        },
+        "scarf-1": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 4.0
+            },
+            {
+              "at": 70,
+              "value": 8.24
+            },
+            {
+              "at": 140,
+              "value": 10.0
+            },
+            {
+              "at": 210,
+              "value": 8.24
+            },
+            {
+              "at": 280,
+              "value": 4.0
+            },
+            {
+              "at": 350,
+              "value": -0.24
+            },
+            {
+              "at": 420,
+              "value": -2.0
+            },
+            {
+              "at": 490,
+              "value": -0.24
+            },
+            {
+              "at": 560,
+              "value": 4.0
+            }
+          ]
+        },
+        "scarf-2": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": -12.36
+            },
+            {
+              "at": 70,
+              "value": -5.9
+            },
+            {
+              "at": 140,
+              "value": 4.02
+            },
+            {
+              "at": 210,
+              "value": 11.58
+            },
+            {
+              "at": 280,
+              "value": 12.36
+            },
+            {
+              "at": 350,
+              "value": 5.9
+            },
+            {
+              "at": 420,
+              "value": -4.02
+            },
+            {
+              "at": 490,
+              "value": -11.58
+            },
+            {
+              "at": 560,
+              "value": -12.36
+            }
+          ]
+        },
+        "scarf-3": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": -10.58
+            },
+            {
+              "at": 70,
+              "value": -17.78
+            },
+            {
+              "at": 140,
+              "value": -14.56
+            },
+            {
+              "at": 210,
+              "value": -2.82
+            },
+            {
+              "at": 280,
+              "value": 10.58
+            },
+            {
+              "at": 350,
+              "value": 17.78
+            },
+            {
+              "at": 420,
+              "value": 14.56
+            },
+            {
+              "at": 490,
+              "value": 2.82
+            },
+            {
+              "at": 560,
+              "value": -10.58
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "at": 140,
+          "name": "step"
+        },
+        {
+          "at": 420,
+          "name": "step"
+        }
+      ]
+    },
+    "shoot": {
+      "duration": 260,
+      "loop": false,
+      "bones": {
+        "arm": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 0,
+              "ease": [0, 0, 0.2, 1]
+            },
+            {
+              "at": 50,
+              "value": 16,
+              "ease": [0.37, 0, 0.63, 1]
+            },
+            {
+              "at": 260,
+              "value": 0
+            }
+          ]
+        },
+        "gun": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 0,
+              "ease": [0, 0, 0.2, 1]
+            },
+            {
+              "at": 50,
+              "value": -24,
+              "ease": [0.37, 0, 0.63, 1]
+            },
+            {
+              "at": 260,
+              "value": 0
+            }
+          ],
+          "move": [
+            {
+              "at": 0,
+              "x": 0,
+              "ease": [0, 0, 0.2, 1]
+            },
+            {
+              "at": 50,
+              "x": -9,
+              "ease": [0.37, 0, 0.63, 1]
+            },
+            {
+              "at": 260,
+              "x": 0
+            }
+          ]
+        }
+      },
+      "slots": {
+        "flash": {
+          "attachment": [
+            {
+              "at": 0,
+              "name": "flash"
+            },
+            {
+              "at": 70,
+              "name": null
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "at": 0,
+          "name": "fire"
+        }
+      ]
+    },
+    "jump": {
+      "duration": 300,
+      "loop": false,
+      "bones": {
+        "leg": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": -30
+            },
+            {
+              "at": 300,
+              "value": -55
+            }
+          ]
+        },
+        "shin": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 60
+            },
+            {
+              "at": 300,
+              "value": 80
+            }
+          ]
+        },
+        "leg-back": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 20
+            },
+            {
+              "at": 300,
+              "value": 10
+            }
+          ]
+        },
+        "shin-back": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 20
+            },
+            {
+              "at": 300,
+              "value": 60
+            }
+          ]
+        },
+        "arm-back": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 0
+            },
+            {
+              "at": 300,
+              "value": 60
+            }
+          ]
+        },
+        "scarf-1": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": -30
+            },
+            {
+              "at": 300,
+              "value": -44
+            }
+          ]
+        },
+        "scarf-2": {
+          "rotate": [
+            {
+              "at": 0,
+              "value": 0
+            },
+            {
+              "at": 300,
+              "value": -8
+            }
+          ]
+        },
+        "chest": {
+          "rotate": [
+            {
+              "at": 0,
+              "ease": [0.37, 0, 0.63, 1],
+              "value": 0
+            },
+            {
+              "at": 300,
+              "value": 6
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -15,7 +15,7 @@ ui.push(SettingsScreen);
 
 ## Settings
 
-`SettingsScreen` has five tabs, switched with the tab buttons or `tabLeft` / `tabRight`. Every change applies at once and is saved.
+`SettingsScreen` has five tabs, switched with the tab buttons or `tabLeft` / `tabRight`. Every change applies at once and is saved. `ui.push(SettingsScreen, { impact: true })` adds sliders for screen shake and impact freeze, for games with [`@blacklight/action`](./action#feel-and-players-who-want-less-of-it).
 
 | Tab           | Contents                                                                                                                                                                                    |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -95,6 +95,10 @@ const slots = fileSlots(game, {
 ```
 
 `captureThumbnail(game, width = 320)` returns a JPEG data URL of the game canvas (not the DOM UI) for `thumbnail`.
+
+## Waiting for a match
+
+`MatchmakingScreen` shows a search for online players: see [Matchmaking](./matchmaking#waiting-screen).
 
 ## Limits
 

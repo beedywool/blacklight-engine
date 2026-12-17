@@ -96,13 +96,22 @@ function clamp(value: number): number {
 
 const installed = new WeakMap<Game, SdlGamepads>();
 
-/** @internal Called by the desktop plugin: routes the input system to SDL pads. */
-export async function useSdlGamepads(game: Game): Promise<boolean> {
-  const pads = new SdlGamepads(game.platform);
-  if (!(await pads.start())) return false;
-  game.input.getGamepads = pads.read;
-  installed.set(game, pads);
-  return true;
+/**
+ * @internal Called by the desktop plugin: routes the input system to SDL pads once the first scene
+ * is on screen. Starting SDL earlier would hold the main process, and the game with it; the few
+ * frames before are read through the Gamepad API.
+ */
+export function useSdlGamepads(game: Game): void {
+  const off = game.events.on('frame', () => {
+    if (game.mount.dataset.blacklightState !== 'running') return;
+    off();
+    const pads = new SdlGamepads(game.platform);
+    void pads.start().then((started) => {
+      if (!started) return;
+      game.input.getGamepads = pads.read;
+      installed.set(game, pads);
+    });
+  });
 }
 
 /** Colors as `'#ff8800'` or `[255, 136, 0]`. */

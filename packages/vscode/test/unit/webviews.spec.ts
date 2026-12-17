@@ -296,6 +296,70 @@ describe('webview pages', () => {
     expect(posted.at(-1)).toEqual({ type: 'openText' });
   });
 
+  it('sequence editor without a game: tracks, fields, keyboard and an edit', async () => {
+    const app = await page('sequence', {
+      file: 'scenes/arena/intro.sequence.json',
+      sequence: {
+        tracks: [
+          {
+            type: 'object',
+            target: 'Hero',
+            properties: {
+              x: [
+                { at: 0, value: 10 },
+                { at: 1, value: 20 },
+              ],
+            },
+          },
+          { type: 'dialogue', clips: [{ at: 1, duration: 2, text: 'Hello' }] },
+        ],
+      },
+      version: 0,
+      duration: 3,
+      scenes: ['arena', 'cave'],
+      scene: 'arena',
+      sounds: [],
+      resolution: { width: 320, height: 180 },
+      where: 'scene',
+      devServer: 'missing',
+      ready: false,
+    });
+    const items = () => [...app.querySelectorAll<HTMLElement>('.seq-item')];
+    expect(items().map((i) => i.getAttribute('aria-label'))).toEqual([
+      'Hero, x: 10, at 0 s',
+      'Hero, x: 20, at 1 s',
+      'Dialogue, Dialogue: Hello, at 1 s, 2 s long',
+    ]);
+    // One stop of the Tab key for all of them.
+    expect(items().filter((i) => i.tabIndex === 0)).toHaveLength(1);
+    expect(control(app, 'play')).toHaveProperty('disabled', true);
+    click(button(app, 'Start the dev server'));
+    expect(posted.at(-1)).toEqual({ type: 'startDevServer' });
+
+    // A screen reader's click (no pointer) selects; its fields edit the file.
+    click(items()[0]);
+    change(app.querySelector('[data-key="value"]'), '12,5');
+    const edit = posted.at(-1) as { type: string; version: number; sequence: never };
+    expect(edit).toMatchObject({
+      type: 'edit',
+      version: 1,
+      sequence: { tracks: [{ properties: { x: [{ at: 0, value: 12.5 }, { at: 1 }] } }, {}] },
+    });
+    items()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    expect(items()).toHaveLength(2);
+    expect(options(app, 'add-track')).toEqual([
+      'camera',
+      'object',
+      'animation',
+      'dialogue',
+      'sound',
+      'music',
+      'fade',
+      'light',
+      'marker',
+    ]);
+  });
+
   it('timeline editor', async () => {
     const app = await page('timeline', {
       file: 'animations/intro.timeline.json',
@@ -855,6 +919,43 @@ describe('image()', () => {
     key(app, 'b');
     key(app, 'Enter');
     expect(posted.at(-1)).toMatchObject({ base: '5.0' });
+  });
+
+  it('tile map editor raises and levels the ground', async () => {
+    const app = await page('tilemap', tilemapState());
+    const card = app.querySelector<HTMLElement>('.map-ground')!;
+    expect(card.hidden).toBe(true);
+    key(app, 'h');
+    expect(card.hidden).toBe(false);
+    noBrowserControls(app);
+    // Half a cell by default; each cell once, however the stroke goes over it.
+    key(app, 'ArrowRight', { shiftKey: true });
+    key(app, 'ArrowLeft', { shiftKey: true });
+    key(app, 'Enter');
+    expect(posted.at(-1)).toEqual({
+      type: 'edits',
+      base: '1.0',
+      edits: [{ op: 'heights', cells: [0, 8, 1, 8] }],
+    });
+    change(control(app, 'ground-step'), '4');
+    change(control(app, 'ground-size'), '2');
+    key(app, 'Enter');
+    expect(posted.at(-1)).toMatchObject({ edits: [{ cells: [0, 12, 1, 12, 4, 4, 5, 4] }] });
+    expect(app.textContent).toContain('height 12');
+    // Level: the height of the first cell, for the others.
+    pick(app, 'ground-mode', 'level');
+    expect(app.querySelector('[data-key="ground-step"]')).toBeNull();
+    change(control(app, 'ground-size'), '1');
+    key(app, 'ArrowDown', { shiftKey: true });
+    key(app, 'Enter');
+    expect(posted.at(-1)).toMatchObject({ edits: [{ op: 'heights', cells: [4, 12] }] });
+    // Cancelled: nothing is sent.
+    const sent = posted.length;
+    key(app, 'ArrowDown', { shiftKey: true });
+    key(app, 'Escape');
+    expect(posted).toHaveLength(sent);
+    key(app, 'b');
+    expect(card.hidden).toBe(true);
   });
 
   it('tile map editor sets up terrains and layers', async () => {

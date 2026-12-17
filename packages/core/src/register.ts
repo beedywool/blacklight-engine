@@ -30,6 +30,9 @@ export type AnimationName = Registered<'animations', never> | (string & {});
 /** An asset key or path; any string is accepted, known ones are suggested. */
 export type AssetKey = Registered<'assets', never> | (string & {});
 
+/** A particle effect of this game: the `<name>` of a `<name>.particles.json` file. */
+export type ParticleKey = Registered<'particles', string>;
+
 /**
  * Names and types of the values kept in `game.state`. Empty, any name is accepted; declare them
  * once, anywhere in the game, and a wrong name or type is an error everywhere.

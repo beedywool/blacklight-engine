@@ -2,7 +2,8 @@
 // quest with a simulated gamepad, both battles won, saved and loaded; then with a finger on a phone
 // held both ways. The same run goes against the dev server and the release web build.
 import { resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fast-clock';
 import type { Cell, Game } from '@blacklight/core';
 import type { TacticsView } from '@blacklight/rpg/ui';
 import type { App } from 'vue';

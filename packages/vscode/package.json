@@ -73,8 +73,18 @@
         "category": "Blacklight"
       },
       {
+        "command": "blacklight.newParticles",
+        "title": "New Particle Effect",
+        "category": "Blacklight"
+      },
+      {
         "command": "blacklight.newTimeline",
         "title": "New UI Timeline",
+        "category": "Blacklight"
+      },
+      {
+        "command": "blacklight.newSequence",
+        "title": "New Sequence",
         "category": "Blacklight"
       },
       {
@@ -105,6 +115,12 @@
         "command": "blacklight.openAssets",
         "title": "Open Asset Browser",
         "category": "Blacklight"
+      },
+      {
+        "command": "blacklight.openProfiler",
+        "title": "Open Profiler",
+        "category": "Blacklight",
+        "icon": "$(pulse)"
       },
       {
         "command": "blacklight.openTranslations",
@@ -259,6 +275,11 @@
           "group": "1_blacklight"
         },
         {
+          "command": "blacklight.newParticles",
+          "when": "explorerResourceIsFolder && resourcePath =~ /[\\\\/](assets|scenes|objects)([\\\\/]|$)/",
+          "group": "1_blacklight"
+        },
+        {
           "command": "blacklight.sliceSheet",
           "when": "resourceExtname == .png",
           "group": "1_blacklight"
@@ -335,6 +356,11 @@
         {
           "command": "blacklight.gotoScene",
           "when": "view == blacklight.objects && blacklight.live.connected",
+          "group": "navigation@2"
+        },
+        {
+          "command": "blacklight.openProfiler",
+          "when": "view == blacklight.objects",
           "group": "navigation@2"
         },
         {
@@ -527,11 +553,54 @@
         "priority": "default"
       },
       {
+        "viewType": "blacklight.sequenceEditor",
+        "displayName": "Blacklight Sequence Editor",
+        "selector": [
+          {
+            "filenamePattern": "*.sequence.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
         "viewType": "blacklight.tilemapEditor",
         "displayName": "Blacklight Tile Map Editor",
         "selector": [
           {
             "filenamePattern": "*.tilemap.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "blacklight.procgenEditor",
+        "displayName": "Blacklight Generated Level",
+        "selector": [
+          {
+            "filenamePattern": "*.procgen.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "blacklight.particlesEditor",
+        "displayName": "Blacklight Particle Editor",
+        "selector": [
+          {
+            "filenamePattern": "*.particles.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "blacklight.skeletonPreview",
+        "displayName": "Blacklight Skeleton Preview",
+        "selector": [
+          {
+            "filenamePattern": "*.skeleton.json"
+          },
+          {
+            "filenamePattern": "*_ske.json"
           }
         ],
         "priority": "default"
@@ -602,6 +671,22 @@
       {
         "fileMatch": "*.timeline.json",
         "url": "./schema/timeline.schema.json"
+      },
+      {
+        "fileMatch": "*.sequence.json",
+        "url": "./schema/sequence.schema.json"
+      },
+      {
+        "fileMatch": "*.procgen.json",
+        "url": "./schema/procgen.schema.json"
+      },
+      {
+        "fileMatch": "*.skeleton.json",
+        "url": "./schema/skeleton.schema.json"
+      },
+      {
+        "fileMatch": "*.particles.json",
+        "url": "./schema/particles.schema.json"
       }
     ],
     "debuggers": [

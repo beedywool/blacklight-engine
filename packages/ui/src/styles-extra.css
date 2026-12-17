@@ -542,3 +542,76 @@
   outline: 2px solid #9ecbff;
   background: rgba(158, 203, 255, 0.12);
 }
+
+/* Matchmaking waiting screen (MM-04) */
+.bl-match {
+  position: absolute;
+  inset: 0;
+  /* A modal's content is in the flow: it fills the screen by its height. */
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 60px 40px 120px;
+  background: var(--bl-color-background);
+  color: var(--bl-color-text);
+  text-align: center;
+}
+.bl-match__title {
+  margin: 0;
+  font: 400 84px/1.1 var(--bl-font-display);
+  color: var(--bl-color-primary);
+}
+.bl-match__mode,
+.bl-match__phase,
+.bl-match__waiting {
+  margin: 0;
+  max-width: 900px;
+  font-size: calc(32px * var(--bl-text-scale, 1));
+}
+.bl-match__mode,
+.bl-match__waiting {
+  color: var(--bl-color-muted);
+}
+.bl-match__time {
+  font: 120px/1 var(--bl-font-display);
+  font-variant-numeric: tabular-nums;
+}
+.bl-match__seats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.bl-match__seat {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 4px solid var(--bl-color-muted);
+  border-radius: 50%;
+}
+.bl-match__seat--here {
+  border-color: var(--bl-color-primary);
+  background: var(--bl-color-primary);
+}
+.bl-match__count {
+  margin-inline-start: 12px;
+  font: 40px var(--bl-font-display);
+}
+.bl-match__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 24px;
+}
+.bl-match__prompts {
+  position: absolute;
+  inset-inline-end: 120px;
+  bottom: 50px;
+  font: 30px var(--bl-font-display);
+}

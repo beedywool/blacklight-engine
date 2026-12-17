@@ -3,7 +3,9 @@
 // this OS (unpacked app: packaging the installers runs in CI's desktop jobs), Steam (that app with
 // steamworks.js and the depot scripts), and the Android and iOS projects (generated and synced;
 // the native compilers run in CI's android and ios jobs).
-// New templates are picked up from the folder list.
+// New templates are picked up from the folder list. The native targets pack the same web build the
+// same way for each game: outside the nightly run, two templates go through all of them, one of them
+// with models and native modules, and the others stop at the web build.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +18,10 @@ const templates = readdirSync(join(repo, 'templates')).filter((name) =>
   statSync(join(repo, 'templates', name)).isDirectory(),
 );
 const os = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
+
+/** Whether a template is built for every target in this run. */
+const everyTarget = (template: string) =>
+  process.env.BLACKLIGHT_CI_TIER === 'full' || ['empty', '2d-with-3d'].includes(template);
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -41,7 +47,8 @@ test('the scaffolder offers every template', () => {
 });
 
 templates.forEach((template, index) => {
-  test(`${template}: dev, then web, ${os}, steam, android and ios builds`, async ({ page }) => {
+  const builds = everyTarget(template) ? `web, ${os}, steam, android and ios builds` : 'web build';
+  test(`${template}: dev, then ${builds}`, async ({ page }) => {
     test.setTimeout(900_000);
     const work = mkdtempSync(join(tmpdir(), `blacklight-template-${template}-`));
     const game = join(work, 'game');
@@ -80,6 +87,7 @@ templates.forEach((template, index) => {
         run('pnpm', ['exec', 'blacklight', 'build', '--target', ...args], game);
       build('web');
       expect(existsSync(join(game, 'dist/sw.js'))).toBe(true);
+      if (!everyTarget(template)) return;
 
       build(os, '--dir', ...(os === 'mac' ? ['--arch', process.arch] : []));
       expect(

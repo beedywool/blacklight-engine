@@ -22,6 +22,7 @@ import {
   select,
   send,
 } from './common';
+import { VISIONS, showVision } from './vision';
 
 interface Device {
   id: string;
@@ -30,7 +31,7 @@ interface Device {
   height: number;
 }
 
-const ui = memory({ cycle: false, device: 'game', zoom: 'fit', portrait: false });
+const ui = memory({ cycle: false, device: 'game', zoom: 'fit', portrait: false, vision: 'normal' });
 let state: UiPreviewState | undefined;
 let frame: HTMLIFrameElement | undefined;
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -78,6 +79,7 @@ const error = h('p', { class: 'error', role: 'alert', hidden: true });
 const tools = h('div', { class: 'toolbar' });
 const overlay = h('div', { class: 'preview-overlay' });
 const device = h('div', { class: 'preview-device' });
+showVision(device, ui.vision);
 const stage = h('div', { class: 'preview-stage checker' }, device, overlay);
 const status = h('p', { class: 'muted preview-status' });
 const side = h('div', { class: 'stack preview-side' });
@@ -249,6 +251,15 @@ function toolbar(current: UiPreviewState): void {
         options: zooms,
         value: ui.zoom,
         onChange: (value) => zoom(value === 'fit' ? 'fit' : Number(value)),
+      }),
+      select({
+        key: 'vision',
+        label: 'Seen with',
+        tip: 'See the colors as a color-blind player does',
+        compact: true,
+        options: VISIONS.map(({ value, label }) => ({ value, label })),
+        value: ui.vision,
+        onChange: (value) => ((ui.vision = value), showVision(device, value), toolbar(current)),
       }),
       h('span', { class: 'grow' }),
       group(

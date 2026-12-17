@@ -12,6 +12,23 @@ services:
     ports:
       - '5360:5360'
 
+  # Matchmaking (MM-03), for games where strangers play together. Only with its profile:
+  #   pnpm --filter @blacklight/matchmaker build
+  #   mkdir -p matchmaker/config   # then regions, games, modes in matchmaker/config/matchmaker.json
+  #   cp matchmaker/matchmaker.example.json matchmaker/config/matchmaker.json
+  #   docker compose --profile matchmaking up --build -d
+  matchmaker:
+    profiles: [matchmaking]
+    build: ./matchmaker
+    restart: unless-stopped
+    ports:
+      - '5361:5361'
+    environment:
+      BLACKLIGHT_MATCHMAKER_CONFIG: /config/matchmaker.json
+      BLACKLIGHT_MATCHMAKER_TRUST_PROXY: 'false'
+    volumes:
+      - ./matchmaker/config:/config:ro
+
   reference:
     build: ./reference
     restart: unless-stopped

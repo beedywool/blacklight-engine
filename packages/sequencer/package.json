@@ -1,0 +1,54 @@
+{
+  "name": "@blacklight/sequencer",
+  "version": "1.9.0",
+  "description": "Cutscene sequences for Blacklight Engine.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "import": "./dist/ui.js",
+      "default": "./dist/ui.js"
+    },
+    "./preview": {
+      "types": "./dist/preview.d.ts",
+      "import": "./dist/preview.js",
+      "default": "./dist/preview.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@blacklight/core": "workspace:*",
+    "@blacklight/ui": "workspace:*",
+    "pixi.js": "8.22.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@blacklight/core": "workspace:*",
+    "@blacklight/ui": "workspace:*",
+    "pixi.js": "8.22.0",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3",
+    "vue": "3.5.44"
+  },
+  "peerDependenciesMeta": {
+    "@blacklight/ui": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  }
+}

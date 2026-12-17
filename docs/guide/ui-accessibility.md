@@ -10,16 +10,19 @@ accessibility.colorFilter = 'deuteranopia';
 accessibility.reducedMotion = 'on';
 ```
 
-| Option               | Default    | Effect                                                                                                                                       |
-| -------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `textScale`          | `1`        | 0.8–2. Multiplies `--bl-text-scale`, used by rich text, dialogue, the backlog, subtitles and floating texts.                                 |
-| `contrast`           | `'normal'` | `'high'`: darker modal backdrop, muted text at full color, a dark outline around text, solid dialogue and subtitle boxes, a 4 px focus ring. |
-| `colorFilter`        | `'none'`   | `'protanopia'`, `'deuteranopia'`, `'tritanopia'` (daltonization) or `'grayscale'`, applied to the whole game: canvas and UI.                 |
-| `reducedMotion`      | `'system'` | `'system'` follows `prefers-reduced-motion`; `'on'` / `'off'` override it.                                                                   |
-| `subtitles`          | `true`     | Show subtitles of videos and of `subtitle()`.                                                                                                |
-| `subtitleSize`       | `1`        | 0.75–2, multiplies the subtitle font size.                                                                                                   |
-| `subtitleBackground` | `0.6`      | Opacity of the box behind subtitles, 0–1.                                                                                                    |
-| `textSpeed`          | `45`       | Typewriter characters per second; `0` shows text at once.                                                                                    |
+| Option                | Default    | Effect                                                                                                                                       |
+| --------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `textScale`           | `1`        | 0.8–2. Multiplies `--bl-text-scale`, used by rich text, dialogue, the backlog, subtitles and floating texts.                                 |
+| `contrast`            | `'normal'` | `'high'`: darker modal backdrop, muted text at full color, a dark outline around text, solid dialogue and subtitle boxes, a 4 px focus ring. |
+| `colorFilter`         | `'none'`   | `'protanopia'`, `'deuteranopia'`, `'tritanopia'` (daltonization) or `'grayscale'`, applied to the whole game: canvas and UI.                 |
+| `colorFilterStrength` | `1`        | 0 to 1: how far the filter shifts colors.                                                                                                    |
+| `reducedMotion`       | `'system'` | `'system'` follows `prefers-reduced-motion`; `'on'` / `'off'` override it.                                                                   |
+| `subtitles`           | `true`     | Show subtitles of videos and of `subtitle()`.                                                                                                |
+| `subtitleSize`        | `1`        | 0.75–2, multiplies the subtitle font size.                                                                                                   |
+| `subtitleBackground`  | `0.6`      | Opacity of the box behind subtitles, 0–1.                                                                                                    |
+| `textSpeed`           | `45`       | Typewriter characters per second; `0` shows text at once.                                                                                    |
+| `screenShake`         | `1`        | 0 to 1: shake of the camera on impacts, read by [`@blacklight/action`](./action).                                                            |
+| `hitStop`             | `1`        | 0 to 1: freeze of fighters on impacts, read by the same package.                                                                             |
 
 The object is the same as `uiOf(game).accessibility`. Values are read from settings when the UI layer starts; a saved value of the wrong type is replaced by the default.
 
@@ -33,7 +36,36 @@ The object is the same as `uiOf(game).accessibility`. Values are read from setti
 
 ## Color filters
 
-Daltonization simulates the missing cone response in LMS space and moves the lost difference into channels the player still sees (Fidaner, Lin and Ozguven); the whole pipeline is linear, so it folds into one 3×3 matrix (`colorFilterMatrix(filter)`) applied as an SVG `feColorMatrix` CSS filter on the game's mount element. Grays stay gray. The matrix is also usable in a shader.
+About one man in twelve confuses some colors. The filter moves the difference they lose into colors they see. `game.colorFilter` does it without the UI layer, and the settings screen has it with its strength.
+
+```ts
+this.game.colorFilter.set('deuteranopia', 0.8);
+this.game.colorFilter.set('none');
+```
+
+It covers the canvas and the screens, is saved, and applies at the next start. Grays stay gray. It is a daltonization (Fidaner, Lin and Ozguven) folded into one 3×3 matrix, an SVG `feColorMatrix` on the game's element; `colorFilterMatrix(filter, strength)` gives the matrix for a shader. Tritanopia uses another simulation (Machado, Oliveira and Fernandes), because the first one turns reds into blues.
+
+To see your game the way these players do, use the [preview of the VS Code extension](./vscode#color-blind-preview), or `applyColorMatrix(document.documentElement, colorSimulationMatrix('deuteranopia'), { linear: true })`. The player's filter stacks under it, so you can check that it helps.
+
+## Not only color
+
+A filter helps; a game that does not need it helps everyone, also in the sun or on a bad screen. Say each thing twice:
+
+| With color alone            | With a second sign                                     |
+| --------------------------- | ------------------------------------------------------ |
+| Red and green teams         | A shape or an emblem for each team, an outline, a name |
+| A red door needs a red key  | The same symbol on the door and on the key             |
+| Health turns red            | The bar gets shorter, blinks, and shows a number       |
+| Green is correct, red wrong | A check mark and a cross, two different sounds         |
+| Enemies in another tint     | Another silhouette, or an icon above them              |
+
+```ts
+const SIGNS = { red: '▲', green: '●', blue: '■' } as const;
+
+this.spawn(Text, { parent: key, y: -24, text: SIGNS[key.color] });
+```
+
+Where two colors must stand side by side, choose blue and orange rather than red and green, and make one clearly lighter than the other: a difference of brightness is seen by everyone. The quickest test is the `'grayscale'` filter: what you can no longer tell apart depends on color alone.
 
 ## Subtitles
 

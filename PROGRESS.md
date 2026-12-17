@@ -234,3 +234,73 @@ One line per `SPEC.md` requirement: `- [x] ID · where · test`. A requirement i
 - [x] TIL-03 Solid, one-way and shaped tiles, animated tiles · packages/vscode/src/core/tilemap.ts · test: tilemap.spec.ts, suite.ts "Tile map editor: terrains…"
 - [x] TIL-04 Object layers with typed properties: objects of the game, engine zones, RPG kit events · packages/vscode/src/core/map-objects.ts, map-geometry.ts, webview/tilemap-objects.ts · test: tilemap.spec.ts, webviews.spec.ts, suite.ts "Tile map editor: terrains…"
 - [x] TIL-05 Orthogonal, isometric and staggered maps; running games follow each edit · packages/vscode/src/editors/tilemap.ts, packages/core/src/debug/tilemaps.ts · test: suite.ts "the running game gets each edit", "a real game in a headless browser follows" (needs BLACKLIGHT_TEST_BROWSER)
+
+## Enemy AI and action kit (AI, ACT)
+
+- [x] AI-01 Typed state machines · packages/ai/src/brain.ts (`brain`, enter, update, leave, memory per state) · test: packages/ai/test/brain.spec.ts, test/types.ts
+- [x] AI-02 Ready-made states · packages/ai/src/states.ts (idle, patrol, chase, attack, flee, search, returnHome, follow) · test: packages/ai/test/movement.spec.ts, e2e/gameplay.spec.ts
+- [x] AI-03 Sight and hearing · cone, distance, walls, `makeNoise` · test: packages/ai/test/brain.spec.ts, e2e/gameplay.spec.ts
+- [x] AI-04 Group movement · packages/ai/src/group.ts (separation, formations, surrounding, attackers in turn) · test: packages/ai/test/movement.spec.ts
+- [x] AI-05 Debug overlay · `@blacklight/ai/debug` (state, sight cone, path; F9) · test: e2e/gameplay.spec.ts (shown in dev, absent from a release build); replays and rollback: packages/ai/test/movement.spec.ts, packages/action/test/replay.spec.ts
+- [x] ACT-01 Hitboxes and hurtboxes by animation frame, teams, invincibility · packages/action/src/fighter.ts, combat.ts · test: packages/action/test/fighter.spec.ts
+- [x] ACT-02 Combos, input buffer, cancel windows · packages/action/src/fighter.ts · test: packages/action/test/fighter.spec.ts, test/types.ts, e2e/gameplay.spec.ts
+- [x] ACT-03 Pooled projectiles: straight, homing, arc, lob, patterns · packages/action/src/projectile.ts, shoot.ts, patterns.ts · test: packages/action/test/projectile.spec.ts
+- [x] ACT-04 Waves and spawners as typed data · packages/action/src/waves.ts · test: packages/action/test/waves.spec.ts, test/types.ts
+- [x] ACT-05 Hit stop, knockback, shake with accessibility settings · packages/action/src/combat.ts · test: packages/action/test/fighter.spec.ts "feel"; restored mid-combo, mid-chase and mid-wave, hot reload, two players at 120 ms: packages/action/test/replay.spec.ts
+
+## Online: rollback, matchmaking, replays (OPT-07, MM, REP)
+
+- [x] OPT-07 Snapshots share unchanged records · packages/core/src/scene.ts, serialize.ts, packages/net/src/scene-rollback.ts · test: packages/core/test/shared-snapshot.spec.ts, packages/net/test/shared-snapshots.spec.ts (4 and 8 players)
+- [x] MM-01 Queue by mode, party size and region, ending in a relay match · servers/matchmaker, packages/net/src/matchmaking.ts · test: servers/matchmaker/test/matcher.spec.ts, config.spec.ts, matchmaker.spec.ts (real relay)
+- [x] MM-02 Widening of skill, latency and balance, weights, own rule, ratings and placement, presets, simulator · servers/matchmaker/src/{config,matcher,rules,presets,simulate}.ts · test: matcher.spec.ts, simulate.spec.ts, matchmaker.spec.ts
+- [x] MM-03 Self-hosted server, limits, reload, counters, no personal data beyond the player id · servers/matchmaker (Docker, Node) · test: matchmaker.spec.ts, load.spec.ts (no backfill: a running match has a fixed roster)
+- [x] MM-04 Cancel, time-out, accept step, penalties, a player who leaves before the start, waiting screen · packages/ui/src/screens/MatchmakingScreen.vue · test: matchmaker.spec.ts, packages/ui/test/matchmaking.spec.ts
+- [x] REP-01 Recording of seed and input, version check · packages/core/src/replay.ts, replay-file.ts · test: packages/core/test/replay.spec.ts, packages/net/test/replay.spec.ts
+- [x] REP-02 Pause, speed, jump · packages/core/src/replay.ts · test: packages/core/test/replay.spec.ts, docs example "concepts/replay"
+- [x] REP-03 Clip of the last seconds · packages/core/src/replay-clip.ts · test: packages/core/test/browser/clip.spec.ts
+- [x] REP-04 Replay attached to a bug report with consent · packages/modules/telemetry · test: packages/modules/telemetry/test/telemetry.spec.ts
+
+## Sequences (SEQ)
+
+- [x] SEQ-01 `.sequence.json`, typed and checked · packages/sequencer/src/format.ts, packages/core/schema/sequence.schema.json, packages/cli/src/sequences.ts · test: packages/sequencer/test/sequence.spec.ts "format", packages/cli/test/sequences.spec.ts
+- [x] SEQ-02 Tracks: camera, objects, lights, animation, sound, music, dialogue, fades · packages/sequencer/src/player.ts, fade.ts, ui.ts · test: packages/sequencer/test/sequence.spec.ts, ui.spec.ts, e2e/sequencer.spec.ts
+- [x] SEQ-03 Player: await, pause, resume, skip, snapshots · packages/sequencer/src/player.ts · test: packages/sequencer/test/sequence.spec.ts "skipping is watching" (150 random sequences), e2e/sequencer.spec.ts
+- [x] SEQ-04 Visual editor · packages/vscode/src/editors/sequence.ts, src/core/sequence.ts, webview/sequence.ts · test: packages/vscode/test/unit/sequence.spec.ts, webviews.spec.ts, test/integration/suite.ts "sequence editor", e2e/sequence-editor.spec.ts
+- [x] SEQ-05 Live preview, held in its scene · packages/sequencer/src/preview.ts · test: e2e/sequencer.spec.ts, e2e/sequence-editor.spec.ts
+- [x] SEQ-06 Markers call named functions · packages/sequencer/src/player.ts, types by packages/cli/src/sequences.ts · test: packages/sequencer/test/sequence.spec.ts, packages/cli/test/sequences.spec.ts
+
+## Performance and profiler (OPT, PRO)
+
+- [x] OPT-01 Stress tests: 2,000 objects, 512×512 map, 8-player match · e2e/bench-stress.spec.ts, e2e/fixtures/bench-stress · in `pnpm bench`, no baseline stored yet
+- [x] OPT-02 Map blocks outside every camera are not drawn; objects with `cullable = true` (not automatic: measured as a loss) · packages/core/src/cull.ts, objects/tilemap.ts · test: packages/core/test/browser/culling.spec.ts (same pixels with and without)
+- [x] OPT-03 Images freed with the last scene that needs them · packages/core/src/assets.ts, game.ts · test: packages/core/test/browser/free-images.spec.ts
+- [x] OPT-05 Objects by id and by search · packages/core/src/object-index.ts, tags.ts · test: packages/core/test/object-index.spec.ts (compared with a scan)
+- [x] OPT-06 Contacts reuse their maps · packages/core/src/collision · test: packages/core/test/collision-order.spec.ts (compared with the old code in test/old)
+- [x] OPT-08 Numeric path keys, `PathSearch` · packages/core/src/pathfinding.ts · test: packages/core/test/pathfinding-order.spec.ts (compared with the old code)
+- [x] OPT-09 Gamepads start after the first frame on desktop · packages/native/src/main/sdl.ts · test: e2e/desktop.spec.ts, measured in docs/benchmarks.md
+- [x] OPT-10 Automatic quality · packages/core/src/quality.ts, packages/lights/src/quality.ts · test: packages/core/test/quality.spec.ts, test/browser/game.spec.ts, packages/lights/test/quality.spec.ts
+- [x] PRO-01 Time per frame by scene, class, behavior, effect, render pass · packages/core/src/profile.ts, packages/vscode/src/profiler.ts · test: packages/core/test/browser/profile.spec.ts, packages/cli/test/core-size.spec.ts (absent from a release)
+- [x] PRO-02 Panel: live graph, slowest first, a click opens the source · packages/vscode/src/profiler.ts, webview/profiler.ts · test: packages/vscode/test/unit/profile.spec.ts, packages/vscode/test/integration/suite.ts
+- [x] PRO-03 Recordings saved, opened, compared · packages/vscode/src/core/profile.ts · test: packages/vscode/test/unit/profile.spec.ts, packages/vscode/test/integration/suite.ts
+- [x] PRO-04 Warnings (lights, redrawn maps, objects never destroyed) · packages/core/src/profile.ts · test: packages/core/test/browser/profile.spec.ts
+- [x] OPT-04 Compressed images, off by default · packages/cli/src/compress.ts · test: e2e/compressed-images.spec.ts, packages/cli/test/project.spec.ts
+- [x] MAP-01 LDtk import · packages/core/src/objects/ldtk.ts, packages/core/maps.d.ts, packages/cli/src/editor-maps.ts · test: packages/core/test/ldtk.spec.ts
+- [x] MAP-02 Height brush · packages/vscode/src/core/tilemap-tools.ts, webview/tilemap.ts · test: packages/vscode/test/unit/tilemap-tools.spec.ts
+- [x] GEN-01 Rooms and corridors, caves, by seed · packages/procgen/src · test: packages/procgen/test/generate.spec.ts
+- [x] GEN-02 Joined hand-made rooms · packages/procgen/src/joined.ts · test: packages/procgen/test/generate.spec.ts
+- [x] GEN-03 Every room reached, keys before their locks · packages/procgen/src/check.ts, graph.ts · test: packages/procgen/test/generate.spec.ts (40 seeds each, walked cell by cell)
+- [x] GEN-04 Preview by seed in VS Code · packages/vscode/src/editors/procgen.ts, webview/procgen.ts · test: packages/vscode/test/unit/procgen.spec.ts
+- [x] SKL-01 Bones, slots, skins, meshes · packages/skeletal/src/skeleton.ts, pose.ts, skeletal.ts · test: packages/skeletal/test/skeletal.spec.ts
+- [x] SKL-02 `play`, `queue`, events, typed names, blending, layers · packages/skeletal/src/player.ts, packages/cli/src/project.ts · test: packages/skeletal/test/skeletal.spec.ts, packages/cli/test/project.spec.ts
+- [x] SKL-03 Import from DragonBones · packages/skeletal/src/dragonbones.ts · test: packages/skeletal/test/dragonbones.spec.ts
+- [x] SKL-04 Attachments, aims, preview in VS Code · packages/skeletal/src/skeletal.ts, packages/vscode/src/editors/skeleton.ts, webview/skeleton.ts · test: packages/skeletal/test/skeletal.spec.ts, packages/vscode/test/unit/skeleton.spec.ts
+- [x] PE-01 Particle editor: sliders, size, opacity and color curves, live preview · packages/vscode/src/editors/particles.ts, webview/particles.ts, webview/life-curves.ts · test: packages/vscode/test/unit/particles.spec.ts, packages/vscode/test/integration/suite.ts
+- [x] PE-02 Effects as data, live in the running game · packages/core/src/objects/particles.ts, packages/core/src/debug/particles.ts · test: packages/core/test/browser/objects.spec.ts
+- [x] PE-03 Fire, smoke, rain, sparks, magic; cost · packages/vscode/src/core/particles.ts · test: packages/vscode/test/unit/particles.spec.ts
+- [x] AUD-01 Music layers by intensity · packages/core/src/audio.ts · test: packages/core/test/browser/audio-adaptive.spec.ts
+- [x] AUD-02 Changes on the beat or the bar · packages/core/src/audio.ts · test: packages/core/test/audio-beat.spec.ts, packages/core/test/browser/audio-adaptive.spec.ts
+- [x] AUD-03 Echo and filters by zone · packages/core/src/audio.ts · test: packages/core/test/audio-zone.spec.ts, packages/core/test/browser/audio-adaptive.spec.ts
+- [x] AUD-04 Music lowered under a voice · packages/core/src/audio.ts · test: packages/core/test/browser/audio-adaptive.spec.ts
+- [x] CB-01 Color filters with a strength, saved · packages/core/src/color-filter.ts · test: packages/core/test/color-filter.spec.ts, packages/core/test/browser/color-filter.spec.ts
+- [x] CB-02 Color-blind simulation in the component and scene previews · packages/vscode/webview/vision.ts · test: packages/vscode/test/unit/vision.spec.ts
+- [x] CB-03 Docs: not only color · docs/guide/ui-accessibility.md · test: `pnpm --filter docs build`

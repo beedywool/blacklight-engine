@@ -19,13 +19,17 @@ export interface PathSearchOptions {
 }
 
 interface Node extends Cell {
-  key: string;
+  key: number;
   /** Cost from the start. */
   g: number;
   /** Cost from the start plus the estimate to the goal. */
   f: number;
   /** When the cell was first opened: among equal costs, the oldest is explored first. */
   order: number;
+  /** The cell it was reached from. */
+  from: Node | undefined;
+  /** `false` once explored, or once a cheaper way to the cell was found. */
+  open: boolean;
 }
 
 /** Binary heap of open nodes: lowest `f`, then oldest. */
@@ -79,47 +83,79 @@ const STRAIGHT: readonly (readonly [number, number])[] = [
 ];
 const ALL: typeof STRAIGHT = [...STRAIGHT, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
-const keyOf = (column: number, row: number) => `${column},${row}`;
+/** Offsets from the start are exact numbers up to this far, two to a key. */
+const FARTHEST = 2 ** 25;
 
 /**
- * Explores cells from `start`, cheapest first, until `visit` returns `true`. The order is part of
- * the result (which of two equal paths is found), so online games depend on it: do not change it.
+ * Explores cells from `start`, cheapest first. The order is part of the result (which of two equal
+ * paths is found), so online games depend on it: do not change it.
  */
-function explore(
-  start: Cell,
-  blocked: (column: number, row: number) => boolean,
-  options: PathSearchOptions,
-  heuristic: (column: number, row: number) => number,
-  visit: (node: Node, came: ReadonlyMap<string, Node>) => boolean,
-  budget = Infinity,
-): void {
-  const steps = options.diagonal ? ALL : STRAIGHT;
-  const maxNodes = options.maxNodes ?? 5000;
-  const heap = new Heap();
-  const open = new Map<string, Node>();
-  const came = new Map<string, Node>();
-  const cost = new Map<string, number>();
-  let opened = 0;
-  let explored = 0;
-  const first: Node = {
-    column: start.column,
-    row: start.row,
-    key: keyOf(start.column, start.row),
-    g: 0,
-    f: heuristic(start.column, start.row),
-    order: opened++,
-  };
-  open.set(first.key, first);
-  cost.set(first.key, 0);
-  heap.push(first);
-  while (heap.size > 0) {
-    const current = heap.pop()!;
-    // A cheaper way to this cell was found after it was queued.
-    if (open.get(current.key) !== current) continue;
-    if (explored++ >= maxNodes) return;
-    open.delete(current.key);
-    if (visit(current, came)) return;
-    for (const [dc, dr] of steps) {
+class Explorer {
+  explored = 0;
+  private readonly heap = new Heap();
+  /** Last node of each cell seen. */
+  private readonly nodes = new Map<number, Node>();
+  private readonly steps: typeof STRAIGHT;
+  private readonly maxNodes: number;
+  /**
+   * Cells in a column of keys. A search cannot leave the square of `maxNodes` cells around its
+   * start, so keys stay small integers, the fastest kind.
+   */
+  private readonly span: number;
+  private opened = 0;
+
+  constructor(
+    start: Cell,
+    private readonly blocked: (column: number, row: number) => boolean,
+    private readonly options: PathSearchOptions,
+    private readonly heuristic: (column: number, row: number) => number,
+    private readonly budget = Infinity,
+  ) {
+    this.steps = options.diagonal ? ALL : STRAIGHT;
+    this.maxNodes = options.maxNodes ?? 5000;
+    this.span = 2 * Math.ceil(Math.min(this.maxNodes + 1, FARTHEST)) + 1;
+    const first: Node = {
+      column: start.column,
+      row: start.row,
+      key: 0,
+      g: 0,
+      f: heuristic(start.column, start.row),
+      order: this.opened++,
+      from: undefined,
+      open: true,
+    };
+    this.nodes.set(0, first);
+    this.heap.push(first);
+  }
+
+  /** The next cell, or `undefined` when there is none left or `maxNodes` is reached. */
+  next(): Node | undefined {
+    const { heap } = this;
+    for (;;) {
+      const current = heap.pop();
+      if (!current) return undefined;
+      // A cheaper way to this cell was found after it was queued.
+      if (!current.open) continue;
+      if (this.explored >= this.maxNodes) return undefined;
+      this.explored++;
+      current.open = false;
+      return current;
+    }
+  }
+
+  /** Cells from the start, excluded, to an explored one. */
+  pathTo(node: Node): Cell[] {
+    const path: Cell[] = [];
+    // Through the last node of each cell: rounding can make an explored cell a hair cheaper later.
+    for (let at: Node | undefined = node; at && at.key !== 0; at = this.nodes.get(at.key)!.from)
+      path.push({ column: at.column, row: at.row });
+    return path.reverse();
+  }
+
+  /** Opens the cells around an explored one. */
+  expand(current: Node): void {
+    const { blocked, options, nodes } = this;
+    for (const [dc, dr] of this.steps) {
       const c = current.column + dc;
       const r = current.row + dr;
       if (blocked(c, r)) continue;
@@ -136,15 +172,120 @@ function explore(
           if (!options.canStep(current, b) || !options.canStep(b, to)) continue;
         }
       }
-      const key = keyOf(c, r);
+      const key = current.key + dc * this.span + dr;
       const g = current.g + (turn ? Math.SQRT2 : 1) * (options.cost?.(c, r) ?? 1);
-      if (g > budget || g >= (cost.get(key) ?? Infinity)) continue;
-      cost.set(key, g);
-      came.set(key, current);
-      const order = open.get(key)?.order ?? opened++;
-      const node = { column: c, row: r, key, g, f: g + heuristic(c, r), order };
-      open.set(key, node);
-      heap.push(node);
+      const known = nodes.get(key);
+      if (g > this.budget || (known && g >= known.g)) continue;
+      let order: number;
+      if (known?.open) {
+        order = known.order;
+        known.open = false;
+      } else order = this.opened++;
+      const node: Node = {
+        column: c,
+        row: r,
+        key,
+        g,
+        f: g + this.heuristic(c, r),
+        order,
+        from: current,
+        open: true,
+      };
+      nodes.set(key, node);
+      this.heap.push(node);
+    }
+  }
+}
+
+/**
+ * The search of {@link findPath} spread over several steps, so a long path does not cost one slow
+ * frame. Each `step()` explores at most that many cells; the path is the one `findPath` returns.
+ *
+ * In an online game with rollback, keep `explored` in a field of your object and write it back
+ * after a rollback: the search then answers as it did at that point. The grid must not change
+ * during the search.
+ *
+ * @example
+ * ```ts
+ * import { PathSearch } from '@blacklight/core';
+ *
+ * // In create() of a guard:
+ * this.search = new PathSearch(this.cell, goal, (c, r) => walls.isSolid(c, r));
+ * // In update(): 200 cells per step.
+ * if (!this.search.done && this.search.step(200)) this.follow(this.search.path);
+ * ```
+ */
+export class PathSearch {
+  private readonly explorer: Explorer;
+  private readonly goal: Cell;
+  private found: Cell[] | undefined;
+  /** Cells explored when the search ended. */
+  private endedAt = Infinity;
+  private asked = 0;
+
+  /**
+   * @param blocked - Whether a cell cannot be entered; also called for cells outside the grid.
+   * @param options - The same as {@link findPath}.
+   */
+  constructor(
+    start: Cell,
+    goal: Cell,
+    blocked: (column: number, row: number) => boolean,
+    options: PathSearchOptions = {},
+  ) {
+    this.goal = { column: goal.column, row: goal.row };
+    const { column, row } = this.goal;
+    const { diagonal } = options;
+    this.explorer = new Explorer(start, blocked, options, (c, r) => {
+      const dx = Math.abs(c - column);
+      const dy = Math.abs(r - row);
+      return diagonal ? Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy) : dx + dy;
+    });
+  }
+
+  /** Cells explored so far; write back an earlier number to return to that point. */
+  get explored(): number {
+    return this.asked;
+  }
+  set explored(value: number) {
+    this.asked = value;
+    this.run();
+  }
+
+  /** `true` once the path is found, or known not to exist within `maxNodes` cells. */
+  get done(): boolean {
+    return this.asked >= this.endedAt;
+  }
+
+  /**
+   * Cells from the start (excluded) to the goal (included) once found; `undefined` while searching
+   * and when there is no path.
+   */
+  get path(): Cell[] | undefined {
+    return this.done ? this.found : undefined;
+  }
+
+  /** Explores up to `cells` more cells. Returns {@link PathSearch.done}. */
+  step(cells = 200): boolean {
+    if (!this.done) this.explored = Math.min(this.asked + cells, this.endedAt);
+    return this.done;
+  }
+
+  private run(): void {
+    const { explorer, goal } = this;
+    while (this.endedAt === Infinity && explorer.explored < this.asked) {
+      const node = explorer.next();
+      if (!node) {
+        // Known only by asking for one cell more than there was.
+        this.endedAt = explorer.explored + 1;
+        return;
+      }
+      if (node.column !== goal.column || node.row !== goal.row) {
+        explorer.expand(node);
+        continue;
+      }
+      this.found = explorer.pathTo(node);
+      this.endedAt = explorer.explored;
     }
   }
 }
@@ -177,22 +318,9 @@ export function findPath(
   blocked: (column: number, row: number) => boolean,
   options: PathSearchOptions = {},
 ): Cell[] | undefined {
-  const heuristic = (c: number, r: number) => {
-    const dx = Math.abs(c - goal.column);
-    const dy = Math.abs(r - goal.row);
-    return options.diagonal ? Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy) : dx + dy;
-  };
-  const startKey = keyOf(start.column, start.row);
-  let path: Cell[] | undefined;
-  explore(start, blocked, options, heuristic, (node, came) => {
-    if (node.column !== goal.column || node.row !== goal.row) return false;
-    path = [];
-    for (let at: Node | undefined = node; at && at.key !== startKey; at = came.get(at.key))
-      path.push({ column: at.column, row: at.row });
-    path.reverse();
-    return true;
-  });
-  return path;
+  const search = new PathSearch(start, goal, blocked, options);
+  search.explored = Infinity;
+  return search.path;
 }
 
 /**
@@ -221,16 +349,10 @@ export function findReachable(
   cost: number;
 })[] {
   const cells: (Cell & { cost: number })[] = [];
-  explore(
-    start,
-    blocked,
-    options,
-    () => 0,
-    (node) => {
-      cells.push({ column: node.column, row: node.row, cost: node.g });
-      return false;
-    },
-    budget,
-  );
+  const explorer = new Explorer(start, blocked, options, () => 0, budget);
+  for (let node = explorer.next(); node; node = explorer.next()) {
+    cells.push({ column: node.column, row: node.row, cost: node.g });
+    explorer.expand(node);
+  }
   return cells;
 }

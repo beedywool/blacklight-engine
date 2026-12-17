@@ -19,6 +19,15 @@ export const DEFAULT_CONSENT_TEXTS: ConsentTexts = {
   deny: 'No thanks',
 };
 
+/** English defaults of the question asked before a replay leaves the device. */
+export const DEFAULT_REPLAY_TEXTS: ConsentTexts = {
+  title: 'Attach a replay?',
+  message:
+    'A recording of what you did in this game helps the developers see the problem. It holds your inputs and the state of the game, no picture and no sound. The report is sent either way.',
+  allow: 'Attach it',
+  deny: 'Send without it',
+};
+
 /**
  * A minimal consent dialog for games without a UI layer: a modal box over `mount` with two
  * buttons, focus on "allow", Enter to accept and Escape to refuse. Resolves with the choice and

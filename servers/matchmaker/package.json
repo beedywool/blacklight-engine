@@ -1,0 +1,43 @@
+{
+  "name": "@blacklight/matchmaker",
+  "version": "1.9.0",
+  "description": "Matchmaking server for Blacklight Engine online games: a queue by mode, party size, region and skill, ending in a relay room. Runs in Docker or in Node.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "blacklight-matchmaker": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "start": "node dist/cli.js",
+    "typecheck": "tsc --noEmit",
+    "docker:build": "pnpm build && docker build -t blacklight-matchmaker .",
+    "docker:run": "docker run --rm -p 5361:5361 blacklight-matchmaker"
+  },
+  "dependencies": {
+    "ws": "8.22.0"
+  },
+  "devDependencies": {
+    "@blacklight/core": "workspace:*",
+    "@blacklight/net": "workspace:*",
+    "@blacklight/relay": "workspace:*",
+    "@types/node": "24.19.2",
+    "@types/ws": "8.18.2",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3"
+  }
+}

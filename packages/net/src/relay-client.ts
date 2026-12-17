@@ -77,6 +77,8 @@ export interface CreateRoomOptions {
   public?: boolean;
   /** Local players on this machine. @defaultValue `1` */
   players?: number;
+  /** Short text shown to the others in {@link RoomMember.tag}: a team, a character. */
+  tag?: string;
   /** Free data for the other members (mode, settings). */
   data?: { [key: string]: JsonValue };
 }
@@ -87,6 +89,8 @@ export interface JoinRoomOptions {
   spectator?: boolean;
   /** Local players on this machine. @defaultValue `1` */
   players?: number;
+  /** Short text shown to the others in {@link RoomMember.tag}: a team, a character. */
+  tag?: string;
 }
 
 /**
@@ -365,8 +369,9 @@ export class RelayClient {
    * @throws RelayError `room-full` or `started`.
    */
   async enterNamedRoom(name: string, options: CreateRoomOptions = {}): Promise<RoomState> {
+    const join = () => this.joinRoom(name, { players: options.players, tag: options.tag });
     try {
-      return await this.joinRoom(name);
+      return await join();
     } catch (error) {
       if (!(error instanceof RelayError) || error.code !== 'room-not-found') throw error;
     }
@@ -374,7 +379,7 @@ export class RelayClient {
       return await this.createRoom({ ...options, name });
     } catch (error) {
       // Someone created it in between.
-      if (error instanceof RelayError && error.code === 'room-taken') return this.joinRoom(name);
+      if (error instanceof RelayError && error.code === 'room-taken') return join();
       throw error;
     }
   }

@@ -6,6 +6,19 @@ Blacklight Engine is a pnpm monorepo. `SPEC.md` says what the engine must do, `P
 
 Requires Node.js 24+ and [pnpm](https://pnpm.io/installation) 12+. Install the dependencies (`pnpm install`) before running anything.
 
+`pnpm check` is the command for every day. It builds, type checks, lints and tests what your change can break, and remembers what passed:
+
+```sh
+pnpm check          # what changed since it last passed here, or since the last release
+pnpm check --all    # also the e2e specs that only depend on the change; before a release
+pnpm check --list   # what would run, and why
+pnpm check ui docs  # only the tasks whose name contains one of these words, with the builds they need
+```
+
+On a PC with 12 threads, an edit in one package takes about 10 s, an edit in the core under 2 min, and everything from nothing about 13 min. The e2e specs are tied to the code they are about in `e2e/specs.mjs`: add a new spec there. Those left out by `pnpm check` are listed at its end, and GitHub runs them all. Tests that need a window run on a hidden display (`xvfb-run`, or the command in `BLACKLIGHT_HIDDEN_DISPLAY`) and are skipped without one. On Linux the browser tests draw with the graphics card when there is one; `BLACKLIGHT_NO_GPU=1` draws in software, like GitHub's runners. Long stories run with a clock several times faster (`e2e/fast-clock.ts`).
+
+The separate commands:
+
 ```sh
 pnpm install
 pnpm build          # every package in packages/

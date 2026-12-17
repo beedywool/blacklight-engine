@@ -40,6 +40,7 @@ interface Peer {
   players: number;
   spectator: boolean;
   ready: boolean;
+  tag: string | undefined;
 }
 
 interface Room {
@@ -65,6 +66,7 @@ export interface PeerHandle {
 
 const NAME_LIMIT = 32;
 const MAX_ROOM_NAME = 32;
+const MAX_TAG = 32;
 const GAME_LIMIT = 64;
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -120,6 +122,7 @@ export class RelayHub {
       players: 0,
       spectator: false,
       ready: false,
+      tag: undefined,
     };
     if (this.peers.size >= this.options.maxPeers) {
       this.send(peer, {
@@ -259,7 +262,7 @@ export class RelayHub {
       start: undefined,
     };
     this.rooms.set(room.code, room);
-    this.enter(peer, room, false, clampInt(message.players, 1, maxPlayers, 1));
+    this.enter(peer, room, false, clampInt(message.players, 1, maxPlayers, 1), message.tag);
     this.options.log(`room ${room.code} created by "${peer.name}" (${peer.game})`);
     this.broadcastRoom(room, peer, re);
   }
@@ -302,12 +305,14 @@ export class RelayHub {
         );
     }
     if (room.nextMember > 255) return this.error(peer, 'room-full', `Room ${code} is full.`, re);
-    this.enter(peer, room, spectator, spectator ? 0 : clampInt(message.players, 1, MAX_PLAYERS, 1));
+    const players = spectator ? 0 : clampInt(message.players, 1, MAX_PLAYERS, 1);
+    this.enter(peer, room, spectator, players, message.tag);
     this.broadcastRoom(room, peer, re);
     if (room.start) this.send(peer, { t: 'start', start: { ...room.start, late: true } });
   }
 
-  private enter(peer: Peer, room: Room, spectator: boolean, players: number): void {
+  private enter(peer: Peer, room: Room, spectator: boolean, players: number, tag: unknown): void {
+    peer.tag = typeof tag === 'string' && tag ? tag.slice(0, MAX_TAG) : undefined;
     peer.room = room;
     peer.member = room.nextMember++;
     peer.spectator = spectator;
@@ -348,6 +353,7 @@ export class RelayHub {
         players: m.players,
         spectator: m.spectator,
         ready: m.ready,
+        ...(m.tag && { tag: m.tag }),
       })),
     };
   }

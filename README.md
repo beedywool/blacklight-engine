@@ -65,7 +65,7 @@ To work on the engine itself, create games from a checkout with `node packages/c
 | `packages/cli`           | `@blacklight/cli`: the `blacklight` command (create, dev, build every target, run, doctor, lint, types, add/search/publish, sign, upload)                                    |
 | `packages/create`        | `create-blacklight`: the project scaffolder, run with `pnpm dlx <release>/create-blacklight.tgz`                                                                             |
 | `packages/vscode`        | Blacklight Engine VS Code extension (editors, completion, asset browser, live debugging)                                                                                     |
-| `servers/`               | relay (online play) and reference server (cloud saves, achievements, accounts); `servers/docker-compose.yml` runs both                                                       |
+| `servers/`               | relay (online play) and reference server (cloud saves, achievements, accounts); matchmaker (finding players); `servers/docker-compose.yml` runs them                         |
 | `templates/`             | the seven templates: `empty`, `2d-with-3d`, `platformer`, `persona-menu`, `visual-novel`, `party-game`, `rpg`                                                                |
 | `docs/`                  | VitePress site in the BlackLight style                                                                                                                                       |
 | `e2e/`                   | Playwright tests (phase gates) and `fixtures/`, small test games                                                                                                             |

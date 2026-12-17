@@ -31,12 +31,23 @@ Choose a layer, choose tiles in the tileset (drag for several), then paint. A bl
 | Rectangle | `R` | Fills a rectangle, or draws its outline with **Outline only**.                                    |
 | Line      | `L` | Draws a straight line.                                                                            |
 | Pick      | `I` | Takes tiles of the map as the brush. The right mouse button does the same with the cell under it. |
+| Height    | `H` | Raises, lowers or levels the [ground](#ground-height).                                            |
 
 The wheel zooms, `Space` or the middle button pans, `0` fits the map and `1` shows it at 100 %. The toolbar shows or hides the grid, what blocks, and the animations of the tiles, and can dim the other layers.
 
 Every tool works without a mouse. The arrow keys move a cell cursor, `Enter` uses the tool there, and a rectangle or a line is `Enter`, arrows, `Enter`. `Shift` with the arrows paints along the way. `Page Up` and `Page Down` change the layer, `Escape` cancels. In the tileset, the arrows choose a tile and `Shift` extends the choice.
 
 A gesture is one undo step of VS Code, whatever the number of cells. The file can be edited as text at the same time, in a second editor: each follows the other.
+
+## Ground height
+
+`H` edits the height of the ground, for every layer of the map: hills, stairs and cliffs of an [isometric map](./isometric), or platforms seen from above.
+
+- **Raise** and **Lower** change each cell of a stroke once, by **Step** pixels. The step starts at half a cell, the most a character climbs by default (`maxStep` of `findPath`). `Alt` does the opposite.
+- **Level** gives the cells of a stroke the height of the one it starts from.
+- **Size** is the side of the brush in cells.
+
+The status line shows the height of the cell under the pointer. With the keyboard, `Enter` changes the cell of the cursor and `Shift` with the arrows goes on from there. The heights are written in the `heights` of the file, and removed from it when the whole map is flat again.
 
 ## Terrains
 
@@ -68,7 +79,7 @@ These rules belong to the tileset of the file, so they hold in every layer. **Bl
 
 An object layer holds points, rectangles, ellipses, polygons, lines and single tiles. Choose a type and a shape, then click a cell, or drag over the cells of an area. A polygon is one click for each corner, then `Enter`. On an isometric map an area takes the shape of the cells it covers.
 
-The types offered are the objects of the game with their public fields, `TriggerZone`, `WaterZone` and `spawn` of the engine, and the events of `@blacklight/rpg` when the `package.json` of the game names it. Each property gets a field of its kind: a number, true or false, a list of the allowed values, the scenes of the game, the sounds, or the spawns of the scene a door leads to. A property that is not set shows its default and is not written. Any other type or property can be typed by hand.
+The types offered are the objects of the game with their public fields, `TriggerZone`, `WaterZone`, `AudioZone` and `spawn` of the engine, and the events of `@blacklight/rpg` when the `package.json` of the game names it. Each property gets a field of its kind: a number, true or false, a list of the allowed values, the scenes of the game, the sounds, or the spawns of the scene a door leads to. A property that is not set shows its default and is not written. Any other type or property can be typed by hand.
 
 `V` selects and `O` places. Drag an object to move it and its corners to change it; double-click a side of a polygon to add a corner and `Alt`-click a corner to remove it. Positions snap to the cells, to half cells, or to whole pixels with `Alt`. With the keyboard, the arrows move the selection, `Ctrl+D` duplicates it and `Delete` removes it.
 
@@ -96,7 +107,7 @@ The map appears at once and fills in during that time. Two gestures drop frames:
 ## Limits
 
 - A map has 4 million cells at most in the editor.
-- Heights of the ground (`heights`) are shown and kept, not painted.
+- Heights of the ground are whole pixels, from 0 up.
 - A turned object (`angle`) is resized with its fields, not with handles.
 - A shape is convex. Split a concave one over several tiles.
 - A tile that is animated shows its first frame when a cell is less than 4 px wide on screen.

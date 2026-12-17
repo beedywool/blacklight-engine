@@ -79,6 +79,32 @@ export const ENGINE_TYPES: ObjectType[] = [
     ],
   },
   {
+    name: 'AudioZone',
+    from: 'engine',
+    description: 'A place with its own sound: the echo of a cave, muffled under water.',
+    shapes: ['rectangle', 'polygon', 'ellipse'],
+    properties: [
+      {
+        name: 'effect',
+        kind: 'json',
+        default: { reverb: 0.4 },
+        description: 'reverb (0 to 1), room (seconds), lowpass and highpass (hertz), buses.',
+      },
+      { name: 'fade', kind: 'number', default: 400, description: 'Time to change the sound, ms.' },
+      {
+        name: 'priority',
+        kind: 'number',
+        default: 0,
+        description: 'The highest is heard where zones overlap.',
+      },
+      {
+        name: 'detects',
+        kind: 'string',
+        description: 'Object name or tag that has to be inside; the camera when empty.',
+      },
+    ],
+  },
+  {
     name: 'spawn',
     from: 'engine',
     description: 'A named place the scene reads with map.find(name).',

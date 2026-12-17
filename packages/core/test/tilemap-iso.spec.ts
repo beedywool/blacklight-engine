@@ -264,8 +264,10 @@ describe('tiles among the objects of a sorted layer', () => {
     expect(tile().lift).toBe(10);
     const before = scene.snapshot();
     layer.setTile(2, 2, 0);
+    scene.draw(1);
     expect(tile()).toBeUndefined();
     scene.restore(before);
+    scene.draw(1);
     expect(tile()).toBeDefined();
     layer.destroy();
     expect(scene.layer('actors').children).toHaveLength(0);
@@ -275,6 +277,7 @@ describe('tiles among the objects of a sorted layer', () => {
     const count = (layer: string, sort?: boolean) => {
       const scene = mapScene(Iso as new () => Scene<never>);
       scene.spawn(TilemapLayer, { map: { ...map(), sort }, layer });
+      scene.draw(1);
       return scene.layer(layer).children.filter((c) => c instanceof DepthTile).length;
     };
     expect(count('actors')).toBe(0);

@@ -1,0 +1,20 @@
+{
+  "name": "blacklight-fixture-gameplay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "blacklight dev",
+    "build": "blacklight build --target web",
+    "preview": "blacklight preview",
+    "typecheck": "blacklight types && tsc --noEmit"
+  },
+  "dependencies": {
+    "@blacklight/action": "workspace:*",
+    "@blacklight/ai": "workspace:*",
+    "@blacklight/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@blacklight/cli": "workspace:*",
+    "typescript": "6.0.3"
+  }
+}

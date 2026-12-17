@@ -1,0 +1,42 @@
+{
+  "$schema": "../../node_modules/@blacklight/core/schema/sequence.schema.json",
+  "tracks": [
+    {
+      "type": "camera",
+      "properties": {
+        "zoom": [
+          { "at": 0, "value": 1 },
+          { "at": 2, "value": 2 }
+        ]
+      }
+    },
+    {
+      "type": "object",
+      "target": "Hero",
+      "takeControl": true,
+      "properties": {
+        "x": [
+          { "at": 0, "value": 60, "ease": "linear" },
+          { "at": 2, "value": 220 }
+        ]
+      }
+    },
+    {
+      "type": "animation",
+      "target": "Hero",
+      "clips": [{ "at": 0, "duration": 2, "play": "run", "then": "idle" }]
+    },
+    {
+      "type": "dialogue",
+      "clips": [{ "at": 1, "duration": 1, "text": "Who lit the lamp?", "speaker": "Mira" }]
+    },
+    {
+      "type": "fade",
+      "keys": [
+        { "at": 0, "value": 1, "ease": "easeOut" },
+        { "at": 0.5, "value": 0 }
+      ]
+    },
+    { "type": "marker", "markers": [{ "at": 2.5, "call": "openGate" }] }
+  ]
+}

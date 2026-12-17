@@ -17,12 +17,13 @@ import {
   type Terrain,
   type Tileset,
 } from '../src/core/tilemap';
-import type { Cell, Stamp } from '../src/core/tilemap-tools';
+import type { Cell, HeightBrush, Stamp } from '../src/core/tilemap-tools';
 import { h, icon, memory, role, send, toast, type IconName } from './common';
 import { MapView } from './tilemap-view';
 import type { View } from './scene-geometry';
 
-export type Tool = 'brush' | 'erase' | 'fill' | 'rectangle' | 'line' | 'pick' | 'select' | 'place';
+export type Tool =
+  'brush' | 'erase' | 'fill' | 'rectangle' | 'line' | 'pick' | 'height' | 'select' | 'place';
 
 export const ui = memory({
   layer: 0,
@@ -37,6 +38,10 @@ export const ui = memory({
   /** Clicks in the tileset set the terrain's sides instead of choosing tiles. */
   marking: false,
   outline: false,
+  /** The ground brush: what it does, its side in cells, and its step in px (0: half a cell). */
+  ground: 'raise' as HeightBrush['mode'],
+  groundSize: 1,
+  groundStep: 0,
   grid: true,
   solid: false,
   dim: false,

@@ -16,10 +16,10 @@ Requirement: `@blacklight/core` without Pixi, Vue and Three under 150 KB gzip.
 
 | Measure                        | Result       | How                                                                                                                                                     |
 | ------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@blacklight/core` main bundle | 59.6 KB gzip | `packages/cli/test/core-size.spec.ts`: the built package bundled and minified by Vite with Pixi, Vue and Three left out (Motion included), gzip level 9 |
+| `@blacklight/core` main bundle | 88.7 KB gzip | `packages/cli/test/core-size.spec.ts`: the built package bundled and minified by Vite with Pixi, Vue and Three left out (Motion included), gzip level 9 |
 | Chunks loaded on demand        | 44.9 KB gzip | same test; the SDL gamepad database, fetched when the first gamepad connects                                                                            |
 
-The test fails when the main bundle reaches 150 KB, so the number above cannot drift past the limit unnoticed. It was taken on 2026-10-30, after phase 4.
+The test fails when the main bundle reaches 150 KB, so the number above cannot drift past the limit unnoticed. It was taken on 2026-12-16.
 
 ## Frame rate (NF-01)
 
@@ -124,7 +124,16 @@ Linux 2026-10-31, Ryzen 7 9700X, Radeon RX 6650 XT, Electron 44.9.3, Playwright'
 | party-game   | web, Chromium (localhost) | 91 ms               | 83 ms          | 83 to 91 ms          | `running` at 74 ms, DOMContentLoaded 45 ms |
 | visual-novel | web, Chromium (localhost) | 93 ms               | 77 ms          | 83 to 102 ms         | `running` at 70 ms, DOMContentLoaded 44 ms |
 
-Both templates start in a quarter of the 3 s limit as desktop apps. About two thirds of a desktop start happens before the page exists. For comparison, a bare Electron 44 app that opens a window with a WebGL canvas is interactive after about 280 ms on the same machine, its page after about 47 ms. A startup trace of party-game with the `toplevel` and `v8.execute` categories shows the main process running JavaScript for 321 ms before it creates the window; about 250 ms of it is `require('@kmamal/sdl')`, whose `global_initialize` starts SDL's joystick, game controller, haptic and sensor subsystems (205 to 266 ms when timed alone under Node). It is not changed here: the page asks the `sdl` module for pads when it starts and falls back to the browser's Gamepad API when the module is missing, so starting SDL after the window needs a change to that contract (RT-12), not a one-line move. The page itself takes about 280 ms in the app against about 90 ms in Chromium; the app serves every file through the main process (`app://`), and that part was not broken down further.
+Both templates start in a quarter of the 3 s limit as desktop apps. About two thirds of a desktop start happens before the page exists. For comparison, a bare Electron 44 app that opens a window with a WebGL canvas is interactive after about 280 ms on the same machine, its page after about 47 ms. A startup trace of party-game with the `toplevel` and `v8.execute` categories shows the main process running JavaScript for 321 ms before it creates the window; about 250 ms of it is `require('@kmamal/sdl')`, whose `global_initialize` starts SDL's joystick, game controller, haptic and sensor subsystems (205 to 266 ms when timed alone under Node). Since 1.10 that part runs after the first frame, when the page asks for the pads; the browser's Gamepad API is read until then. The page itself takes about 280 ms in the app against about 90 ms in Chromium; the app serves every file through the main process (`app://`), and that part was not broken down further.
+
+The gain was measured on 2026-12-17 on another machine, a laptop (Core i7-1365U, Intel graphics, Linux), with the same build started both ways, nine launches each:
+
+| Template     | Gamepads before the window (as in 1.9) | Gamepads after the first frame (1.10) |
+| ------------ | -------------------------------------- | ------------------------------------- |
+| party-game   | 1205 ms (569 to 1331)                  | 697 ms (508 to 1364)                  |
+| visual-novel | 1203 ms (932 to 1371)                  | 987 ms (558 to 1270)                  |
+
+Medians, with the fastest and slowest launch. A laptop changes its processor speed all the time and single launches overlap, so read the direction, not the exact gain. The table above dates from before this change.
 
 Proof that the check catches a slower start: the test `the regression check fails when startup takes 30 % longer` packages `e2e/fixtures/bench` twice, the second time with `VITE_BENCH_STARTUP_DELAY_MS` set to 30 % of the first build's median launch; the fixture busy-waits that long in its entry scene's `create`, before the first frame. Only the fixture reads the variable; the engine and the templates do not. Over the three sessions the delay was 217 to 219 ms and the median launch rose by 29.6 to 31.0 %, reported as a regression each time, while the clean launches compared with themselves were not. Between sessions, the median launch of the same build moved by up to 7 % (desktop) and 10 ms (web), so a slowdown of 15 % or more fails reliably on the desktop app; on the web build the two-frame floor means a slowdown has to cost more than 33 ms, about 35 % of a 90 ms start.
 
@@ -207,6 +216,60 @@ Headless desktop Chromium 2026-12-16, laptop with an Intel Core i7-1365U and its
 | Fluid, 2000 particles          | 4.47 ms | 5.06 ms | 59.8 | 44.8    |
 
 The machine was busy with other builds and tests (load average 23 on 12 threads), which explains the 1 % lows and the noise: the two drawings of 600 particles run the same simulation, so the gap between their steps is the disturbance, not the drawing. Read the table for orders of magnitude. A surface costs next to nothing, bodies and particles cost CPU in proportion to their number, and 2000 particles take about a third of a 16.7 ms frame here. Nothing has been measured on a phone or with software rendering; a phone's CPU is slower, so start from 300 particles there and measure (`MANUAL_TESTS.md`, "WTR-05"). The check has no baseline and is not part of CI.
+
+## Stress tests (OPT)
+
+`e2e/bench-stress.spec.ts` (part of `pnpm bench`) runs three scenes far heavier than the 300 sprites of NF-01: 2,000 moving, animated, colliding objects that search the scene, in a level of 16 screens; a tile map of 512×512 under a moving camera; and the rollback match of the network gate with 8 players.
+
+The table compares the engine before and after the optimisations of December 2026: medians of five runs of release builds, old and new in turn, headless Chromium at 1920×1080 with a hardware GPU (Core i7-1365U). The machine was busy with other builds (load average 20 to 32 on 12 threads), so single numbers move by a third from one run to the next; read the ratios.
+
+| Measure                                   | Before   | After   | What changed                                           |
+| ----------------------------------------- | -------- | ------- | ------------------------------------------------------ |
+| 2,000 objects: one step                   | 86.6 ms  | 29.9 ms | walls looked up once per move, contacts, find by index |
+| 2,000 objects: drawing a frame            | 2.7 ms   | 3.0 ms  | nothing: within the noise                              |
+| 2,000 objects: garbage per step           | 2.3 MB   | 2.7 MB  | not lower in this scene                                |
+| 512×512 map: `create()`                   | 930 ms   | 39 ms   | blocks drawn when they come near a camera              |
+| 512×512 map: textures                     | 1,024 MB | 85 MB   | same                                                   |
+| 512×512 map: JavaScript heap              | 114 MB   | 8 MB    | same                                                   |
+| 512×512 map: drawing a frame              | 2.0 ms   | 0.4 ms  | same                                                   |
+| 512×512 map: longest frame while moving   | 7.7 ms   | 10.4 ms | a block that comes into view is drawn then             |
+| 512×512 map: 64 tiles changed in one step | 47 ms    | 0.2 ms  | a block is drawn once, however many tiles change       |
+
+Parts measured alone, in Node, with 2,000 objects and nothing else in the step:
+
+| Measure                                                      | Before   | After    |
+| ------------------------------------------------------------ | -------- | -------- |
+| `find('Hero')`, the last object                              | 0.22 ms  | 0.4 µs   |
+| `findAll('enemy')`, 2,000 found                              | 0.12 ms  | 0.06 ms  |
+| `byId()`                                                     | 29 µs    | 0.2 µs   |
+| Collision detection                                          | 18.4 ms  | 7.4 ms   |
+| Garbage of collision detection                               | 5,600 KB | 1,900 KB |
+| `findPath` over 90 × 70 cells and `findReachable` (30 steps) | 2.0 ms   | 0.9 ms   |
+
+A step of 2,000 objects still takes longer than the 16.7 ms of a frame on this machine under load. The 8-player match gives the same checksums as before; its time was not compared, see `DECISIONS.md`.
+
+Leaving objects out of the picture when no camera shows them was measured too, in bursts with and without it in the same page:
+
+| 2,000 objects, 94 % off screen           | Drawn everywhere | Looked up and left out |
+| ---------------------------------------- | ---------------- | ---------------------- |
+| Moving sprites                           | 2.2 ms           | 3.5 ms                 |
+| Standing still                           | 0.1 ms           | 2.6 ms                 |
+| 200 with a filter                        | 6.9 ms           | 9.6 ms                 |
+| 500 with a health bar redrawn each frame | 12.3 ms          | 9.4 ms                 |
+| 100 with a text that changes each frame  | 17.9 ms          | 8.6 ms                 |
+
+It costs more than it saves except for objects that redraw themselves, so an object asks for it with `cullable = true` (see [Performance](/guide/performance#what-is-not-drawn)).
+
+## Rollback snapshots (OPT-07)
+
+`scene.snapshot(previous)`, used by `rollback()` every step, against a full snapshot. Node 24 on a development machine under load (load average 9 to 14), both versions run back to back, medians over several runs.
+
+| Scene                         | Snapshot, full → shared  | Checksum text, full → cached | Memory per snapshot |
+| ----------------------------- | ------------------------ | ---------------------------- | ------------------- |
+| 368 objects                   | 0.69–1.1 → 0.34–0.43 ms  | 4.9–7.3 → 2.2–2.7 ms         | 301 → 92 KB         |
+| 368 objects and a 100×100 map | 1.04–1.26 → 0.64–0.95 ms | 4.3–5.5 → 1.4–2.0 ms         | 382 → 92 KB         |
+
+The whole step of a match gains little (0 to 13 %, within the noise with 8 players): collisions take most of it.
 
 ## CI runners
 

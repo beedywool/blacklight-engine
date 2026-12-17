@@ -20,7 +20,7 @@ export const ASSET_EXTENSIONS = new Set(
 );
 export const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg']);
 /** JSON imported as modules, not served as assets. */
-export const MODULE_JSON = /\.(anim|tilemap|layout|timeline)\.json$/;
+export const MODULE_JSON = /\.(anim|tilemap|layout|timeline|sequence)\.json$/;
 export const CONFIG_FILES = ['game.config.ts', 'game.config.js'];
 
 /** Project-relative path with forward slashes. */

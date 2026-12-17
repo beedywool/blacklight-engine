@@ -51,7 +51,7 @@ export default class Battle extends Scene {
 
 `static assets` entries are relative to the scene folder. An entry ending with `/` loads every file in that folder and its subfolders. An entry without extension loads every format of that file. An entry that matches nothing stops the scene with an error naming the closest file.
 
-Files directly under `assets/` are not loaded automatically, except fonts: every `.woff2`, `.woff`, `.ttf`, `.otf` and `.fnt` under `assets/` is loaded before the first scene, so text can use those families from the start. List other shared files in `static assets` of the scenes that use them. A file stays loaded once loaded: going back to a scene does not download its files again.
+Files directly under `assets/` are not loaded automatically, except fonts: every `.woff2`, `.woff`, `.ttf`, `.otf` and `.fnt` under `assets/` is loaded before the first scene, so text can use those families from the start. List other shared files in `static assets` of the scenes that use them. Files stay loaded until the game ends; images leave the graphics card with the last scene that needs them, and can leave memory too (see [Performance](./performance#images-in-memory)).
 
 While a scene loads after the first one, a thin progress bar is drawn at the bottom of the screen, and `game.events` emits `loading` with `{ scene, progress }`. `game.preload(name)` loads a scene's code and files ahead of time, so a later `goto` starts at once:
 
@@ -61,7 +61,7 @@ override create() {
 }
 ```
 
-Files can also be loaded by hand: `await this.game.assets.load(['assets/levels/level-4.json'])`.
+Files can also be loaded by hand: `await this.game.assets.load(['assets/levels/level-4.json'])`. Those stay until the game ends, images included.
 
 ## Reading loaded files
 
@@ -83,7 +83,7 @@ const waves = this.game.assets.getJson<Wave[]>(path!);
 
 ## Atlases in release builds
 
-`blacklight build` packs every PNG of the project up to 1024 × 1024 pixels into atlas pages of up to 4096 × 4096, with 2 pixels of extruded padding around each image so filtering never bleeds a neighbour in. The dev server serves files one by one. Game code does not change: keys, paths and `texture()` work the same, and grid sheets and Aseprite frames are cut from the atlas region. Larger PNGs and other image formats stay separate files. A packed image also keeps a file of its own, which is downloaded only when a screen shows it in an `<img>`: a portrait, an icon.
+`blacklight build` packs every PNG of the project up to 1024 × 1024 pixels into atlas pages of up to 4096 × 4096, with 2 pixels of extruded padding around each image so filtering never bleeds a neighbour in. The dev server serves files one by one. Game code does not change: keys, paths and `texture()` work the same, and grid sheets and Aseprite frames are cut from the atlas region. Larger PNGs and other image formats stay separate files. For large games, [`compressImages`](./performance#compressed-images) cuts the graphics memory of these pages by four. A packed image also keeps a file of its own, which is downloaded only when a screen shows it in an `<img>`: a portrait, an icon.
 
 Other files get hashed names in `dist/assets/`, so a web server can cache them forever. URLs are relative, so the build runs from any path.
 

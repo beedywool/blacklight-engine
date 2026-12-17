@@ -183,6 +183,10 @@ turns.poll();
 
 Moves are any JSON value. `submit` throws when it is not that player's turn or the move was already sent; `waitingFor()` lists who the turn waits for. A player who leaves is skipped from the turn after their last move (`null` in `moves`).
 
+## Replays and matchmaking
+
+A match can be recorded and watched again without a connection: see [Replays and clips](./replays#online-matches). To play with strangers rather than with a room code, host the [matchmaking server](./matchmaking): it ends in the same `OnlineMatch`.
+
 ## Limits
 
 - Up to 8 players per room, and spectators. Players on one machine join together (`players: 2`); the relay counts each as a slot.

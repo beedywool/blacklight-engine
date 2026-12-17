@@ -145,6 +145,7 @@ export {
   type SaveSlotMeta,
   type SaveSlots,
 } from './slots';
+export type { MatchSearchStatus, MatchSearchView } from './matchmaking';
 export {
   activeTheme,
   blacklightTheme,
@@ -513,6 +514,19 @@ export { default as PauseScreen } from './screens/PauseScreen.vue';
  * ```
  */
 export { default as SaveLoadScreen } from './screens/SaveLoadScreen.vue';
+/**
+ * Waiting screen of an online match over a search (`findMatch()` of `@blacklight/net`): time waited,
+ * players found, cancel with the button or the `back` action. Closes with `'found'`, `'cancelled'`,
+ * `'retry'` or `'failed'`; the search is cancelled when the screen goes away.
+ *
+ * @example
+ * ```ts
+ * const search = findMatch('wss://match.example.com', options);
+ * const choice = await this.ui.modal(MatchmakingScreen, { search, mode: 'Duel' });
+ * if (choice === 'found') this.goto('arena', { match: (await search.result).match });
+ * ```
+ */
+export { default as MatchmakingScreen } from './screens/MatchmakingScreen.vue';
 /**
  * Ready-made settings screen (UI-17): audio buses, video (full screen, UI scale, theme), controls
  * with rebinding, language, and accessibility. Every change applies at once and is saved.

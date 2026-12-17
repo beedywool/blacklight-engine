@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectLightQuality, pickLights } from '../src/quality';
+import { detectLightQuality, lowerQuality, pickLights } from '../src/quality';
 
 const device = { webgl: 2, gpu: '', maxTextureSize: 16384, mobile: false };
 
@@ -55,5 +55,18 @@ describe('pickLights', () => {
     const boss = light(99, 99, { priority: 1, strength: 0.1 });
     expect(pickLights([far, near, bright, boss], view, 3)).toEqual([boss, bright, near]);
     expect(pickLights([far, near], view, 0)).toEqual([]);
+  });
+});
+
+describe('lowerQuality', () => {
+  it('goes down with game.quality, to low at most', () => {
+    expect([0, 1, 2, 3].map((steps) => lowerQuality('high', steps))).toEqual([
+      'high',
+      'medium',
+      'low',
+      'low',
+    ]);
+    expect(lowerQuality('low', 2)).toBe('low');
+    expect(lowerQuality('tint', 2)).toBe('tint');
   });
 });

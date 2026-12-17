@@ -42,6 +42,7 @@ class AssetStore
   url(path: string): string | undefined
 class AudioManager
   constructor(assets: AssetStore, settings?: AudioSettings)
+  readonly ducking: Partial<Record<Exclude<Bus, "master">, boolean | DuckOptions>>
   readonly events: EventBus<AudioEvents>
   readonly history: string[]
   listener: Point
@@ -49,12 +50,24 @@ class AudioManager
   get currentMusic(): string | undefined
   get unlocked(): boolean
   attach(target?: EventTarget): void
-  music(key: string & {}, options?: Omit<PlayOptions, "bus" | "at">, preferDirs?: string[]): SoundHandle
+  duck(options?: DuckOptions): () => void
+  effect(effect: AudioEffect | undefined, fade?: number): void
+  intensity(value?: number, fade?: number): number
+  music(key: string & {}, options?: MusicOptions, preferDirs?: string[]): MusicHandle
   play(key: string & {}, options?: PlayOptions, preferDirs?: string[]): SoundHandle
   resolve(key: string & {}, preferDirs?: string[]): string[]
   setPaused(paused: boolean, options?: { ui?: boolean }): void
-  stopMusic(options?: { fade?: number }): void
+  stopMusic(options?: { fade?: number; on?: MusicCue }): void
   volume(bus: Bus, value?: number): number
+class AudioZone extends TriggerZone
+  constructor()
+  effect: AudioEffect
+  fade: number
+  priority: number
+  get active(): boolean
+  destroy(options?: DestroyOptions): void
+  restoreState(state: Record<string, Encoded>): void
+  snapshotState(): Record<string, Encoded>
 abstract class Behavior<Options extends object = object, O extends GameObject = GameObject>
   constructor(options: Options)
   enabled: boolean
@@ -109,6 +122,11 @@ class CollisionWorld
   remove(object: GameObject): void
   restore(state: CollisionState, lookup: (id: number) => GameObject | undefined): void
   step(bounds: Rect): void
+class ColorFilterControl
+  readonly events: EventBus<ColorFilterEvents>
+  get filter(): ColorFilter
+  get strength(): number
+  set(filter: ColorFilter, strength?: number): void
 class ConfigError extends Error
   constructor(issues: string[])
   readonly issues: string[]
@@ -174,6 +192,7 @@ class Game
   readonly app: Application<Renderer<HTMLCanvasElement>>
   readonly assets: AssetStore
   readonly audio: AudioManager
+  readonly colorFilter: ColorFilterControl
   readonly config: ResolvedGameConfig
   readonly events: EventBus<GameEvents>
   readonly input: InputManager
@@ -182,6 +201,7 @@ class Game
   readonly overlays: ({ pauseBelow: boolean; scene: Scene<never> })[]
   paused: boolean
   platform: Platform
+  readonly quality: Quality
   readonly random: Random
   readonly release: boolean
   safeArea: Rect
@@ -223,6 +243,7 @@ class GameObject extends Container
   game: Game
   static hitbox: HitboxSpec
   hitbox: HitboxSpec
+  holding: number
   id: number
   static objectName: string | undefined
   static objectPath: string | undefined
@@ -252,6 +273,7 @@ class GameObject extends Container
   protected currentHitbox(): HitboxSpec
   destroy(options?: DestroyOptions): void
   every(ms: number, callback: () => void): Unsubscribe
+  hold(ms: number): void
   is(what: string | string & {} | (...args: never[]) => GameObject): boolean
   isAncestorOf(other: Container): boolean
   listen<E extends object, K extends string | number | symbol>(bus: EventBus<E>, name: K, listener: (payload: E[K]) => void): Unsubscribe
@@ -380,6 +402,7 @@ class OfflineQueue<T>
 class Particles extends GameObject
   constructor()
   readonly container: ParticleContainer<IParticle>
+  effect: string | undefined
   emitting: boolean
   options: EmitterOptions
   get count(): number
@@ -387,12 +410,19 @@ class Particles extends GameObject
   configure(options: EmitterOptions): this
   create(): void
   onRestore(): void
+  play(effect: string | ParticlesFileInput): this
 class PathFollow extends Behavior<PathOptions>
   finished: boolean
   readonly name: "pathFollow"
   readonly ownsMovement: true
   target: number
   update(object: GameObject, dt: number): void
+class PathSearch
+  constructor(start: Cell, goal: Cell, blocked: (column: number, row: number) => boolean, options?: PathSearchOptions)
+  get done(): boolean
+  get explored(): number; set explored(value: number)
+  get path(): Cell[] | undefined
+  step(cells?: number): boolean
 class Patrol extends Behavior<PatrolOptions>
   direction: number
   readonly name: "patrol"
@@ -437,6 +467,10 @@ class PointerBehavior extends Behavior<PointerOptions>
   protected dragMove(_object: GameObject): void
   protected dragStart(_object: GameObject): void
   update(object: GameObject): void
+class Quality
+  get auto(): boolean; set auto(value: boolean)
+  get drawn(): Readonly<QualityLevel>
+  get level(): number; set level(value: number)
 class Random
   constructor(seed?: string | number)
   get state(): [number, number, number, number]; set state(value: [number, number, number, number])
@@ -447,6 +481,35 @@ class Random
   pick<T>(items: readonly T[]): T
   seed(seed: string | number): void
   shuffle<T>(items: readonly T[]): T[]
+class ReplayError extends Error
+  constructor(code: ReplayErrorCode, message: string)
+  readonly code: ReplayErrorCode
+class ReplayPlayer
+  readonly events: EventBus<ReplayPlayerEvents>
+  readonly game: Game
+  paused: boolean
+  readonly replay: Replay
+  scene: Scene<never>
+  seeking: boolean
+  get duration(): number
+  get marks(): readonly ReplayMark[]
+  get position(): number
+  get speed(): number; set speed(value: number)
+  get steps(): number
+  get time(): number
+  pause(): void
+  resume(): Promise<void>
+  seek(seconds: number): Promise<void>
+  seekStep(step: number): Promise<void>
+  stop(): void
+class ReplayRecorder
+  readonly playing: boolean
+  get frame(): number
+  get marks(): readonly ReplayMark[]
+  get steps(): number
+  finish(): Replay
+  mark(name: string, data?: unknown, step?: number): void
+  stop(): void
 class SaveError extends Error
   constructor(code: SaveErrorCode, message: string, slot?: string)
   readonly code: SaveErrorCode
@@ -482,6 +545,7 @@ abstract class Scene<P = void>
   static assets: string[] | undefined
   readonly cameras: Camera[]
   readonly collisions: CollisionWorld
+  static culling: boolean
   readonly disposables: Disposables
   readonly events: EventBus<SceneEvents>
   game: Game
@@ -489,6 +553,7 @@ abstract class Scene<P = void>
   readonly hosted: Scene<never>[]
   hostRect: Rect | undefined
   readonly hud: Container<ContainerChild>
+  static keepAssets: boolean
   static layers: string[]
   static layerSort: Record<string, LayerSort> | undefined
   name: string
@@ -496,6 +561,7 @@ abstract class Scene<P = void>
   static size: { height: number; width: number } | undefined
   readonly stage: Container<ContainerChild>
   steps: number
+  synced: boolean
   readonly timers: Timers
   readonly tweens: Tweens
   readonly world: Container<ContainerChild>
@@ -530,8 +596,8 @@ abstract class Scene<P = void>
   removeCamera(camera: Camera): void
   render(_alpha: number): void
   restore(snapshot: SceneSnapshot, options?: { state?: boolean }): void
-  snapshot(): SceneSnapshot
-  spawn<T extends GameObject>(Type: GameObjectClass<T> | () => T, props?: SpawnProps<T>): T; spawn(Type: string, props?: { alive?: boolean; readonly behaviors?: AnyBehavior[]; collision?: CollisionSpec; contacts?: GameObject[]; readonly disposables?: Disposables; elevation?: number; engineKeys?: ReadonlySet<string>; game?: Game; hitbox?: HitboxSpec; id?: number; input?: PlayerInput; objectName?: string; onCollide?: (other: GameObject, contact: Contact) => void; onCollideEnd?: (other: GameObject) => void; onDestroy?: () => void; onLeave?: (side: Side) => void; onRestore?: () => void; player?: number; prevElevation?: number; prevX?: number; prevY?: number; scene?: Scene<never>; sortOffset?: number; readonly tags?: Set<string>; readonly timers?: Timers; readonly velocity?: { x: number; y: number }; x?: number; y?: number } & { layer?: string; position?: { x: number; y: number }; scale?: number | { x: number; y: number } } & Record<string, unknown>): GameObject
+  snapshot(previous?: SceneSnapshot): SceneSnapshot
+  spawn<T extends GameObject>(Type: GameObjectClass<T> | () => T, props?: SpawnProps<T>): T; spawn(Type: string, props?: { alive?: boolean; readonly behaviors?: AnyBehavior[]; collision?: CollisionSpec; contacts?: GameObject[]; readonly disposables?: Disposables; elevation?: number; engineKeys?: ReadonlySet<string>; game?: Game; hitbox?: HitboxSpec; holding?: number; id?: number; input?: PlayerInput; objectName?: string; onCollide?: (other: GameObject, contact: Contact) => void; onCollideEnd?: (other: GameObject) => void; onDestroy?: () => void; onLeave?: (side: Side) => void; onRestore?: () => void; player?: number; prevElevation?: number; prevX?: number; prevY?: number; scene?: Scene<never>; sortOffset?: number; readonly tags?: Set<string>; readonly timers?: Timers; readonly velocity?: { x: number; y: number }; x?: number; y?: number } & { layer?: string; position?: { x: number; y: number }; scale?: number | { x: number; y: number } } & Record<string, unknown>): GameObject
   spawnMany<T extends GameObject>(Type: GameObjectClass<T> | () => T, count: number, props: (index: number) => SpawnProps<T>): T[]
   tween(target: object, to: Record<string, number>, options?: TweenOptions): Tween
   update(): void
@@ -550,7 +616,7 @@ class Settings
 class SheetCache
   constructor(assets: AssetStore)
   get(type: typeof GameObject & SpriteSource): LoadedSheet | undefined
-  preload(type: typeof GameObject & SpriteSource): Promise<void>
+  preload(type: typeof GameObject & SpriteSource, holder?: object): Promise<void>
 class SineWave extends Behavior<SineOptions>
   readonly name: "sineWave"
   update(object: GameObject, dt: number): void
@@ -793,7 +859,14 @@ interface AsepriteJson
   meta: { frameTags?: ({ direction?: string; from: number; name: string; repeat?: string | number; to: number })[]; image?: string; slices?: ({ keys: AsepriteSliceKey[]; name: string })[] }
 interface AssetManifest
   atlases?: Record<string, { frame: [number, number, number, number]; url: string }>
+  compressed?: { files: Record<string, CompressedFile>; transcoder: CompressedDecoder }
   files: Record<string, string>
+interface AudioEffect
+  buses?: ("ui" | "music" | "sfx" | "voice")[]
+  highpass?: number
+  lowpass?: number
+  reverb?: number
+  room?: number
 interface BounceOptions
   angle?: number
   edges?: boolean
@@ -808,6 +881,18 @@ interface BulletOptions
 interface Cell
   column: number
   row: number
+interface Clip
+  blob: Blob
+  duration: number
+  extension: "mp4" | "webm"
+interface ClipOptions
+  audio?: boolean
+  bitrate?: number
+  fps?: number
+  seconds?: number
+interface ClipRecorder
+  stop(): void
+  take(): Promise<Clip | undefined>
 interface CloudOptions
   conflict?: "newest" | (conflict: SaveConflict) => ConflictChoice | Promise<ConflictChoice>
 interface CloudSaveEntry
@@ -830,6 +915,18 @@ interface CollisionSpec
 interface CollisionState
   readonly contacts: readonly (readonly [number, number, Penetration])[]
   readonly outside: readonly (readonly [number, Side])[]
+interface ColorFilterEvents
+  change: { filter: ColorFilter; strength: number }
+interface ColorPoint
+  at: number
+  color: string | number
+interface CompressedDecoder
+  js: string
+  wasm: string
+interface CompressedFile
+  height: number
+  url: string
+  width: number
 interface Contact
   other: GameObject
   penetration: Penetration
@@ -848,6 +945,9 @@ interface CspSources
   frame?: string[]
   img?: string[]
   media?: string[]
+interface CurvePoint
+  at: number
+  value: number
 interface DirectionsOptions
   acceleration?: number
   actions?: DirectionActions
@@ -864,19 +964,32 @@ interface DragDropOptions
   onDrop?: (object: GameObject, target: GameObject | undefined) => void
   snap?: number | Point[]
   snapRadius?: number
+interface DuckOptions
+  attack?: number
+  buses?: ("ui" | "music" | "sfx" | "voice")[]
+  release?: number
+  to?: number
 interface EmitterOptions
   additive?: boolean
+  align?: boolean
   alpha?: [number, number]
+  alphaCurve?: CurvePoint[]
   angle?: Range
   area?: number | { height: number; width: number }
+  burst?: number
+  colors?: ColorPoint[]
   emitting?: boolean
   gravity?: { x: number; y: number }
   lifetime?: Range
   max?: number
   rate?: number
+  rotation?: Range
   scale?: [number, number]
+  scaleCurve?: CurvePoint[]
+  shape?: ParticleShape
   speed?: Range
   spin?: Range
+  stretch?: number
   texture?: string & {}
   tint?: number | [number, number]
 interface FadeOptions
@@ -900,8 +1013,10 @@ interface FrameOverride
   hitbox?: HitboxSpec
   pivot?: Point
 interface GameConfig
+  compressImages?: boolean
   discord?: DiscordConfig
   entry: string
+  freeImages?: boolean
   id: string
   input?: InputConfig
   locales?: { default?: string; fallback?: string }
@@ -909,6 +1024,7 @@ interface GameConfig
   modules?: Partial<Record<string, object>>
   name: string
   pauseOnBlur?: boolean
+  quality?: "auto" | "full"
   resolution: ResolutionConfig
   save?: SaveConfig
   security?: false | SecurityConfig
@@ -922,6 +1038,7 @@ interface GameEvents
   frame: { deltaMS: number }
   loading: { progress: number; scene: string }
   pause: void
+  quality: { level: number }
   resize: { viewport: Viewport }
   resume: void
   scene: { name: string }
@@ -946,6 +1063,12 @@ interface GridSpec
   height: number
   spacing: number
   width: number
+interface ImportLdtkOptions
+  images?: Record<string, string & {}>
+  jumpThru?: string[]
+  level?: string
+  levels?: Record<string, LdtkLevel>
+  solid?: string[]
 interface ImportTiledOptions
   images?: Record<string, string & {}>
   tilesets?: Record<string, TiledTileset>
@@ -984,6 +1107,75 @@ interface LayoutObject
   type: string | string & {}
   x: number
   y: number
+interface LdtkEntity
+  __identifier: string
+  __pivot?: number[]
+  fieldInstances?: LdtkField[]
+  height: number
+  iid: string
+  px: number[]
+  width: number
+interface LdtkField
+  __identifier: string
+  __type: string
+  __value?: unknown
+interface LdtkLayer
+  __cHei: number
+  __cWid: number
+  __gridSize: number
+  __identifier: string
+  __opacity?: number
+  __pxTotalOffsetX?: number
+  __pxTotalOffsetY?: number
+  __tilesetDefUid?: number | null
+  __type: string
+  autoLayerTiles?: LdtkTile[]
+  entityInstances?: LdtkEntity[]
+  gridTiles?: LdtkTile[]
+  intGridCsv?: number[]
+  layerDefUid: number
+  visible?: boolean
+interface LdtkLevel
+  __bgColor?: string
+  externalRelPath?: string | null
+  fieldInstances?: LdtkField[]
+  identifier: string
+  iid: string
+  layerInstances?: LdtkLayer[] | null
+  pxHei: number
+  pxWid: number
+  worldDepth?: number
+  worldX: number
+  worldY: number
+interface LdtkLevelInfo
+  depth: number
+  height: number
+  name: string
+  properties: MapProperties
+  width: number
+  x: number
+  y: number
+interface LdtkProject
+  defs: { layers: ({ intGridValues?: ({ identifier?: string | null; value: number })[]; uid: number })[]; tilesets: LdtkTileset[] }
+  jsonVersion?: string
+  levels: LdtkLevel[]
+  worlds?: ({ identifier: string; levels: LdtkLevel[] })[]
+interface LdtkTile
+  a?: number
+  f?: number
+  px: number[]
+  t: number
+interface LdtkTileset
+  __cHei: number
+  __cWid: number
+  customData?: ({ data: string; tileId: number })[]
+  enumTags?: ({ enumValueId: string; tileIds: number[] })[]
+  identifier: string
+  padding?: number
+  relPath?: string | null
+  spacing?: number
+  tileGridSize: number
+  uid: number
 interface LoadedSheet
   animations: Map<string, ResolvedAnimation>
   defaultAnimation: string | undefined
@@ -1083,6 +1275,22 @@ interface MoveResult
   blockedX: boolean
   blockedY: boolean
   touched: GameObject[]
+interface MusicHandle extends SoundHandle
+  readonly intensity: number
+  setIntensity(intensity: number, fade?: number): void
+interface MusicLayer
+  from?: number
+  key: string & {}
+  to?: number
+  volume?: number | (intensity: number) => number
+interface MusicOptions extends Omit<PlayOptions, "bus" | "at">
+  beatsPerBar?: number
+  bpm?: number
+  firstBeat?: number
+  intensity?: number
+  layers?: (string & {} | MusicLayer)[]
+  on?: MusicCue
+  sync?: boolean
 interface NetworkEvents
   offline: void
   online: void
@@ -1092,7 +1300,7 @@ interface ObjectRegistry
 interface ObjectSnapshot
   animation?: AnimatorState
   behaviors: ({ data: Record<string, Encoded>; enabled: boolean })[]
-  core: { alpha: number; collision: unknown; elevation?: number; hitbox: unknown; player: number; rotation: number; scaleX: number; scaleY: number; sortOffset?: number | null; tags: string[]; visible: boolean; vx: number; vy: number; x: number; y: number; zIndex: number }
+  core: { alpha: number; collision: unknown; elevation?: number; hitbox: unknown; holding?: number; player: number; rotation: number; scaleX: number; scaleY: number; sortOffset?: number | null; tags: string[]; visible: boolean; vx: number; vy: number; x: number; y: number; zIndex: number }
   data: Record<string, Encoded>
   id: number
   layer: string | undefined
@@ -1104,6 +1312,8 @@ interface PadState
   buttons: number[]
   id: string
   index: number
+interface ParticlesFile extends EmitterOptions
+  $schema?: string
 interface PathOptions
   mode?: "once" | "loop" | "pingpong"
   onComplete?: (object: GameObject) => void
@@ -1161,6 +1371,7 @@ interface PlatformFiles
 interface PlayOptions
   at?: Point
   bus?: "ui" | "music" | "sfx" | "voice"
+  duck?: boolean | DuckOptions
   fade?: number
   loop?: boolean
   loopEnd?: number
@@ -1168,6 +1379,10 @@ interface PlayOptions
   range?: number
   rate?: number
   volume?: number
+interface PlayReplayOptions
+  compatible?: readonly string[]
+  paused?: boolean
+  speed?: number
 interface Point
   x: number
   y: number
@@ -1185,6 +1400,10 @@ interface PointerState extends Point
   type: "mouse" | "touch" | "pen"
 interface ProtectedValue
   verify(): boolean
+interface QualityLevel
+  lights: number
+  particles: number
+  resolution: number
 interface QueueEvents<T>
   drained: void
   failed: { attempts: number; error: unknown; item: T; willRetry: boolean }
@@ -1198,12 +1417,45 @@ interface RaycastHit
   distance: number
   object: GameObject | undefined
   point: Point
+interface RecordReplayOptions
+  checkEvery?: number
+  params?: unknown
+  pointer?: boolean
 interface Rect
   height: number
   width: number
   x: number
   y: number
 interface Register
+interface Replay
+  actions: string[]
+  checks: ([step: number, checksum: number])[]
+  format: 1
+  frames: ReplayFrame[]
+  game: string
+  gameRandom: [number, number, number, number]
+  kind: "blacklight-replay"
+  marks: ReplayMark[]
+  params?: unknown
+  random: [number, number, number, number]
+  runs: number[]
+  scene: string
+  settings?: Record<string, number>
+  state: Record<string, StateValue>
+  steps: number
+  tickRate: number
+  version: string
+interface ReplayFrame
+  a?: ([player: number, action: number, value: number, flags: number])[]
+  p?: [x: number, y: number, flags: number, type: number]
+  t?: ([id: number, x: number, y: number])[]
+interface ReplayMark
+  data?: unknown
+  name: string
+  step: number
+interface ReplayPlayerEvents
+  diverged: { step: number }
+  end: void
 interface ResolutionConfig
   height: number
   mode?: ResolutionMode
@@ -1219,7 +1471,7 @@ interface ResolvedAnimation
   next?: string
   overrides: Map<number, FrameOverride>
   pivot?: Point
-interface ResolvedGameConfig extends Required<Omit<GameConfig, "resolution" | "input" | "seed" | "ui" | "modules" | "mobile" | "locales" | DesktopKeys>>, Pick<GameConfig, "input" | "seed" | "ui" | "modules" | "mobile" | "locales" | DesktopKeys>
+interface ResolvedGameConfig extends Required<Omit<GameConfig, "resolution" | "input" | "seed" | "quality" | "freeImages" | "compressImages" | "ui" | "modules" | "mobile" | "locales" | DesktopKeys>>, Pick<GameConfig, "input" | "seed" | "quality" | "freeImages" | "compressImages" | "ui" | "modules" | "mobile" | "locales" | DesktopKeys>
   resolution: Required<ResolutionConfig>
 interface ResolvedSaveConfig
   autosave: { interval: number; onSceneChange: boolean }
@@ -1237,6 +1489,7 @@ interface ResolvedSecurity
   fuses: boolean
   obfuscate: false | ObfuscationLevel
   onTamper: "restore" | "quit"
+  popups: string[]
   protect: string[]
   webview: boolean
 interface SaveCodec
@@ -1300,9 +1553,10 @@ interface SaveSlotInfo
   status: "version" | "missing" | "corrupted" | "tampered" | "ok"
   version?: number
 interface SceneAudio
-  music(key: string & {}, options?: Omit<PlayOptions, "bus" | "at">): SoundHandle
+  intensity(value?: number, fade?: number): number
+  music(key: string & {}, options?: MusicOptions): MusicHandle
   play(key: string & {}, options?: PlayOptions): SoundHandle
-  stopMusic(options?: { fade?: number }): void
+  stopMusic(options?: { fade?: number; on?: MusicCue }): void
 interface SceneEvents extends EventMap
   [key: string]: unknown
   water-enter: WaterEvent
@@ -1355,6 +1609,7 @@ interface SecurityConfig
   fuses?: boolean
   obfuscate?: boolean | ObfuscationLevel
   onTamper?: "restore" | "quit"
+  popups?: string[]
   protect?: string[]
   webview?: boolean
 interface SecurityHost
@@ -1643,6 +1898,9 @@ type AssetLoader = (path: string, url: string, assets: AssetStore) => Promise<un
 type BehaviorSpec = () => AnyBehavior
 type Binding = string
 type Bus = "master" | "music" | "sfx" | "voice" | "ui"
+type ColorDeficiency = "protanopia" | "deuteranopia" | "tritanopia"
+type ColorFilter = "none" | ColorDeficiency | "grayscale"
+type ColorMatrix = [number, number, number, number, number, number, number, number, number]
 type ConflictChoice = "local" | "remote"
 type CounterKey<Values extends object> = { [K in keyof Values & string]: Extract<Values[K], number> extends never ? never : K }[keyof Values & string]
 type Device = "keyboard" | "mouse" | "touch" | "gamepad"
@@ -1663,14 +1921,19 @@ type ModuleConfigInput<D> = D extends ModuleDefinition<string, unknown, unknown,
 type ModuleConfigOf<Exports, N extends string> = { [K in keyof Exports]: Exports[K] extends ModuleDefinition<N, unknown, unknown, unknown, readonly PlatformName[]> ? ModuleConfigInput<Exports[K]> : never }[keyof Exports]
 type ModuleNetwork = Pick<Network, "online" | "connected" | "on" | "reportFailure" | "reportSuccess" | "flushAll" | "queue">
 type ModulesConfig = Register extends { moduleConfigs: infer M } ? { [K in keyof M]: M[K] } : Record<string, object>
+type MusicCue = "now" | "beat" | "bar" | "end"
 type NativeApi<D> = D extends { readonly functions: infer F } ? { [K in keyof F]: F[K] extends { run(context: never, ...args: A): R } ? (...args: A) => Promise<Awaited<R>> : never } : never
 type ObfuscationLevel = "low" | "medium" | "high"
 type ObjectLoader = () => Promise<{ default: GameObjectClass }>
 type ObjectName = Registered<"objects", string>
 type PadButton = typeof PAD_BUTTONS[number]
+type ParticleKey = Registered<"particles", string>
+type ParticlesFileInput = { [K in keyof ParticlesFile]: K extends "shape" ? string : NonNullable<ParticlesFile[K]> extends Range ? number | number[] : NonNullable<ParticlesFile[K]> extends [number, number] ? number[] : K extends "tint" ? number | number[] : ParticlesFile[K] }
+type ParticleShape = "circle" | "soft" | "square" | "star"
 type PlatformerState = "idle" | "run" | "jump" | "fall"
 type PlatformName = "web" | "desktop" | "android" | "ios"
 type Projection = "orthogonal" | "isometric" | "staggered"
+type ReplayErrorCode = "invalid" | "format" | "game" | "version" | "tick-rate" | "scene" | "not-recorded" | "incomplete"
 type ResolutionMode = "extend" | "letterbox"
 type SaveErrorCode = "missing" | "corrupted" | "tampered" | "version" | "password" | "invalid-slot"
 type SaveMigration = (data: Record<string, unknown>) => Record<string, unknown>
@@ -1695,13 +1958,18 @@ const DEFAULT_OBFUSCATION: ObfuscationLevel
 const DEG: number
 const DMath: DeterministicMath
 const PAD_BUTTONS: readonly ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS", "Up", "Down", "Left", "Right", "Home"]
+const QUALITY_LEVELS: readonly [Readonly<QualityLevel>, Readonly<QualityLevel>, Readonly<QualityLevel>, Readonly<QualityLevel>]
 function angleDelta(from: number, to: number): number
+function applyColorMatrix(target: HTMLElement, matrix: ColorMatrix | null, options?: { id?: string; linear?: boolean }): void
 function approach(from: number, to: number, step: number): number
 function assetKey(path: string): string
 function bindingLabel(binding: string): string
 function boundsOf(object: GameObject): Rect
 function clamp(value: number, min: number, max: number): number
+function clipSupported(): boolean
 function collide(a: WorldShape, b: WorldShape): Penetration | undefined
+function colorFilterMatrix(filter: ColorFilter, strength?: number): ColorMatrix
+function colorSimulationMatrix(deficiency: ColorDeficiency | "achromatopsia", severity?: number): ColorMatrix
 function computeViewport(screenWidth: number, screenHeight: number, resolution: Required<ResolutionConfig>): Viewport
 function contentSecurityPolicy(sources?: CspSources): string
 function createGame(config: GameConfig, options: CreateGameOptions): Promise<Game>
@@ -1719,28 +1987,38 @@ function findPath(start: Cell, goal: Cell, blocked: (column: number, row: number
 function findReachable(start: Cell, budget: number, blocked: (column: number, row: number) => boolean, options?: PathSearchOptions): (Cell & { cost: number })[]
 function gridSheet(spec: GridSpec, imageWidth: number, imageHeight: number): Sheet
 function hitTest(object: GameObject, point: Point): boolean
+function importLdtk(project: LdtkProject, options?: ImportLdtkOptions): TilemapFile
 function importTiled(map: TiledMapFile, options?: ImportTiledOptions): TilemapFile
 function isModuleDefinition(value: unknown): value is AnyModuleDefinition
 function isNetworkError(error: unknown): boolean
+function ldtkLevels(project: LdtkProject): LdtkLevelInfo[]
 function lerp(from: number, to: number, t: number): number
 function loadLayout(scene: Scene<never>, layout: SceneLayout): GameObject[]
 function loadTilemap(scene: Scene<never>, file: TilemapFile, options?: LoadTilemapOptions): LoadedTilemap
 function nativeModule<D>(platform: Platform, name: string): NativeApi<D>
 function objectsFromGlob(modules: Record<string, () => Promise<unknown>>): ObjectRegistry
+function paintTerrain(grid: TileGrid, tiles: ArrayLike<number>, terrain: TerrainRule, firstTile: number, cells: Iterable<number>, on?: boolean): Map<number, number>
 function parseAseprite(json: AsepriteJson): Sheet
 function parseBinding(binding: string): ParsedBinding
 function parseGridName(file: string): GridSpec | undefined
+function parseReplay(source: string | object): Replay
 function pascalCase(folder: string): string
 function pickModule(exports: Record<string, unknown>, name: string, from: string): AnyModuleDefinition
+function playReplay(game: Game, replay: Replay, options?: PlayReplayOptions): Promise<ReplayPlayer>
 function pointerFor(object: GameObject): Point & { down: boolean; pressed: boolean; released: boolean }
 function protect(target: object, key: string, report: TamperReport): ProtectedValue
 function readTile(value: number): { flip: TileFlip; tile: number }
+function recordClips(game: Game, options?: ClipOptions): ClipRecorder
+function recorderOf(scene: Scene<never>): ReplayRecorder | undefined
+function recordReplay(scene: Scene<never>, options?: RecordReplayOptions): ReplayRecorder
 function rectsOverlap(a: Rect, b: Rect): boolean
+function registerParticles(files: Record<string, ParticlesFileInput>): void
 function resolveAnimations(file: AnimationFile, sheet: Sheet): Map<string, ResolvedAnimation>
 function resolveConfig(input: unknown): ResolvedGameConfig
 function resolveProjectPath(path: string, baseDir?: string): string
 function resolveSaveConfig(save: SaveConfig | undefined, release: boolean): ResolvedSaveConfig
 function resolveSecurity(security: boolean | SecurityConfig | undefined, release: boolean, modules?: unknown): ResolvedSecurity
+function saveFile(blob: Blob, name: string): Promise<void>
 function scenesFromGlob(modules: Record<string, () => Promise<unknown>>): Record<string, SceneLoader>
 function screenSlots(save: SaveManager, options?: ScreenSlotsOptions): ScreenSlots
 function shapeBounds(shape: WorldShape): Rect
@@ -1791,6 +2069,13 @@ export WindowConfig = @blacklight/core: WindowConfig
 
 ## @blacklight/core/debug
 
+class Profiler
+  readonly capacity: number
+  get info(): ProfileInfo
+  get running(): boolean
+  read(since?: number): ProfileData
+  stop(): void
+  summary(): ProfileSummary[]
 interface DebugEvent
   client: string
   data?: unknown
@@ -1837,10 +2122,47 @@ interface HotUpdate
   name: string
   path: string
   scene?: string
+interface ProfileData extends ProfileInfo
+  dropped: number
+  entries: ProfileEntry[]
+  frames: ProfileFrame[]
+  warnings: ProfileWarning[]
+interface ProfileEntry
+  id: number
+  kind: ProfileKind
+  name: string
+  scene?: string
+  source?: string
+interface ProfileFrame
+  at: number
+  culled: number
+  drawCalls: number
+  index: number
+  interval: number
+  objects: number
+  steps: number
+  times: ([id: number, ms: number, calls: number])[]
+  work: number
+interface ProfileInfo
+  game: string
+  running: boolean
+  session: string
+  step: number
+interface ProfileSummary extends ProfileEntry
+  calls: number
+  ms: number
+interface ProfileWarning
+  code: "too-many-lights" | "tilemap-redrawn" | "objects-never-destroyed"
+  fix: string
+  message: string
+  scene?: string
+  since: number
+  source?: string
 type DebugMessage = DebugRequest | DebugResponse | DebugEvent
 type DebugMethod = (params: Record<string, unknown>) => unknown
 type HotResult = "replaced" | "patched" | "stored" | "reload"
 type PreviewGoto = (name: SceneName, params?: unknown, options?: GotoOptions) => Promise<void>
+type ProfileKind = "scene" | "object" | "behavior" | "effect" | "render" | "engine"
 const DEBUG_EVENT: "blacklight:debug"
 function hotReplaceObject(game: Game, update: { name: string; path: string; scene?: string }, next: typeof GameObject): Promise<HotResult>
 function hotReplaceScene(game: Game, name: string, next: typeof Scene): Promise<HotResult>
@@ -1850,6 +2172,7 @@ function installHotReload(game: Game): () => void
 function lockScene(game: Game): PreviewGoto
 function patchClass(previous: Constructor, next: Constructor): void
 function sceneLocked(game: Game): boolean
+function startProfiler(game: Game, options?: { capacity?: number }): Profiler
 
 ## @blacklight/core/schema
 
@@ -1945,7 +2268,7 @@ class LocalizedText extends Text
   restoreState(state: Record<string, unknown>): void
   snapshotState(): { key: string; text: string; values: MessageValues }
 class Timeline
-  constructor(game: Game | undefined, clock?: "ui" | "game")
+  constructor(game: Game | undefined, clock?: "game" | "ui")
   speed: number
   get duration(): number
   get playing(): boolean
@@ -1993,8 +2316,11 @@ class UiStack implements SceneUi
   replace<R = unknown>(screen: ScreenRef, props?: Record<string, unknown>, options?: ScreenOptions): ScreenHandle<R>
 interface AccessibilitySettings
   colorFilter: ColorFilter
+  colorFilterStrength: number
   contrast: "high" | "normal"
+  hitStop: number
   reducedMotion: "on" | "off" | "system"
+  screenShake: number
   subtitleBackground: number
   subtitles: boolean
   subtitleSize: number
@@ -2093,6 +2419,21 @@ interface FxOverlay
 interface Glyph
   src?: string
   text: string
+interface MatchSearchStatus
+  accepted?: boolean
+  arrived: number
+  bots?: number
+  error?: { code: string; message: string; wait?: number }
+  left?: number
+  phase: "done" | "failed" | "connecting" | "searching" | "accepting" | "joining"
+  players: number
+  waited: number
+  waiting: number
+interface MatchSearchView
+  readonly events: { on(name: "status", listener: (status: MatchSearchStatus) => void): Unsubscribe }
+  readonly status: MatchSearchStatus
+  accept?(): void
+  cancel(): void
 interface Messages
   [key: string]: string | Messages | PluralForms
 interface NavigateDetail
@@ -2116,7 +2457,7 @@ interface RunStyle
   amplitude?: number
   bold?: boolean
   color?: string
-  effect?: "shake" | "wave"
+  effect?: "wave" | "shake"
   italic?: boolean
   size?: string
   speed: number
@@ -2213,7 +2554,6 @@ interface UseScreenOptions
   enter?: string
   leave?: string
   onBack?: () => boolean | void
-type ColorFilter = "none" | "protanopia" | "deuteranopia" | "tritanopia" | "grayscale"
 type Direction = "up" | "down" | "left" | "right" | "upleft" | "upright" | "downleft" | "downright"
 type FocusSound = "move" | "confirm" | "back" | "error"
 type FxName = "glitch" | "halftone" | "blur" | "chromatic" | "distort"
@@ -2251,6 +2591,7 @@ const InputPrompt: typeof __VLS_export
 const InventoryGrid: typeof __VLS_export
 const kenneyPack: PromptPack
 const Mask: typeof __VLS_export
+const MatchmakingScreen: typeof __VLS_export
 const MenuList: typeof __VLS_export
 const NineSlice: typeof __VLS_export
 const PauseScreen: typeof __VLS_export
@@ -2278,7 +2619,6 @@ const WorldAnchor: typeof __VLS_export
 function applyTimeline(timeline: Timeline, json: TimelineJson, options?: { root?: Element }): Timeline
 function bindingForDevice(bindings: readonly string[], device: Device): string | undefined
 function captureThumbnail(game: Pick<Game, "app" | "world">, width?: number): Promise<string | undefined>
-function colorFilterMatrix(filter: ColorFilter): Matrix3
 function colorValue(value: string): string
 function coverTransition(host: HTMLElement, name: string, options?: { color?: string; duration?: number }): Transition
 function createFxFilter(name: FxName): FxFilter
@@ -2332,7 +2672,7 @@ function useGame(): Game
 function useI18n(): I18n
 function useInputDevice(player?: number): { device: Ref<Device>; family: ComputedRef<PadFamily> }
 function useScreen(options?: UseScreenOptions): { close: (result?: unknown) => void; entry: ScreenEntry; isTop: ComputedRef<boolean>; scene: Scene<never> | null }
-function useTimeline(clock?: "ui" | "game"): Timeline
+function useTimeline(clock?: "game" | "ui"): Timeline
 function useToast(): (message: string, options?: { duration?: number; kind?: "error" | "info" | "success" }) => void
 function useUi(): UiStack
 function useUiRuntime(): UiRuntime
@@ -2341,6 +2681,8 @@ function visibleArea(game: Pick<Game, "viewport" | "config">): { height: number;
 function visibleCount(times: number[], elapsed: number): number
 function worldToUi(game: Pick<Game, "world" | "viewport" | "config">, target: WorldTarget, options?: { margin?: number; offset?: Point }): UiPosition
 function wrapTarget<T>(from: Box, candidates: ({ box: Box; item: T })[], direction: Direction): T | undefined
+export ColorFilter = @blacklight/core: ColorFilter
+export colorFilterMatrix = @blacklight/core: colorFilterMatrix
 
 ## @blacklight/ui/inspector
 
@@ -2745,6 +3087,7 @@ interface LightingStats
   edges: number
   lights: number
   shadowed: number
+  skipped: number
   views: number
 interface LightPoint
   x: number
@@ -2765,6 +3108,729 @@ function lighting(scene: Scene<never> | Scene<unknown>): Lighting
 function normalMap(options: NormalMapOptions): BehaviorSpec
 function setCastsShadow(object: GameObject, casts: boolean): void
 function visibilityPolygon(edges: Iterable<Edge>, x: number, y: number, radius: number): LightPoint[]
+
+## @blacklight/sequencer
+
+class SequencePlayer extends GameObject
+  constructor()
+  static objectName: string
+  get done(): boolean
+  get duration(): number
+  get finished(): Promise<SequenceEnd>
+  get paused(): boolean
+  get sequence(): string | undefined
+  get time(): number
+  onDestroy(): void
+  onRestore(): void
+  pause(): void
+  resume(): void
+  skip(): void
+  stop(): void
+interface SequenceAnimated
+  play(name: string, options?: { restart?: boolean; speed?: number }): unknown
+interface SequenceAnimationClip extends SequenceSpan
+  play: string
+  speed?: number
+  then?: string
+interface SequenceAnimationTrack extends SequenceTrackBase
+  clips: SequenceAnimationClip[]
+  target: string
+  type: "animation"
+interface SequenceCameraClip extends SequenceSpan
+  duration: number
+  follow?: string
+  lerp?: number
+  shake?: number
+interface SequenceCameraTrack extends SequenceTrackBase
+  after?: "return" | "stay"
+  clips?: SequenceCameraClip[]
+  properties?: SequenceProperties
+  type: "camera"
+interface SequenceDialogue
+  show(line: SequenceLine, scene: Scene<never>): SequenceLineHandle
+interface SequenceDialogueClip extends SequenceSpan
+  duration: number
+  portrait?: string
+  speaker?: string
+  text: string
+  voice?: string
+  wait?: boolean
+interface SequenceDialogueTrack extends SequenceTrackBase
+  clips: SequenceDialogueClip[]
+  type: "dialogue"
+interface SequenceFadeTrack extends SequenceTrackBase
+  color?: string
+  keys: SequenceKey[]
+  type: "fade"
+interface SequenceFile
+  $schema?: string
+  duration?: number
+  scene?: string
+  tracks: SequenceTrack[]
+interface SequenceInput
+  duration?: number
+  tracks: readonly object[]
+interface SequenceKey
+  at: number
+  ease?: SequenceEase
+  value?: SequenceValue
+interface SequenceLine
+  portrait?: string
+  speaker?: string
+  text: string
+interface SequenceLineHandle
+  readonly read: boolean
+  close(): void
+interface SequenceMarkerEvent
+  data: Record<string, SequenceValue>
+  name: string
+  player: SequencePlayer
+  scene: Scene<never>
+  skipping: boolean
+interface SequenceMarkerKey
+  at: number
+  call: string
+  data?: Record<string, SequenceValue>
+interface SequenceMarkerTrack extends SequenceTrackBase
+  markers: SequenceMarkerKey[]
+  type: "marker"
+interface SequenceMusicClip
+  at: number
+  fade?: number
+  music: string | null
+  volume?: number
+interface SequenceMusicTrack extends SequenceTrackBase
+  clips: SequenceMusicClip[]
+  type: "music"
+interface SequenceObjectTrack extends SequenceTrackBase
+  properties: SequenceProperties
+  takeControl?: boolean
+  target: string
+  type: "object" | "light"
+interface SequenceOptions<N = string> extends SequenceSetup<N>
+  from?: number
+  onEnd?: (end: SequenceEnd) => void
+  skipWith?: string
+interface SequenceRegister
+interface SequenceSetup<N = string>
+  dialogue?: SequenceDialogue
+  markers?: Partial<Record<Names<N, "markers">, SequenceMarker>>
+  objects?: Partial<Record<Names<N, "objects">, GameObject>>
+interface SequenceSoundClip extends SequenceSpan
+  bus?: "ui" | "sfx" | "voice"
+  fade?: number
+  loop?: boolean
+  rate?: number
+  sound: string
+  volume?: number
+interface SequenceSoundTrack extends SequenceTrackBase
+  clips: SequenceSoundClip[]
+  type: "sound"
+interface SequenceSpan
+  at: number
+  duration?: number
+interface SequenceTrackBase
+  name?: string
+  off?: boolean
+type SequenceEase = "linear" | "easeIn" | "easeOut" | "easeInOut" | "backIn" | "backOut" | "backInOut" | "circIn" | "circOut" | "circInOut" | "anticipate" | "hold" | [number, number, number, number]
+type SequenceEnd = "ended" | "skipped" | "stopped"
+type SequenceMarker = (event: SequenceMarkerEvent) => void
+type SequenceMarkers<N> = Names<N, "markers">
+type SequenceName = keyof SequenceRegister extends never ? string : keyof SequenceRegister
+type SequenceObjects<N> = Names<N, "objects">
+type SequenceProperties = Record<string, SequenceKey[]>
+type SequenceTrack = SequenceCameraTrack | SequenceObjectTrack | SequenceAnimationTrack | SequenceSoundTrack | SequenceMusicTrack | SequenceDialogueTrack | SequenceFadeTrack | SequenceMarkerTrack
+type SequenceValue = number | string | boolean
+function clearFade(scene: Scene<never>): void
+function easeAt(ease: SequenceEase | undefined, t: number): number
+function keysAt(keys: readonly SequenceKey[], time: number, start?: SequenceValue): SequenceValue | undefined
+function parseSequence(json: unknown): SequenceFile
+function playSequence<const N extends string | SequenceFile | SequenceInput>(scene: Scene<never>, sequence: N, options?: SequenceOptions<N>): SequencePlayer
+function registerSequences(sequences: Record<string, SequenceFile | SequenceInput>): void
+function sequenceDuration(file: SequenceFile | SequenceInput): number
+function sequencesOf(scene: Scene<never>): SequencePlayer[]
+function setupSequencer(setup: SequenceSetup): void
+function setupSequencer(scene: Scene<never>, setup: SequenceSetup): void
+
+## @blacklight/sequencer/ui
+
+type SequenceSpeakers = Record<string, string | { color?: string; name: string }>
+const sequenceDialogue: SequenceDialogue
+function createSequenceDialogue(options?: { portrait?: (character: string, expression: string) => string | undefined; speakers?: SequenceSpeakers }): SequenceDialogue
+
+## @blacklight/sequencer/preview
+
+interface PreviewInfo
+  duration: number
+  markers: string[]
+  objects: PreviewObject[]
+  places: Record<string, PreviewPlace>
+  playing: boolean
+  problems: string[]
+  scene: string
+  time: number
+  values: Record<string, Record<string, SequenceValue>>
+interface PreviewObject
+  animations: string[]
+  name: string
+  properties: Record<string, SequenceValue>
+  type: string
+interface PreviewPlace
+  x: number
+  y: number
+function sequencePreview(game: Game): Record<string, DebugMethod>
+
+## @blacklight/action
+
+class Combat
+  readonly scene: Scene<never>
+  get active(): GameObject[]
+  get hitStop(): number; set hitStop(value: number)
+  get shake(): number; set shake(value: number)
+  shakeCamera(intensity: number, duration?: number): void
+class Fighter<A extends string = string> extends Behavior<FighterOptions<A>>
+  constructor(options: FighterOptions<A>)
+  angle: number
+  attacking: A | null
+  combo: number
+  defeated: boolean
+  frame: number
+  health: number
+  maxHealth: number
+  readonly name: "fighter"
+  team: string | null
+  get busy(): boolean
+  get facesLeft(): boolean
+  get hitboxes(): WorldShape[]
+  get input(): PlayerInput
+  get locked(): boolean
+  get stunned(): boolean
+  get vulnerable(): boolean
+  attach(object: GameObject): void
+  attack(name: A, options?: { angle?: number }): boolean
+  canAttack(name: A): boolean
+  cancel(): void
+  canHit(other: Fighter): boolean
+  detach(object: GameObject): void
+  face(to: number | Point): void
+  hurt(effect: HitEffect, from?: Point): boolean
+  protect(ms: number): void
+  revive(health?: number): void
+  shoot(type: ShotClass, options?: Omit<ShootOptions, "from" | "team">): GameObject[]
+  update(object: GameObject, dt: number): void
+class Projectile extends Behavior<ProjectileOptions>
+  active: boolean
+  angle: number
+  readonly name: "projectile"
+  owner: number | null
+  readonly ownsMovement: true
+  speed: number
+  team: string | null
+  attach(object: GameObject): void
+  deflect(by: GameObject, angle: number, team?: string): void
+  detach(object: GameObject): void
+  update(object: GameObject, dt: number): void
+class WaveSpawner extends GameObject
+  autoStart: boolean
+  index: number
+  living: number[]
+  number: number
+  phase: "done" | "idle" | "rest" | "wave"
+  restLeft: number
+  round: number
+  static waves: WaveSet<string> | undefined
+  get remaining(): number
+  get wave(): WaveInfo
+  onDone?(): void
+  onWaveEnd?(info: WaveInfo): void
+  onWaveStart?(info: WaveInfo): void
+  skipRest(): void
+  start(delay?: number): void
+  update(): void
+interface AttackDefinition<N extends string = string> extends HitEffect
+  animation?: string & {}
+  armor?: boolean
+  cancels?: readonly CancelWindow<N>[]
+  cooldown?: number
+  fps?: number
+  frames?: number
+  hits?: readonly HitWindow[]
+  hurt?: readonly ({ frames: FrameWindow; shape: "none" | Shape })[]
+  input?: string | readonly string[]
+  lunge?: number
+  moves?: boolean
+  shoots?: ShotSpec
+interface CancelWindow<N extends string = string>
+  frames: FrameWindow
+  into: N | readonly N[]
+  on?: "hit" | "always"
+interface FighterOptions<A extends string = string>
+  attacks?: Record<A, AttackDefinition<NoInfer<A>>>
+  buffer?: number
+  comboTime?: number
+  controlled?: boolean
+  friendlyFire?: boolean
+  health?: number
+  hurtAnimation?: string
+  hurtbox?: Shape
+  invincible?: number
+  locks?: readonly string[]
+  onDefeat?: (hit: Hit, me: Fighter) => void
+  onHit?: (hit: Hit, me: Fighter) => void
+  onHurt?: (hit: Hit, me: Fighter) => void
+  takes?: (hit: Hit, me: Fighter) => number
+  team?: string
+  touch?: HitEffect & { every?: number }
+  view?: "top" | "side"
+  weight?: number
+interface FighterSpec<A extends string>
+  readonly attacks: Readonly<Record<A, AttackDefinition<A>>>
+  of(object: GameObject): Fighter<A>
+interface Hit
+  angle: number
+  attack: string | undefined
+  attacker: GameObject | undefined
+  by: GameObject | undefined
+  damage: number
+  target: GameObject
+  x: number
+  y: number
+interface HitEffect
+  damage?: number
+  hitStop?: number
+  knockback?: number
+  launch?: number
+  shake?: number | { duration?: number; intensity: number }
+  stun?: number
+interface HitWindow extends HitEffect
+  frames: FrameWindow
+  shape: Shape | readonly Shape[]
+interface HurtListener
+  hurtBy(attacker: GameObject | undefined): void
+interface PatternShot
+  angle?: number
+  delay?: number
+  speed?: number
+interface ProjectileOptions extends HitEffect
+  blast?: number
+  bounces?: number
+  life?: number
+  max?: number
+  motion?: Motion
+  onEnd?: (object: GameObject, reason: ProjectileEnd) => void
+  onHit?: (hit: Hit) => void
+  onLaunch?: (object: GameObject) => void
+  pierce?: number
+  rotate?: boolean
+  speed: number
+  walls?: boolean
+interface ShootOptions
+  angle?: number
+  attack?: string
+  from: GameObject | Point
+  layer?: string
+  offset?: Point
+  pattern?: Pattern
+  target?: GameObject
+  team?: string
+interface ShotSpec extends Omit<ShootOptions, "from" | "angle" | "target" | "team" | "attack">
+  frame: FrameWindow
+  type: ShotClass
+interface Wave<P extends string = string>
+  groups: readonly WaveGroup<P>[]
+  max?: number
+  name?: string
+  rest?: number
+  until?: number | "cleared"
+interface WaveGroup<P extends string = string>
+  at: P | readonly P[]
+  count?: number
+  delay?: number
+  every?: number
+  props?: Record<string, unknown>
+  spawn: string | GameObjectClass
+interface WaveInfo
+  index: number
+  name: string | undefined
+  number: number
+  round: number
+interface WaveSet<P extends string = string>
+  endless?: { from?: number; growth?: number }
+  places: Record<P, SpawnPlace>
+  waves: readonly Wave<NoInfer<P>>[]
+type FrameWindow = number | readonly [from: number, to: number] | string & {}
+type Motion = { acceleration?: number; type: "straight" } | { range?: number; time?: number; turn?: number; type: "homing" } | { gravity?: number; type: "arc" } | { height?: number; type: "lob" }
+type Pattern = readonly PatternShot[]
+type ProjectileEnd = "hit" | "wall" | "land" | "time" | "outside"
+type Shape = Exclude<HitboxSpec, string>
+type ShotClass = GameObjectClass | ObjectName
+type SpawnPlace = Point | readonly Point[] | Rect
+const patterns: { burst: ({ count, every }: { count: number; every: number }) => Pattern; fan: ({ count, spread }: { count: number; spread: number }) => Pattern; mix: (...all: Pattern[]) => Pattern; repeat: (pattern: Pattern, { times: count, every, turn }: { every: number; times: number; turn?: number }) => Pattern; ring: ({ count }: { count: number }) => Pattern; spiral: ({ count, every, turn }: { count: number; every: number; turn: number }) => Pattern }
+function combat(scene: Scene<never>): Combat
+function defineAttacks<const A extends string>(attacks: Record<A, AttackDefinition<NoInfer<A>>>): Readonly<Record<A, AttackDefinition<A>>>
+function defineWaves<const P extends string>(set: WaveSet<P>): WaveSet<P>
+function fighter<const A extends string = string>(options: FighterOptions<A>): FighterSpec<A>
+function prewarm(scene: Scene<never>, type: ShotClass, count: number, layer?: string): void
+function projectile(options: ProjectileOptions): () => Projectile
+function shoot(scene: Scene<never>, type: ShotClass, options: ShootOptions): GameObject[]
+
+## @blacklight/ai
+
+class Brain<S extends string = string> extends Behavior<BrainOptions>
+  constructor(options: BrainOptions<S>)
+  angle: number
+  blocked: boolean
+  heard: Point | null
+  home: Point
+  lastSeen: Point | null
+  readonly name: "brain"
+  readonly ownsMovement: true
+  path: Point[]
+  sees: boolean
+  state: S
+  time: number
+  unseen: number
+  get attackers(): number
+  get combatant(): Combatant | undefined
+  get eyes(): Point
+  get facesLeft(): boolean
+  get facing(): Facing
+  get memory(): Memory
+  get target(): GameObject | undefined; set target(value: GameObject | undefined)
+  attach(object: GameObject): void
+  canSee(what: GameObject | Point): boolean
+  detach(object: GameObject): void
+  distance(to?: Point): number
+  go(name: S): void
+  hurtBy(attacker: GameObject | undefined): void
+  lookAt(what: number | Point | undefined): void
+  moveAway(from: Point, __namedParameters?: Pick<MoveOptions, "speed">): void
+  moveTo(point: Point, __namedParameters?: MoveOptions): boolean
+  notice(what: GameObject | Point): void
+  stop(): void
+  surround(target: GameObject, distance: number): Point
+  update(object: GameObject, dt: number): void
+  wants(object: GameObject): boolean
+interface Alerts<N extends string>
+  onSight?: N
+  onSound?: N
+interface AttackStateOptions<N extends string, A extends string = string>
+  kit?: { readonly attacks: Readonly<Record<A, unknown>> }
+  onDone: N
+  random?: boolean
+  rest?: number
+  strike?: (me: Brain<N>) => void
+  use?: NoInfer<A> | readonly NoInfer<A>[]
+  windup?: number
+interface BrainOptions<S extends string = string>
+  decide?: (me: Brain<NoInfer<S>>) => void | NoInfer<S> | undefined
+  drop?: number
+  gravity?: number
+  hearing?: number
+  onHurt?: NoInfer<S>
+  path?: PathOptions
+  sight?: SightOptions
+  space?: number
+  speed?: number
+  start: NoInfer<S>
+  states: Record<S, State<NoInfer<S>>>
+  targets?: TargetFilter
+  turn?: number
+  view?: "top" | "side"
+interface BrainSpec<S extends string>
+  of(object: GameObject): Brain<S>
+interface ChaseOptions<N extends string>
+  close?: number
+  maxAttackers?: number
+  memory?: number
+  onClose?: N
+  onLost: N
+  speed?: number
+  surround?: number
+interface Combatant
+  readonly busy: boolean
+  readonly defeated: boolean
+  readonly stunned: boolean
+  attack(name: string, options?: { angle?: number }): boolean
+interface FleeOptions<N extends string>
+  distance?: number
+  onDone: N
+  speed?: number
+  time?: number
+interface FollowOptions<N extends string> extends Alerts<N>
+  formation?: Formation
+  leader: string | (...args: never[]) => GameObject
+  onLost?: N
+  spacing?: number
+  speed?: number
+interface IdleOptions<N extends string> extends Alerts<N>
+  onDone?: N
+  time?: number
+interface MoveOptions
+  near?: number
+  speed?: number
+interface PathOptions
+  cellSize?: number
+  every?: number
+  map?: string | false
+interface PatrolStateOptions<N extends string> extends Alerts<N>
+  order?: "loop" | "back-and-forth"
+  points?: readonly Point[] | (object: GameObject) => readonly Point[]
+  radius?: number
+  relative?: boolean
+  speed?: number
+  wait?: number
+interface ReadyStates
+  attack<const N extends string = never, const A extends string = string>(options: AttackStateOptions<N, A>): State<N>
+  chase<const N extends string = never>(options: ChaseOptions<N>): State<N>
+  flee<const N extends string = never>(options: FleeOptions<N>): State<N>
+  follow<const N extends string = never>(options: FollowOptions<N>): State<N>
+  idle<const N extends string = never>(options?: IdleOptions<N>): State<N>
+  patrol<const N extends string = never>(options?: PatrolStateOptions<N>): State<N>
+  returnHome<const N extends string = never>(options: ReturnOptions<N>): State<N>
+  search<const N extends string = never>(options: SearchOptions<N>): State<N>
+interface ReturnOptions<N extends string> extends Alerts<N>
+  onDone: N
+  speed?: number
+  to?: (me: Brain<N>) => Point
+interface SearchOptions<N extends string> extends Alerts<N>
+  onDone: N
+  radius?: number
+  speed?: number
+  time?: number
+interface SightOptions
+  angle?: number
+  distance: number
+  every?: number
+  eyes?: Point
+  near?: number
+  through?: readonly string[]
+interface State<N extends string = string>
+  enter?(me: Brain<N>): void
+  leave?(me: Brain<N>): void
+  update?(me: Brain<N>, dt: number): void | N | undefined
+type Formation = "line" | "column" | "wedge" | "circle" | readonly Point[]
+type Memory = Record<string, number | string | boolean | null | undefined | Point | Point[]>
+type TargetFilter = ObjectName | string & {} | (...args: never[]) => GameObject | readonly (ObjectName | string & {} | (...args: never[]) => GameObject)[]
+const states: ReadyStates
+function brain<const S extends string>(options: BrainOptions<S>): BrainSpec<S>
+function formationOffset(formation: Formation, index: number, count: number, spacing: number): Point
+function makeNoise(scene: Scene<never>, noise: { by?: GameObject; radius: number; x: number; y: number }): void
+function surroundPoints(members: readonly Point[], target: Point, distance: number): Point[]
+
+## @blacklight/ai/debug
+
+function showBrains(scene: Scene<never>): () => void
+
+## @blacklight/skeletal
+
+class Skeletal extends GameObject
+  constructor()
+  static animation: string & {} | undefined
+  static blend: number | undefined
+  static hitbox: HitboxSpec
+  static skeleton: SkeletonFile | undefined
+  readonly view: Container<ContainerChild>
+  get animation(): string | undefined
+  get animationNames(): string[]
+  get boneNames(): string[]
+  get flipX(): boolean; set flipX(value: boolean)
+  get flipY(): boolean; set flipY(value: boolean)
+  get paused(): boolean; set paused(value: boolean)
+  get skinNames(): string[]
+  get skins(): readonly string[]
+  get time(): number
+  aim(bone: string, target: AimTarget | null, weight?: number): this
+  attach(bone: string, object: Container, options?: { above?: string }): this
+  protected autoHitbox(): { height: number; type: "box"; width: number; x?: number; y?: number } | { radius: number; type: "circle"; x?: number; y?: number } | { points: ([number, number])[]; type: "polygon" } | undefined
+  bone(name: string): { angle: number; x: number; y: number }
+  box(slot: string): WorldShape | undefined
+  detach(object: Container): this
+  hits(slot: string, other: GameObject): boolean
+  onEnd(listener: (animation: string) => void): Unsubscribe
+  onFrame(event: string, listener: (event: SkeletalEvent) => void): Unsubscribe
+  play(name: string & {}, options?: SkeletalPlayOptions): this
+  queue(name: string & {}, options?: Pick<SkeletalPlayOptions, "layer">): this
+  static requiredAssets(): string[]
+  show(slot: string, attachment?: string | null): this
+  stop(options?: Pick<SkeletalPlayOptions, "layer" | "blend">): this
+  wear(...skins: string[]): this
+interface BoneTracks
+  move?: PointKey[]
+  rotate?: RotateKey[]
+  scale?: PointKey[]
+interface DragonBonesOptions
+  armature?: string
+  image?: string
+  warn?: (message: string) => void
+interface DragonBonesSkeleton
+  armature: unknown[]
+  compatibleVersion?: string
+  frameRate?: number
+  version?: string
+interface DragonBonesTexture
+  imagePath?: string
+  SubTexture: unknown[]
+interface PointKey extends SkeletonKey
+  x?: number
+  y?: number
+interface RotateKey extends SkeletonKey
+  skew?: number
+  value: number
+interface SkeletalEvent
+  animation: string
+  event: string
+  time: number
+interface SkeletalPlayOptions
+  blend?: number
+  layer?: number
+  restart?: boolean
+  speed?: number
+interface SkeletonAim
+  bend?: string
+  bone: string
+  reach?: boolean
+  target?: string
+  weight?: number
+interface SkeletonAnimation
+  bones?: Record<string, BoneTracks>
+  deform?: Record<string, Record<string, (SkeletonKey & { from?: number; offsets?: number[] })[]>>
+  duration: number
+  events?: ({ at: number; name: string })[]
+  loop?: boolean
+  next?: string
+  order?: ({ at: number; slots: string[] })[]
+  slots?: Record<string, SlotTracks>
+interface SkeletonAttachment extends SkeletonTransform
+  bind?: Record<string, number[]>
+  part?: string
+  pivot?: number[]
+  triangles?: number[]
+  type?: string
+  uvs?: number[]
+  vertices?: number[]
+  weights?: ((string | number)[])[]
+interface SkeletonBone extends SkeletonTransform
+  inheritRotation?: boolean
+  inheritScale?: boolean
+  length?: number
+  name: string
+  parent?: string
+interface SkeletonFile
+  $schema?: string
+  aims?: SkeletonAim[]
+  animations?: Record<string, SkeletonAnimation>
+  bones: SkeletonBone[]
+  image: string
+  parts: Record<string, SkeletonPart>
+  skins: Record<string, SkeletonSkin>
+  slots: SkeletonSlot[]
+interface SkeletonKey
+  at: number
+  ease?: string | number[]
+interface SkeletonPart
+  height: number
+  rotated?: boolean
+  trim?: { height: number; width: number; x: number; y: number }
+  width: number
+  x: number
+  y: number
+interface SkeletonSlot
+  alpha?: number
+  attachment?: string | null
+  blend?: string
+  bone: string
+  color?: string | number
+  name: string
+  with?: { attachment: string; slot: string }
+interface SkeletonTransform
+  rotation?: number
+  scaleX?: number
+  scaleY?: number
+  skew?: number
+  x?: number
+  y?: number
+interface SlotTracks
+  attachment?: ({ at: number; name: string | null })[]
+  color?: (SkeletonKey & { alpha?: number; color?: string | number })[]
+type AimTarget = GameObject | { x: number; y: number }
+type SkeletonSkin = Record<string, Record<string, SkeletonAttachment>>
+function checkSkeleton(file: SkeletonFile): string[]
+function importDragonBones(skeleton: DragonBonesSkeleton, texture: DragonBonesTexture, options?: DragonBonesOptions): SkeletonFile
+
+## @blacklight/procgen
+
+interface GeneratedLevel
+  cells: number[]
+  columns: number
+  doors: LevelDoor[]
+  exit: LevelCell
+  keys: LevelKey[]
+  map: TilemapFile
+  rooms: LevelRoom[]
+  rows: number
+  seed: string | number
+  start: LevelCell
+interface GenerateOptions
+  seed: string | number
+  templates?: Record<string, unknown>
+interface LevelCell
+  column: number
+  row: number
+interface LevelDoor
+  cells: LevelCell[]
+  facing: "horizontal" | "vertical"
+  lock?: number
+  room: number
+interface LevelKey
+  cell: LevelCell
+  lock: number
+  room: number
+interface LevelRecipe extends RecipeBase
+  columns?: number
+  corridor?: number
+  generator: string & {} | "rooms" | "cave" | "joined"
+  rock?: number
+  roomHeight?: Range
+  rooms?: Range
+  roomWidth?: Range
+  rows?: number
+  templates?: string[]
+  tiles?: LevelTiles
+interface LevelRoom
+  center: LevelCell
+  column: number
+  columns: number
+  distance: number
+  id: number
+  locks: number
+  role: "start" | "exit" | "room"
+  row: number
+  rows: number
+  template?: string
+  to: number[]
+interface LevelTiles
+  cellHeight?: number
+  cellWidth?: number
+  floor: TileChoice
+  projection?: string & {} | "orthogonal" | "isometric"
+  tilesets: TilemapFileTileset[]
+  wall: TileChoice
+  wallHeight?: number
+  wallThickness?: number
+interface ObjectRule
+  at: string & {} | "start" | "rooms" | "exit" | "key" | "door" | "lock" | "corridors" | "dead-ends"
+  chance?: number
+  count?: Range
+  from?: number
+  name?: string
+  properties?: MapProperties
+  type: string
+type Range = number | number[]
+type TileChoice = number | number[] | string
+const Cells: { readonly blocked: 0; readonly corridor: 2; readonly door: 3; readonly room: 1 }
+function checkLevel(level: Pick<GeneratedLevel, "columns" | "rows" | "cells" | "rooms" | "doors" | "keys" | "start" | "exit">): string[]
+function generateLevel(recipe: LevelRecipe, options: GenerateOptions): GeneratedLevel
 
 ## @blacklight/rpg
 
@@ -2896,7 +3962,7 @@ interface AiCondition
   hpBelow?: number
   targetWithout?: string
 interface AiRule
-  action?: "flee" | "attack" | "guard"
+  action?: "attack" | "flee" | "guard"
   prefer?: "random" | "weakest" | "strongest" | "exposed"
   skill?: string
   weight?: number
@@ -3055,7 +4121,7 @@ interface MapParams
 interface MapPropertyDefinition
   default: string | number | boolean
   description: string
-  refers?: "object" | "scene" | "state" | "area" | "script" | "item" | "shop" | "sound" | "spawn" | "route"
+  refers?: "object" | "scene" | "state" | "area" | "script" | "sound" | "item" | "shop" | "spawn" | "route"
   required?: boolean
   type: "string" | "number" | "boolean"
   values?: readonly string[]
@@ -3599,6 +4665,16 @@ class LockstepSession<M extends Move = Move>
   required(turn?: number): number[]
   submit(move: M, player?: number): void
   waitingFor(): number[]
+class MatchmakingError extends Error
+  constructor(code: "left" | MatchmakingErrorCode | "cancelled" | "timeout" | "closed" | "relay", message: string, wait?: number)
+  readonly code: "left" | MatchmakingErrorCode | "cancelled" | "timeout" | "closed" | "relay"
+  readonly wait?: number
+class MatchSearch
+  readonly events: EventBus<MatchSearchEvents>
+  readonly result: Promise<SearchResult>
+  get status(): SearchStatus
+  accept(): void
+  cancel(): void
 class RelayClient
   readonly events: EventBus<RelayEvents>
   member: number | undefined
@@ -3617,8 +4693,8 @@ class RelayClient
   setRoomData(data: { [key: string]: JsonValue }): Promise<RoomState>
   start(seed?: string): Promise<OnlineMatch>
 class RelayError extends Error
-  constructor(code: RelayErrorCode | "closed" | "timeout", message: string)
-  readonly code: RelayErrorCode | "closed" | "timeout"
+  constructor(code: "timeout" | "closed" | RelayErrorCode, message: string)
+  readonly code: "timeout" | "closed" | RelayErrorCode
 class RollbackSession<S>
   constructor(match: OnlineMatch, game: RollbackGame<S>, options: RollbackOptions)
   readonly checksumInterval: number
@@ -3664,6 +4740,7 @@ interface CreateRoomOptions
   name?: string
   players?: number
   public?: boolean
+  tag?: string
 interface DesyncEvent
   frame: number
   local: number
@@ -3671,13 +4748,29 @@ interface DesyncEvent
   remote: number
 interface DesyncReport extends DesyncEvent
   differences: StateDifference[]
+interface FindMatchOptions extends JoinMatchOptions
+  attributes?: PartyAttributes
+  friends?: number
+  mode: string
+  played?: number
+  player: string
+  rating?: number
+  regions?: readonly string[]
+  roles?: readonly string[] | readonly (readonly string[])[]
+  token?: string
 interface InputLayout
   analog?: readonly string[]
   buttons?: readonly string[]
   precise?: readonly string[]
+interface JoinMatchOptions
+  game: string
+  joinTimeout?: number
+  name: string
+  players?: number
 interface JoinRoomOptions
   players?: number
   spectator?: boolean
+  tag?: string
 interface LanRelay
   local: string
   port: number
@@ -3690,6 +4783,18 @@ interface LockstepOptions
   order?: "simultaneous" | "alternate"
   resendInterval?: number
   state?: () => string | number
+interface MatchRating
+  played: number
+  rating: number
+interface MatchResult
+  bots: number
+  match: OnlineMatch
+  relay: RelayClient
+  roles?: string[]
+  teams?: number[]
+interface MatchSearchEvents
+  found: FoundMatch
+  status: SearchStatus
 interface OnlineMatch
   late: boolean
   local: number[]
@@ -3731,8 +4836,20 @@ interface RollbackStats
   stalls: number
   waits: number
 interface SceneRollbackOptions extends Omit<RollbackOptions, "inputSize" | "sample">
-  inputs: InputCodec | InputLayout | readonly string[]
+  inputs: readonly string[] | InputCodec | InputLayout
   sample?: (player: number, frame: number) => Uint8Array
+interface SearchResult extends MatchResult
+  report(places: readonly number[]): Promise<MatchRating | undefined>
+interface SearchStatus
+  accepted: boolean
+  arrived: number
+  bots: number
+  error: MatchmakingError | undefined
+  left: number | undefined
+  phase: "done" | "failed" | "connecting" | "searching" | "accepting" | "joining"
+  players: number
+  waited: number
+  waiting: number
 interface StateDifference
   local: unknown
   path: string
@@ -3748,23 +4865,45 @@ type Move = string | number | boolean | null | Move[] | { [key: string]: Move }
 type Unlisten = () => void
 function checksum(text: string): number
 function diffStates(local: unknown, remote: unknown, limit?: number): StateDifference[]
+function findMatch(address: string, options: FindMatchOptions): MatchSearch
 function hostLan(game: Game, options?: { port?: number }): Promise<LanRelay>
+function joinMatch(found: FoundMatch, options: JoinMatchOptions): Promise<MatchResult>
+function measureRegions(regions: { [name: string]: string }, timeout?: number): Promise<{ [name: string]: number }>
 function relayUrl(address: string): string
 function rollback(scene: Scene<never>, match: OnlineMatch, options: SceneRollbackOptions): SceneRollback
 function stableStringify(value: unknown): string
 function stopLan(game: Game): Promise<void>
+export BotSeat = @blacklight/net/protocol: BotSeat
+export DEFAULT_MATCHMAKER_PORT = @blacklight/net/protocol: DEFAULT_MATCHMAKER_PORT
 export DEFAULT_RELAY_PORT = @blacklight/net/protocol: DEFAULT_RELAY_PORT
+export FoundMatch = @blacklight/net/protocol: FoundMatch
 export JsonValue = @blacklight/net/protocol: JsonValue
+export MatchmakingErrorCode = @blacklight/net/protocol: MatchmakingErrorCode
 export MatchPlayerInfo = @blacklight/net/protocol: MatchPlayerInfo
 export MAX_PLAYERS = @blacklight/net/protocol: MAX_PLAYERS
+export PartyAttributes = @blacklight/net/protocol: PartyAttributes
 export PROTOCOL_VERSION = @blacklight/net/protocol: PROTOCOL_VERSION
 export RelayErrorCode = @blacklight/net/protocol: RelayErrorCode
 export RoomMember = @blacklight/net/protocol: RoomMember
 export RoomState = @blacklight/net/protocol: RoomState
 export RoomSummary = @blacklight/net/protocol: RoomSummary
+export updateRatings = @blacklight/net/protocol: updateRatings
 
 ## @blacklight/net/protocol
 
+interface BotSeat
+  role?: string
+  team?: number
+interface FoundMatch
+  bots: BotSeat[]
+  mode: string
+  party: number
+  players: number
+  region: string
+  relay: string
+  roles?: string[][]
+  room: string
+  teams?: number[][]
 interface MatchPlayerInfo
   member: number
   name: string
@@ -3775,6 +4914,7 @@ interface RoomMember
   players: number
   ready: boolean
   spectator: boolean
+  tag?: string
 interface RoomState
   code: string
   data: { [key: string]: JsonValue }
@@ -3796,16 +4936,24 @@ interface StartInfo
   players: MatchPlayerInfo[]
   seed: string
   spectators: number[]
-type ClientMessage = { game: string; name: string; t: "hello"; version: number } | { data?: { [key: string]: JsonValue }; id: number; maxPlayers?: number; maxSpectators?: number; name?: string; players?: number; public?: boolean; t: "create" } | { code: string; id: number; players?: number; spectator?: boolean; t: "join" } | { data: { [key: string]: JsonValue }; id: number; t: "data" } | { data?: { [key: string]: JsonValue }; id: number; t: "end" } | { id: number; t: "list" } | { t: "leave" } | { ready: boolean; t: "ready" } | { id: number; seed?: string; t: "start" } | { id: number; t: "ping" }
+type ClientMessage = { game: string; name: string; t: "hello"; version: number } | { data?: { [key: string]: JsonValue }; id: number; maxPlayers?: number; maxSpectators?: number; name?: string; players?: number; public?: boolean; t: "create"; tag?: string } | { code: string; id: number; players?: number; spectator?: boolean; t: "join"; tag?: string } | { data: { [key: string]: JsonValue }; id: number; t: "data" } | { data?: { [key: string]: JsonValue }; id: number; t: "end" } | { id: number; t: "list" } | { t: "leave" } | { ready: boolean; t: "ready" } | { id: number; seed?: string; t: "start" } | { id: number; t: "ping" }
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+type MatchmakingErrorCode = "bad-request" | "version" | "unknown-game" | "unknown-mode" | "unknown-region" | "latency" | "party-size" | "roles" | "not-accepted" | "penalty" | "refused" | "busy" | "rate-limit"
+type MatchmakingMessage = { regions: { [name: string]: string }; t: "welcome"; version: number } | { left: number; range: number | null; t: "queued"; waited: number; waiting: number } | { accepted: number; bots: number; left: number; players: number; t: "proposal" } | { match: FoundMatch; t: "found" } | { t: "player-left" } | { t: "cancelled" } | { t: "timeout" } | { played: number; rating: number; t: "rated" } | { code: MatchmakingErrorCode; message: string; t: "error"; wait?: number }
+type MatchmakingRequest = { game: string; player: string; report?: boolean; t: "hello"; token?: string; version: number } | { attributes?: PartyAttributes; mode: string; party: number; played?: number; rating?: number; regions: { [name: string]: number }; roles?: string[][]; t: "queue" } | { t: "cancel" } | { t: "accept" } | { t: "started" } | { t: "requeue" } | { match: string; places: number[]; t: "result" }
+type PartyAttributes = { [name: string]: string | number | boolean }
 type RelayErrorCode = "bad-request" | "version" | "no-name" | "in-room" | "not-in-room" | "room-not-found" | "room-taken" | "room-full" | "started" | "not-host" | "not-ready" | "server-full"
 type ServerMessage = { server: string; t: "welcome"; version: number } | { re?: number; room: RoomState; t: "room"; you: number } | { re: number; rooms: RoomSummary[]; t: "rooms" } | { t: "left-room" } | { re?: number; start: StartInfo; t: "start" } | { member: number; t: "left" } | { code: RelayErrorCode; message: string; re?: number; t: "error" } | { re: number; t: "pong" }
+const DEFAULT_MATCHMAKER_PORT: 5361
 const DEFAULT_RELAY_PORT: 5360
+const MATCHMAKING_VERSION: 1
+const MAX_ID_LENGTH: 64
 const MAX_MESSAGE_BYTES: number
 const MAX_PLAYERS: 8
 const PROTOCOL_VERSION: 1
 const ROOM_CODE_ALPHABET: "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const ROOM_CODE_LENGTH: 5
+function updateRatings(ratings: readonly number[], places: readonly number[], change?: number | readonly number[]): number[]
 
 ## @blacklight/net/testing
 
@@ -3995,7 +5143,7 @@ interface AppManifest
   release: boolean
   resolution: { height: number; width: number }
   save: { location?: string | SaveLocation }
-  security: { csp: string | null; debugger: boolean; devtools: boolean }
+  security: { csp: string | null; debugger: boolean; devtools: boolean; popups?: string[] }
   steam?: { appId: number }
   version: string
   window: WindowConfig
@@ -4045,7 +5193,7 @@ interface AppManifest
   release: boolean
   resolution: { height: number; width: number }
   save: { location?: string | SaveLocation }
-  security: { csp: string | null; debugger: boolean; devtools: boolean }
+  security: { csp: string | null; debugger: boolean; devtools: boolean; popups?: string[] }
   steam?: { appId: number }
   version: string
   window: WindowConfig
@@ -4208,7 +5356,7 @@ const PROJECT_ALIASES: { readonly @assets: "assets"; readonly @models: "models";
 function blacklight(options: { root: string }): Plugin
 function createViteConfig(gameRoot: string, options?: ViteConfigOptions): InlineConfig
 function generateTypes(root: string): Promise<void>
-function manifestModule(root: string, emit?: (name: string, source: Buffer) => string): string
+function manifestModule(root: string, emit?: (name: string, source: Buffer) => string, compress?: (name: string, image: Buffer) => string): string
 function prepareProject(root: string): string
 function screenParts(): Plugin
 function usesUi(root: string): boolean
@@ -4644,6 +5792,9 @@ const achievements: _blacklight_core.ModuleDefinition<"achievements", Achievemen
 interface AskConsentOptions
   ask?: (texts: ConsentTexts) => Promise<boolean>
   force?: boolean
+interface BugReport
+  id: string
+  replay: "none" | "refused" | "attached" | "too-large"
 interface ConsentTexts
   allow: string
   deny: string
@@ -4660,6 +5811,10 @@ interface Frame
   function?: string
   in_app: boolean
   lineno: number
+interface ReportBugOptions
+  ask?: (texts: ConsentTexts) => Promise<boolean>
+  extra?: Extra
+  replay?: Replay
 interface SentryEvent
   breadcrumbs?: ({ category: string; data?: Record<string, string | number | boolean>; message: string; timestamp: number })[]
   contexts: Record<string, Record<string, string>>
@@ -4683,6 +5838,7 @@ interface Telemetry
   captureException(error: unknown, extra?: Extra): Promise<string | undefined>
   captureMessage(message: string, level?: Level): Promise<string | undefined>
   flush(): Promise<void>
+  reportBug(message: string, options?: ReportBugOptions): Promise<BugReport | undefined>
   setConsent(granted: boolean): Promise<void>
   track(name: string, data?: Extra): Promise<string | undefined>
 interface TelemetryConfig
@@ -4693,12 +5849,14 @@ interface TelemetryConfig
   events: boolean
   maxBreadcrumbs: number
   release: string | undefined
+  replayConsent: ConsentTexts
   sampleRate: number
 type Consent = "unknown" | "granted" | "denied"
 type Extra = Record<string, string | number | boolean>
 type Level = "fatal" | "error" | "warning" | "info" | "debug"
-type TelemetryConfigInput = Partial<Omit<TelemetryConfig, "consent">> & { consent?: Partial<ConsentTexts> }
+type TelemetryConfigInput = Partial<Omit<TelemetryConfig, "consent" | "replayConsent">> & { consent?: Partial<ConsentTexts>; replayConsent?: Partial<ConsentTexts> }
 const DEFAULT_CONSENT_TEXTS: ConsentTexts
+const DEFAULT_REPLAY_TEXTS: ConsentTexts
 const telemetry: _blacklight_core.ModuleDefinition<"telemetry", TelemetryConfig, Telemetry, TelemetryConfigInput, readonly _blacklight_core.PlatformName[]>
 const TELEMETRY_VERSION: "0.0.0"
 function consentDialog(mount: HTMLElement, texts: ConsentTexts): Promise<boolean>

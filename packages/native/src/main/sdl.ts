@@ -2,7 +2,7 @@
 // SDL_GameControllerDB mappings, sent to the page as standard-layout pads.
 
 import type { SdlPadState } from '../bridge';
-import { method, registerNative } from './registry';
+import { callNative, method, registerNative } from './registry';
 import { v } from './validate';
 
 /** The part of `@kmamal/sdl` used here (kept small so tests can stand in for it). */
@@ -169,4 +169,25 @@ export function startGamepads(
     for (const controller of open.values()) if (!controller.closed) controller.close();
     open.clear();
   };
+}
+
+/**
+ * Registers the `sdl` native module without starting SDL, which holds the main process for about a
+ * quarter of a second: the page asks for `pads` once its first scene is drawn, and that starts it.
+ * Until then, and when SDL cannot start, the page reads pads through the Gamepad API.
+ */
+export function startGamepadsWhenAsked(
+  load: () => SdlBinding,
+  emit: (event: string, payload: unknown) => void,
+  db = '',
+): () => void {
+  let stop = registerNative('sdl', {
+    pads: method([], () => {
+      stop();
+      stop = () => undefined;
+      stop = startGamepads(load(), emit, db);
+      return callNative('sdl', 'pads', []);
+    }),
+  });
+  return () => stop();
 }

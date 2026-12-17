@@ -32,6 +32,7 @@ describe('security settings', () => {
       debugger: true,
       webview: true,
       csp: {},
+      popups: [],
       onTamper: 'restore',
     });
     const dev = resolveSecurity({ protect: ['Player.hp'], obfuscate: 'high' }, false);
@@ -142,6 +143,30 @@ describe('security settings', () => {
     ).toEqual([]);
     for (const site of ['*', 'https:', 'https://*', 'http://shop.example.com', 'data:', '//a.com'])
       expect(check(site), site).toEqual([expect.stringContaining('`security.csp.frame`')]);
+  });
+});
+
+describe('sign-in popups', () => {
+  it('lists sites one by one, none by default, in dev builds too', () => {
+    expect(resolveSecurity(undefined, true).popups).toEqual([]);
+    expect(resolveSecurity(false, true).popups).toEqual([]);
+    const popups = ['https://accounts.example.com', 'http://localhost:5174'];
+    expect(validateSecurityConfig({ popups })).toEqual([]);
+    expect(resolveSecurity({ popups }, false).popups).toEqual(popups);
+    for (const site of [
+      '*',
+      'https:',
+      'https://*.example.com',
+      'http://accounts.example.com',
+      'https://accounts.example.com/login',
+      'https://user@accounts.example.com',
+      'data:',
+      3,
+    ])
+      expect(validateSecurityConfig({ popups: [site] }), String(site)).toEqual([
+        expect.stringContaining('`security.popups`'),
+      ]);
+    expect(validateSecurityConfig({ popups: 'https://accounts.example.com' })).toHaveLength(1);
   });
 });
 

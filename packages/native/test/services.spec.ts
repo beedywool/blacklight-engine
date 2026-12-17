@@ -16,6 +16,7 @@ import {
   mappingsFor,
   type padState,
   startGamepads,
+  startGamepadsWhenAsked,
   type SdlController,
   type SdlDevice,
 } from '../src/main/sdl';
@@ -232,6 +233,38 @@ describe('SDL gamepads (RT-12)', () => {
     await new Promise((r) => setImmediate(r));
     expect((sent.at(-1)![1] as { id: number }[]).map((p) => p.id)).toEqual([4]);
     expect(await callNative('sdl', 'pads', [])).toHaveLength(1);
+  });
+
+  it('starts SDL only when the page asks for pads', async () => {
+    const controllers = new EventEmitter();
+    const sdl = {
+      controller: {
+        devices: [],
+        addMappings: vi.fn(),
+        openDevice: vi.fn(),
+        on: controllers.on.bind(controllers),
+      },
+    } as unknown as Parameters<typeof startGamepads>[0];
+    const load = vi.fn(() => sdl);
+    const stop = startGamepadsWhenAsked(load, () => {});
+    cleanups.push(() => stop());
+    expect(load).not.toHaveBeenCalled();
+    expect(await callNative('sdl', 'pads', [])).toEqual([]);
+    expect(await callNative('sdl', 'pads', [])).toEqual([]);
+    expect(load).toHaveBeenCalledTimes(1);
+    // The other methods exist from then on.
+    await expect(callNative('sdl', 'led', [9, 1, 1, 1])).rejects.toThrow(/No gamepad with id 9/);
+  });
+
+  it('answers with an error when SDL is missing, so the page keeps the Gamepad API', async () => {
+    const stop = startGamepadsWhenAsked(
+      () => {
+        throw new Error('no SDL here');
+      },
+      () => {},
+    );
+    cleanups.push(() => stop());
+    await expect(callNative('sdl', 'pads', [])).rejects.toThrow('no SDL here');
   });
 
   it('keeps only this OS in the controller database', () => {

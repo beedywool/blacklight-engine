@@ -112,6 +112,7 @@ export function appManifest(
       devtools: security.devtools,
       debugger: security.debugger,
       csp: security.csp ? contentSecurityPolicy(security.csp) : null,
+      ...(security.popups.length > 0 && { popups: security.popups }),
     },
     save: config.save?.location ? { location: config.save.location } : {},
     ...(options.steam && config.steam ? { steam: { appId: config.steam.appId } } : {}),

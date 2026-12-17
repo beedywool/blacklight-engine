@@ -1,4 +1,7 @@
 import { AUDIO_EXTENSIONS, extension, type AssetStore } from './assets';
+import type { MusicCue } from './audio-beat';
+import { EffectChain, type AudioEffect } from './audio-effects';
+import { MusicTrack, layerLevel, type MusicHandle, type MusicOptions } from './audio-music';
 import { EventBus } from './events';
 import { clamp, type Point } from './math';
 import type { AssetKey } from './register';
@@ -30,6 +33,27 @@ export interface PlayOptions {
   at?: Point;
   /** Distance (virtual px) at which a positioned sound is silent. @defaultValue `1200` */
   range?: number;
+  /** Lowers the music while this sound plays. @defaultValue the rule of its bus in `audio.ducking` */
+  duck?: boolean | DuckOptions;
+}
+
+/** How other sounds are lowered under an important one. */
+export interface DuckOptions {
+  /** Buses to lower. @defaultValue `['music']` */
+  buses?: Exclude<Bus, 'master'>[];
+  /** What is left of their volume, 0 to 1. @defaultValue `0.35` */
+  to?: number;
+  /** Time to go down, in ms. @defaultValue `120` */
+  attack?: number;
+  /** Time to come back, in ms. @defaultValue `600` */
+  release?: number;
+}
+
+/** An effect asked for by a place; the most important one is heard. */
+interface Environment {
+  effect: AudioEffect;
+  fade: number;
+  priority: number;
 }
 
 /** A playing sound. */
@@ -81,7 +105,23 @@ export class AudioManager {
   private buses = new Map<Bus, GainNode>();
   private readonly buffers = new Map<string, AudioBuffer>();
   private readonly volumes: Record<Bus, number>;
-  private current: { key: string; handle: SoundHandle } | undefined;
+  /**
+   * Buses whose sounds lower the music by themselves: `audio.ducking.voice = { to: 0.4 }` makes
+   * room for every spoken line. Empty at the start.
+   */
+  readonly ducking: Partial<Record<Exclude<Bus, 'master'>, boolean | DuckOptions>> = {};
+  /** @internal Set while a replay looks for a moment: music asked for is not played. */
+  silent = false;
+  private track: MusicTrack | undefined;
+  /** The track a change on the beat leaves, until `at`. */
+  private leaving: { track: MusicTrack; at: number } | undefined;
+  private lastIntensity = 0;
+  /** Between each bus and its effects: what ducking lowers, apart from the player's volumes. */
+  private readonly duckGains = new Map<Bus, GainNode>();
+  private readonly ducks = new Set<Required<DuckOptions>>();
+  private readonly chains = new Map<Bus, EffectChain>();
+  private baseEffect: AudioEffect | undefined;
+  private readonly environments: Environment[] = [];
   private readonly positioned = new Set<{
     at: Point;
     range: number;
@@ -113,8 +153,11 @@ export class AudioManager {
       this.buses.set('master', master);
       for (const bus of BUSES.slice(1)) {
         const gain = this.context.createGain();
-        gain.connect(master);
+        const duck = this.context.createGain();
+        gain.connect(duck);
+        duck.connect(master);
         this.buses.set(bus, gain);
+        this.duckGains.set(bus, duck);
       }
       for (const bus of BUSES) this.buses.get(bus)!.gain.value = this.volumes[bus];
     }
@@ -158,7 +201,17 @@ export class AudioManager {
     return this.context?.state === 'running';
   }
 
-  /** Suspends or resumes all sound (the game pauses on blur). */
+  /**
+   * @internal The sound of the game as a media stream, to film it. It goes on playing for the
+   * player; call `stop` when the stream is no longer needed.
+   */
+  capture(): { stream: MediaStream; stop(): void } {
+    const output = this.ctx.createMediaStreamDestination();
+    const master = this.buses.get('master')!;
+    master.connect(output);
+    return { stream: output.stream, stop: () => master.disconnect(output) };
+  }
+
   /**
    * Suspends or resumes all sound (window hidden), or with `{ ui: true }` only the game buses:
    * music, sfx and voice fade out while the `ui` bus keeps playing (pause menus).
@@ -230,22 +283,25 @@ export class AudioManager {
     return this.assets.find(key, { preferDirs, extensions: AUDIO_EXTENSIONS });
   }
 
-  /**
-   * Plays a sound by key (file name) or path. The file must be loaded (scene `static assets`, or
-   * any file under the scene's own `assets/` folder, which the scene preloads).
-   */
-  play(key: AssetKey, options: PlayOptions = {}, preferDirs: string[] = []): SoundHandle {
+  /** The decoded file of a key, in the format this browser plays best. */
+  private loaded(key: AssetKey, preferDirs: string[]): AudioBuffer {
     const paths = this.resolve(key, preferDirs);
-    const path = this.pick(
-      paths.filter((p) => this.buffers.has(p)).length > 0
-        ? paths.filter((p) => this.buffers.has(p))
-        : paths,
-    );
+    const decoded = paths.filter((p) => this.buffers.has(p));
+    const path = this.pick(decoded.length > 0 ? decoded : paths);
     const buffer = this.buffers.get(path);
     if (!buffer)
       throw new Error(
         `Sound "${key}" (${path}) is not loaded. Add it to the scene's \`static assets\`.`,
       );
+    return buffer;
+  }
+
+  /**
+   * Plays a sound by key (file name) or path. The file must be loaded (scene `static assets`, or
+   * any file under the scene's own `assets/` folder, which the scene preloads).
+   */
+  play(key: AssetKey, options: PlayOptions = {}, preferDirs: string[] = []): SoundHandle {
+    const buffer = this.loaded(key, preferDirs);
     const bus = options.bus ?? 'sfx';
     const ctx = this.ctx;
     const source = ctx.createBufferSource();
@@ -284,6 +340,8 @@ export class AudioManager {
       gain.disconnect();
       finish();
     };
+    const duck = options.duck ?? this.ducking[bus];
+    if (duck) void ended.then(this.duck(duck === true ? {} : duck));
     const name = typeof key === 'string' ? key : String(key);
     this.history.push(name);
     if (this.history.length > 50) this.history.shift();
@@ -314,32 +372,197 @@ export class AudioManager {
 
   /**
    * Plays music on the music bus, looping. The previous track fades out while this one fades in
-   * (`fade` ms). Playing the track already playing does nothing.
+   * (`fade` ms), at once or on the beat (`on`). Playing the track already playing does nothing,
+   * apart from an `intensity` given with it.
+   *
+   * @example
+   * ```ts
+   * this.audio.music('forest', { bpm: 96, layers: ['forest-drums', 'forest-brass'] });
+   * this.audio.intensity(0.5); // the drums are in
+   * this.audio.music('boss', { on: 'bar', bpm: 140 });
+   * ```
    */
-  music(
-    key: AssetKey,
-    options: Omit<PlayOptions, 'bus' | 'at'> = {},
-    preferDirs: string[] = [],
-  ): SoundHandle {
-    if (this.current?.key === key) return this.current.handle;
-    const fade = options.fade ?? 0;
-    this.current?.handle.stop(fade);
-    const handle = this.play(key, { loop: true, ...options, bus: 'music', fade }, preferDirs);
-    this.current = { key: String(key), handle };
-    this.events.emit('music', { key: String(key) });
-    return handle;
+  music(key: AssetKey, options: MusicOptions = {}, preferDirs: string[] = []): MusicHandle {
+    if (this.silent) return SILENT_MUSIC;
+    const name = String(key);
+    if (this.track?.key === name) {
+      if (options.intensity !== undefined) this.intensity(options.intensity);
+      return this.track;
+    }
+    const { layers = [], fade = 0 } = options;
+    const parts = [
+      { buffer: this.loaded(key, preferDirs), level: () => 1 },
+      ...layers.map((entry, i) => {
+        const layer = typeof entry === 'object' ? entry : { key: entry };
+        return {
+          buffer: this.loaded(layer.key, preferDirs),
+          level: layerLevel(layer, i, layers.length),
+        };
+      }),
+    ];
+    const { duration } = parts[0]!.buffer;
+    for (const [i, { buffer }] of parts.entries())
+      if (Math.abs(buffer.duration - duration) > 0.05 && options.loopEnd === undefined)
+        console.warn(
+          `[blacklight] Layer ${i} of the music "${name}" lasts ${buffer.duration.toFixed(2)} s and the track ${duration.toFixed(2)} s: they would not repeat together. Export them with the same length, or set \`loopEnd\`.`,
+        );
+    if (options.intensity !== undefined) this.lastIntensity = clamp(options.intensity, 0, 1);
+    const from = this.takeBack();
+    // Coming back to the track a change on the beat had not left yet.
+    if (from?.key === name) {
+      this.track = from;
+      from.setIntensity(this.lastIntensity);
+    } else {
+      const at = from ? this.cueOf(from, options.on) : this.ctx.currentTime;
+      const offset = from && options.sync ? from.positionAt(at) % duration : 0;
+      this.leave(from, at, fade);
+      const output = this.buses.get('music')!;
+      const { ctx, lastIntensity } = this;
+      this.track = new MusicTrack(ctx, name, parts, options, output, at, offset, lastIntensity);
+      this.history.push(name);
+      if (this.history.length > 50) this.history.shift();
+      this.events.emit('play', { key: name, bus: 'music' });
+    }
+    this.events.emit('music', { key: name });
+    return this.track;
   }
 
-  /** Stops the music, fading out over `fade` ms. */
-  stopMusic(options: { fade?: number } = {}): void {
-    this.current?.handle.stop(options.fade ?? 0);
-    this.current = undefined;
+  /** Stops the music, fading out over `fade` ms, at once or on the beat (`on`). */
+  stopMusic(options: { fade?: number; on?: MusicCue } = {}): void {
+    if (this.silent) return;
+    const from = this.takeBack();
+    if (from) this.leave(from, this.cueOf(from, options.on), options.fade ?? 0);
+    this.track = undefined;
     this.events.emit('music', { key: undefined });
   }
 
-  /** Key of the music playing. */
+  /**
+   * Intensity of the music, 0 to 1, followed by its layers; with a value, changes it over `fade` ms
+   * (1000 by default). It is kept from one track to the next.
+   *
+   * @example
+   * ```ts
+   * const close = this.findAll('Enemy').filter((e) => e.distanceTo(this.player) < 400).length;
+   * this.audio.intensity(Math.min(1, close / 4));
+   * ```
+   */
+  intensity(value?: number, fade?: number): number {
+    if (value !== undefined && !this.silent) {
+      const next = clamp(value, 0, 1);
+      // Called at each step by games: the fade under way goes on when nothing changed.
+      if (next !== this.lastIntensity) {
+        this.lastIntensity = next;
+        this.track?.setIntensity(next, fade);
+      }
+    }
+    return this.lastIntensity;
+  }
+
+  /** Key of the music playing, or about to on the next beat. */
   get currentMusic(): string | undefined {
-    return this.current?.key;
+    return this.track?.key;
+  }
+
+  /** The track that is heard now, after cancelling a change still waiting for its beat. */
+  private takeBack(): MusicTrack | undefined {
+    const { leaving } = this;
+    this.leaving = undefined;
+    if (!leaving || leaving.at <= this.ctx.currentTime) return this.track;
+    this.track?.stop();
+    leaving.track.keepPlaying();
+    return leaving.track;
+  }
+
+  private cueOf(track: MusicTrack, on: MusicCue = 'now'): number {
+    if ((on === 'beat' || on === 'bar') && !track.timing.bpm)
+      console.warn(
+        `[blacklight] The music "${track.key}" has no tempo, so the change cannot wait for its ${on}. Give it when the track starts: \`audio.music('${track.key}', { bpm: 120 })\`.`,
+      );
+    return track.cue(on);
+  }
+
+  private leave(track: MusicTrack | undefined, at: number, fade: number): void {
+    if (!track) return;
+    track.stopAt(at, fade);
+    if (at > this.ctx.currentTime) this.leaving = { track, at };
+  }
+
+  /**
+   * Lowers the music (or other buses) until the returned function is called: a menu, a conversation
+   * without voices. Sounds do it themselves with `play(key, { duck: true })` or `audio.ducking`.
+   *
+   * @example
+   * ```ts
+   * const restore = this.game.audio.duck({ to: 0.2 });
+   * await talk();
+   * restore();
+   * ```
+   */
+  duck(options: DuckOptions = {}): () => void {
+    const duck = { buses: ['music' as const], to: 0.35, attack: 120, release: 600, ...options };
+    this.ducks.add(duck);
+    this.applyDucks(duck.buses, duck.attack);
+    return () => {
+      if (this.ducks.delete(duck)) this.applyDucks(duck.buses, duck.release);
+    };
+  }
+
+  private applyDucks(buses: Bus[], time: number): void {
+    const { currentTime } = this.ctx;
+    for (const bus of buses) {
+      const levels = [...this.ducks].filter((d) => (d.buses as Bus[]).includes(bus));
+      // The lowest wins: two lines at once do not lower the music twice.
+      const level = Math.min(1, ...levels.map((d) => clamp(d.to, 0, 1)));
+      const gain = this.duckGains.get(bus)?.gain;
+      gain?.cancelScheduledValues(currentTime);
+      gain?.setTargetAtTime(level, currentTime, Math.max(time, 15) / 3000);
+    }
+  }
+
+  /**
+   * Gives every sound an echo or a filter, over `fade` ms; `undefined` goes back to the plain sound.
+   * For a part of a map, spawn an `AudioZone`, which has priority over this one.
+   *
+   * @example
+   * ```ts
+   * this.game.audio.effect({ lowpass: 600, buses: ['sfx', 'music'] }); // the player is stunned
+   * ```
+   */
+  effect(effect: AudioEffect | undefined, fade = 400): void {
+    this.baseEffect = effect;
+    this.applyEffects(fade);
+  }
+
+  /** @internal An effect of a place, above `effect()`; the result takes it away. */
+  enter(effect: AudioEffect, fade: number, priority: number): () => void {
+    const place: Environment = { effect, fade, priority };
+    this.environments.push(place);
+    this.applyEffects(fade);
+    return () => {
+      const index = this.environments.indexOf(place);
+      if (index < 0) return;
+      this.environments.splice(index, 1);
+      this.applyEffects(fade);
+    };
+  }
+
+  private applyEffects(fade: number): void {
+    let place: Environment | undefined;
+    // The last one entered among those with the highest priority.
+    for (const other of this.environments)
+      if (!place || other.priority >= place.priority) place = other;
+    const effect = place?.effect ?? this.baseEffect;
+    for (const bus of ['music', 'sfx', 'voice', 'ui'] as const) {
+      const mine = effect && (effect.buses ?? ['sfx', 'voice']).includes(bus) ? effect : undefined;
+      let chain = this.chains.get(bus);
+      if (!chain) {
+        if (!mine) continue;
+        const { ctx } = this;
+        chain = new EffectChain(ctx, this.duckGains.get(bus)!, this.buses.get('master')!);
+        this.chains.set(bus, chain);
+      }
+      chain.apply(mine, fade);
+    }
   }
 
   /** @internal Updates positioned sounds after the listener moved. */
@@ -360,3 +583,14 @@ export class AudioManager {
     entry.gain.gain.value = clamp(1 - Math.hypot(dx, dy) / entry.range, 0, 1);
   }
 }
+
+/** What `music` gives while a replay looks for a moment. */
+const SILENT_MUSIC: MusicHandle = {
+  key: '',
+  ended: Promise.resolve(),
+  intensity: 0,
+  stop() {},
+  setVolume() {},
+  setPosition() {},
+  setIntensity() {},
+};

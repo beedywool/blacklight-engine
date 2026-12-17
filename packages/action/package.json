@@ -1,0 +1,32 @@
+{
+  "name": "@blacklight/action",
+  "version": "1.9.0",
+  "description": "Action game kit for Blacklight Engine.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@blacklight/core": "workspace:*",
+    "pixi.js": "8.22.0"
+  },
+  "devDependencies": {
+    "@blacklight/core": "workspace:*",
+    "pixi.js": "8.22.0",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3"
+  }
+}

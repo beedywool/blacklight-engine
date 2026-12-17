@@ -55,6 +55,7 @@ What is never sent: a `user` object, the IP address (`infer_ip: 'never'` tells t
 | `consent.message` | English sentence             | Body of the question: what is sent and that it can be changed later.                       |
 | `consent.allow`   | `Send reports`               | Label of the button that grants consent.                                                   |
 | `consent.deny`    | `No thanks`                  | Label of the button that refuses.                                                          |
+| `replayConsent`   | English texts                | The question before a replay is attached: `title`, `message`, `allow`, `deny`.             |
 
 An invalid DSN stops the game at startup with the expected shape, `https://<public key>@<host>/<project id>`.
 
@@ -72,19 +73,33 @@ An invalid DSN stops the game at startup with the expected shape, `https://<publ
 
 `game.modules.telemetry`:
 
-| Member                            | Returns                              | Meaning                                                                      |
-| --------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------- |
-| `consent`                         | `'unknown' \| 'granted' \| 'denied'` | The player's answer.                                                         |
-| `askConsent({ ask?, force? })`    | `Promise<boolean>`                   | Asks once (see above) and stores the answer.                                 |
-| `setConsent(granted)`             | `Promise<void>`                      | Stores an answer; refusing clears waiting events.                            |
-| `captureException(error, extra?)` | `Promise<string \| undefined>`       | Reports an error with its scrubbed stack; resolves with the event id.        |
-| `captureMessage(message, level?)` | `Promise<string \| undefined>`       | Reports a message (`info` by default; `fatal`, `error`, `warning`, `debug`). |
-| `track(name, data?)`              | `Promise<string \| undefined>`       | Usage event (`level-complete`, `settings-opened`) when `events` is on.       |
-| `breadcrumb(message, data?)`      | `void`                               | Adds a step to the trail attached to the next events.                        |
-| `pending`                         | `number`                             | Events stored on the device and not delivered yet.                           |
-| `flush()`                         | `Promise<void>`                      | Tries to deliver the stored events now.                                      |
+| Member                                          | Returns                              | Meaning                                                                      |
+| ----------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------- |
+| `consent`                                       | `'unknown' \| 'granted' \| 'denied'` | The player's answer.                                                         |
+| `askConsent({ ask?, force? })`                  | `Promise<boolean>`                   | Asks once (see above) and stores the answer.                                 |
+| `setConsent(granted)`                           | `Promise<void>`                      | Stores an answer; refusing clears waiting events.                            |
+| `captureException(error, extra?)`               | `Promise<string \| undefined>`       | Reports an error with its scrubbed stack; resolves with the event id.        |
+| `captureMessage(message, level?)`               | `Promise<string \| undefined>`       | Reports a message (`info` by default; `fatal`, `error`, `warning`, `debug`). |
+| `track(name, data?)`                            | `Promise<string \| undefined>`       | Usage event (`level-complete`, `settings-opened`) when `events` is on.       |
+| `reportBug(message, { replay?, ask?, extra? })` | `Promise<BugReport \| undefined>`    | A report written by the player, with a replay if they agree (above).         |
+| `breadcrumb(message, data?)`                    | `void`                               | Adds a step to the trail attached to the next events.                        |
+| `pending`                                       | `number`                             | Events stored on the device and not delivered yet.                           |
+| `flush()`                                       | `Promise<void>`                      | Tries to deliver the stored events now.                                      |
 
 `undefined` means nothing was sent: no consent, no DSN, or the event was sampled out. The module also exports `parseDsn`, `parseStack`, `scrubFilename` and `consentDialog`.
+
+## Bug reports with a replay
+
+`reportBug(message, options)` sends what the player wrote, and can attach a [replay](./replays) of the run:
+
+```ts
+const report = await telemetry.reportBug(text, { replay: this.replay.finish() });
+if (report) toast(`Sent. Reference: ${report.id}`);
+```
+
+It needs the same consent as everything else, and asks a second question before each replay, with the `replayConsent` texts or your own screen (`ask`). Refusing sends the report without it. The result gives the event `id` and what became of the replay: `attached`, `refused`, `too-large` (over 1 MB of JSON) or `none`. Without consent it is `undefined` and nothing is sent.
+
+The replay is the file `replay.json` of the event. It holds the input of the players, the parameters of the scene and `game.state`: keep names and text typed by players out of both. To watch it, download it and pass its text to `parseReplay`, then to `playReplay`, in the version of the game it names.
 
 ## Self-hosted backends
 
@@ -110,7 +125,7 @@ Telemetry is personal-data-light, not anonymous: the backend sees the request's 
 
 ## Limits
 
-- Errors and messages only: no performance tracing, no session replay, no profiling.
+- Errors and messages only: no performance tracing, no recording of sessions, no profiling. A replay leaves only with `reportBug` and the player's agreement.
 - The engine does not upload source maps. Release builds are minified (and obfuscated when enabled), so stack traces need the private source maps of each release: upload them to your backend yourself, under the same `release` name.
 - `sampleRate` draws with `Math.random`, so the same run can keep one event and drop the next.
 - Errors thrown before the module starts (while the game loads) and errors in the Electron main process are not reported.

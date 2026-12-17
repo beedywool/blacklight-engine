@@ -73,6 +73,76 @@ A track with an intro loops on a section: the intro plays once, then the part be
 this.audio.music('theme', { loopStart: 12.5, loopEnd: 98.25 });
 ```
 
+### Layers that follow the action
+
+Give `music` more recordings of the same piece, exported with the same length. They start together, stay in time and are heard as the intensity rises.
+
+```ts
+this.audio.music('forest', { layers: ['forest-drums', 'forest-brass'] });
+
+// each step, or when something happens:
+this.audio.intensity(Math.min(1, enemiesNearby / 4));
+```
+
+The track itself is always heard. Layers share the intensity between them: with two, the drums come in from 0 to 0.5 and the brass from 0.5 to 1. A layer can also say when it is heard: `{ key: 'forest-drums', from: 0.2, to: 0.4, volume: 0.8 }`, or give its volume as a function, for a flute that leaves when the fight starts: `{ key: 'forest-flute', volume: (i) => 1 - i }`.
+
+`intensity(value, fade)` takes 0 to 1 and changes over `fade` ms (1000 by default). It is kept from one track to the next, and calling it at each step with the same value does nothing.
+
+<LiveExample src="concepts/adaptive-audio" hint="Click once for sound. Up and down: intensity. Enter: the other track, on the next bar. Walk into the dark room for its echo. Space: a voice line that lowers the music." />
+
+### Changing on the beat
+
+A track that starts with its tempo lets the next one wait for its beat.
+
+```ts
+this.audio.music('explore', { bpm: 96 });
+this.audio.music('boss', { on: 'bar', bpm: 140 });
+```
+
+| Option        | Default | Meaning                                                                                                   |
+| ------------- | ------- | --------------------------------------------------------------------------------------------------------- |
+| `bpm`         | none    | Tempo of this track.                                                                                      |
+| `beatsPerBar` | `4`     | Beats in a bar.                                                                                           |
+| `firstBeat`   | `0`     | Time of the first beat in the file, in seconds.                                                           |
+| `on`          | `'now'` | When this track replaces the one playing: on its next `'beat'` or `'bar'`, or at the `'end'` of its loop. |
+| `sync`        | `false` | Start where the other track has got to: a calm and a tense version of one song.                           |
+
+`stopMusic` takes `on` too. Until the change happens, another call to `music` replaces it, and asking for the track still playing cancels it.
+
+## Lowering the music under a voice
+
+```ts
+this.game.audio.ducking.voice = { to: 0.4 }; // every sound of the voice bus, dialogue included
+this.audio.play('explosion', { duck: true }); // this sound only
+const restore = this.game.audio.duck({ to: 0.2 }); // until restore() is called
+```
+
+The music goes down to `to` (0.35 of its volume by default) in `attack` ms (120) and comes back in `release` ms (600). `buses` lowers others than the music. With several reasons at once the lowest is kept, and the player's volumes do not change. Nothing is lowered until the game asks.
+
+## Echo and filters by place
+
+`AudioZone` gives a part of the map its own sound.
+
+```ts
+this.spawn(AudioZone, {
+  x: 1200,
+  y: 300,
+  hitbox: { type: 'box', width: 800, height: 600 },
+  detects: 'Player',
+  effect: { reverb: 0.5, room: 2.5 },
+});
+```
+
+| `effect`   | Default            | Meaning                                                                     |
+| ---------- | ------------------ | --------------------------------------------------------------------------- |
+| `reverb`   | `0`                | Share of echo, 0 to 1.                                                      |
+| `room`     | `1.5`              | How long the echo lasts, in seconds: 0.3 for a closet, 3 for a cave.        |
+| `lowpass`  | none               | Removes what is above this many hertz: 600 under water, 1500 behind a wall. |
+| `highpass` | none               | Removes what is below this many hertz: 500 for an old radio.                |
+| `buses`    | `['sfx', 'voice']` | Buses that sound this way. Add `'music'` to muffle everything.              |
+
+The zone is heard while an object it `detects` is inside or, without `detects`, while the middle of the camera is. `fade` is the time of the change (400 ms) and `priority` decides where zones overlap. It has a `hitbox` or an outline (`points`) as any [zone](./interactions), and can be drawn in the [tile map editor](./tilemap-editor). `game.audio.effect({ lowpass: 600 })` does the same for the whole game, under the zones.
+
 ## Positional sound
 
 ```ts
@@ -121,6 +191,8 @@ A path without extension loads every format of that sound. Files directly in the
 
 - Every format of a sound present in a loaded folder is downloaded, and every format the browser can decode is decoded, not only the one it plays. Ship two formats, not five.
 - A sound with no format the browser can decode throws when played, naming the file.
+- Layers and changes on the beat need the loop of the file to be exact. MP3 adds silence at both ends: use Ogg or WAV for looping music, with AAC checked by ear.
+- The echo is computed for each bus that uses it. One or two are light; avoid long rooms on every bus on phones.
 - Positional sound is stereo panning and distance volume, not 3D audio: no Doppler, no occlusion.
 - Sound effects played before the first user gesture are not dropped: they all start at the moment audio unlocks. Avoid playing effects on a screen the player has not touched yet.
 - `game.pause()` mutes the `music`, `sfx` and `voice` buses without pausing their sounds: music keeps advancing silently, and music started for a pause menu with `music()` is muted too. An overlay opened with `game.overlay` does not mute anything.

@@ -13,9 +13,12 @@ afterEach(() => {
     textScale: 1,
     contrast: 'normal',
     colorFilter: 'none',
+    colorFilterStrength: 1,
     reducedMotion: 'system',
     subtitles: true,
     textSpeed: 45,
+    hitStop: 1,
+    screenShake: 1,
   });
 });
 
@@ -47,6 +50,10 @@ describe('accessibility (UI-16)', () => {
     expect(prefersReducedMotion()).toBe(true);
     expect(game.settings.get('a11y.textScale')).toBe(1.5);
     expect(game.settings.get('a11y.colorFilter')).toBe('tritanopia');
+    accessibility.colorFilterStrength = 0.4;
+    await settle();
+    expect(game.mount.style.filter).toBe('url(#bl-color-filter-tritanopia-400)');
+    expect(game.settings.get('a11y.colorFilterStrength')).toBe(0.4);
     accessibility.colorFilter = 'none';
     await settle();
     expect(game.mount.style.filter).toBe('');
@@ -90,9 +97,37 @@ describe('ready-made screens (UI-17)', () => {
     await settle();
     expect(accessibility.contrast).toBe('high');
     expect(accessibility.subtitles).toBe(false);
+    // The strength of the filter shows once there is a filter.
+    expect(screen.textContent).not.toContain('FILTER STRENGTH');
     click(screen, '.bl-select', 0); // color filter → next
     await settle();
     expect(accessibility.colorFilter).toBe('protanopia');
+    const strength = [...screen.querySelectorAll<HTMLElement>('.bl-slider')].find((s) =>
+      s.textContent?.includes('FILTER STRENGTH'),
+    )!;
+    runtime.focus.focus(strength);
+    runtime.focus.move('left');
+    await settle();
+    expect(accessibility.colorFilterStrength).toBeCloseTo(0.9);
+  });
+
+  it('settings: screen shake and impact freeze, when the game has them', async () => {
+    const { runtime, game } = installUi();
+    const open = async (props: object) => {
+      const tabs = ['accessibility'];
+      runtime.global.push(SettingsScreen, { tabs, ...props }, { enter: 'none', leave: 'none' });
+      await settle();
+      return [...runtime.element.querySelectorAll('.bl-settings')].at(-1)!;
+    };
+    expect((await open({})).textContent).not.toContain('SCREEN SHAKE');
+    const screen = await open({ impact: true });
+    const shake = [...screen.querySelectorAll<HTMLElement>('.bl-slider')].find((s) =>
+      s.textContent?.includes('SCREEN SHAKE'),
+    )!;
+    runtime.focus.focus(shake);
+    runtime.focus.move('left');
+    await settle();
+    expect(game.settings.get('a11y.screenShake')).toBeCloseTo(0.9);
   });
 
   it('settings: controls rebind with the next key pressed', async () => {

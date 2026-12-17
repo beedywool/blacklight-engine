@@ -3,14 +3,12 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     projects: [
-      'packages/*',
-      '!packages/modules',
-      // Blacklight Hub: Rust tests (cargo) and e2e/hub.spec.ts, no Vitest project.
-      '!packages/hub',
+      // Not `packages/*` without `packages/modules`: the exception would also drop the modules below.
+      'packages/*/vitest.config.ts',
       // Core code that needs a real browser (WebGL, Web Audio, IndexedDB, DOM events): headless
       // Chromium through Playwright.
       'packages/core/vitest.browser.config.ts',
-      'packages/modules/*',
+      'packages/modules/*/vitest.config.ts',
       // Folders only: servers/ also holds docker-compose.yml.
       'servers/*/vitest.config.ts',
       'scripts',

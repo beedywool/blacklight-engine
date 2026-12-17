@@ -52,8 +52,10 @@ import {
   flatten,
   floodCells,
   lineCells,
+  paintHeights,
   paintStamp,
   rectangleCells,
+  squareCells,
   stampCells,
   stampFrom,
   turnStamp,
@@ -327,6 +329,49 @@ describe('terrains', () => {
     // The same stroke again changes nothing: every variant still fits.
     expect(paintTerrain(g, tiles, terrain, 1, cells).size).toBe(0);
     expect(paintTerrain(g, tiles, { ...terrain, tiles: [] }, 1, cells).size).toBe(0);
+  });
+});
+
+describe('ground heights', () => {
+  const g = grid(6, 5);
+
+  it('covers a square around the cell, cut at the edges', () => {
+    expect(squareCells(g, { column: 2, row: 2 }, 1)).toEqual([14]);
+    expect(squareCells(g, { column: 1, row: 1 }, 3)).toEqual([0, 1, 2, 6, 7, 8, 12, 13, 14]);
+    expect(squareCells(g, { column: 2, row: 2 }, 2)).toEqual([14, 15, 20, 21]);
+    expect(squareCells(g, { column: 5, row: 4 }, 3)).toEqual([22, 23, 28, 29]);
+  });
+
+  it('raises, lowers to 0 and levels, listing only what changes', () => {
+    const heights = [0, 8, 16];
+    const paint = (mode: 'raise' | 'lower' | 'level', step: number, to = 0) => [
+      ...paintHeights(heights, [0, 1, 2], { mode, step, to }),
+    ];
+    expect(paint('raise', 8)).toEqual([
+      [0, 8],
+      [1, 16],
+      [2, 24],
+    ]);
+    expect(paint('lower', 10)).toEqual([
+      [1, 0],
+      [2, 6],
+    ]);
+    expect(paint('level', 0, 8)).toEqual([
+      [0, 8],
+      [2, 8],
+    ]);
+    expect([...paintHeights(undefined, [3], { mode: 'raise', step: 4, to: 0 })]).toEqual([[3, 4]]);
+  });
+
+  it('writes them by row, and not at all once the ground is flat', () => {
+    const { text, map } = edit(TWO_LAYERS, { op: 'heights', cells: [1, 8] });
+    const row = (first: string) =>
+      `    ${[first, ...new Array<string>(map.columns - 2).fill('0')].join(', ')}`;
+    expect(text).toContain(`"heights": [\n${row('0, 8')},`);
+    expect(edit(text, { op: 'heights', cells: [1, 0] }).map.heights).toBeUndefined();
+    expect(() => edit(TWO_LAYERS, { op: 'heights', cells: [999, 8] })).toThrow(/no cell 999/);
+    expect(() => checkMapEdits([{ op: 'heights', cells: [1] }])).toThrow(/heights\.cells/);
+    expect(() => checkMapEdits([{ op: 'heights', cells: [1, -8] }])).toThrow();
   });
 });
 

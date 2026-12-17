@@ -23,6 +23,8 @@ import type { ObjectName } from '../register';
 import { nameOf } from '../registry';
 import type { Encoded } from '../serialize';
 import type { Scene } from '../scene';
+import { TagSet } from '../tags';
+import { TIME_EPSILON_MS } from '../time-epsilon';
 import { Timers } from '../timers';
 import type { Tween, TweenOptions } from '../tween';
 
@@ -139,6 +141,8 @@ export class GameObject extends PixiContainer {
    * in top-down games and raised cells of isometric maps use it.
    */
   elevation = 0;
+  /** Game time the object still stands still for, in ms; see {@link GameObject.hold}. */
+  holding = 0;
   /**
    * Where the object's feet are for depth sorting (`static layerSort` of the scene), in pixels
    * below its position, before scale. `undefined` uses the lowest edge of the hitbox in a `'y'`
@@ -146,7 +150,7 @@ export class GameObject extends PixiContainer {
    */
   sortOffset: number | undefined;
   /** Tags tested by `is()`, starting from `static tags`; add or remove them at run time. */
-  readonly tags = new Set<string>();
+  readonly tags: Set<string> = new TagSet();
   /** Attached behaviors, in update order. Use `addBehavior` / `removeBehavior` to change them. */
   readonly behaviors: AnyBehavior[] = [];
   /** Collision shape of this instance, from `static hitbox`; change it at run time (a crouch). */
@@ -168,7 +172,7 @@ export class GameObject extends PixiContainer {
     this.hitbox = type.hitbox;
     this.collision = { ...type.collision };
     this.sortOffset = type.sortOffset;
-    for (const tag of type.tags ?? []) this.tags.add(tag);
+    if (type.tags) (this.tags as TagSet).start(type.tags);
     this.label = nameOf(type);
     this.markEngineKeys();
   }
@@ -249,6 +253,9 @@ export class GameObject extends PixiContainer {
     return nameOf(this.constructor as typeof GameObject);
   }
 
+  /** @internal Engine subclasses read their loaded files here: `game` is set, `create()` is next. */
+  onAttach(): void {}
+
   /** Called once after spawning, with the spawn properties already applied. */
   create(): void {}
 
@@ -263,8 +270,11 @@ export class GameObject extends PixiContainer {
    */
   onRestore?(): void;
 
-  /** @internal Engine state of the class that is not a plain field (text, flips…). */
-  snapshotState(): Record<string, Encoded> {
+  /**
+   * @internal Engine state of the class that is not a plain field (text, flips…). `previous` is the
+   * state in an earlier snapshot: a class with much data returns it when nothing changed.
+   */
+  snapshotState(_previous?: Record<string, Encoded>): Record<string, Encoded> {
     return {};
   }
 
@@ -331,6 +341,19 @@ export class GameObject extends PixiContainer {
     ) as B | undefined;
   }
 
+  /**
+   * Freezes the object for `ms` of game time: behaviors, `update()`, velocity, animation and timers
+   * stop, then go on where they were. Collisions still see it. A shorter hold never cuts a longer one.
+   *
+   * @example
+   * ```ts
+   * boss.hold(80); // the boss stops for an instant when it is hit
+   * ```
+   */
+  hold(ms: number): void {
+    this.holding = Math.max(this.holding, ms);
+  }
+
   /** Runs `callback` after `ms` of game time, unless the object is destroyed first. */
   after(ms: number, callback: () => void): Unsubscribe {
     return this.timers.after(ms, callback);
@@ -378,10 +401,19 @@ export class GameObject extends PixiContainer {
 
   /** Transform from this object's space to scene space, from logical positions. */
   sceneTransform(): Transform {
-    const chain: GameObject[] = [this];
+    let chain: GameObject[] | undefined;
     for (let node = this.parent; node; node = node.parent) {
-      if (node instanceof GameObject) chain.push(node);
+      if (node instanceof GameObject) (chain ??= [this]).push(node);
     }
+    // Most objects sit on a layer. Adding 0 turns -0 into 0, as the sums below do.
+    if (!chain)
+      return {
+        x: 0 + this.x,
+        y: 0 + this.y,
+        rotation: 0 + this.rotation,
+        scaleX: this.scale.x,
+        scaleY: this.scale.y,
+      };
     let t: Transform = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
     for (let i = chain.length - 1; i >= 0; i--) {
       const node = chain[i]!;
@@ -438,6 +470,11 @@ export class GameObject extends PixiContainer {
 
   /** @internal Runs one fixed step: behaviors, update, velocity, timers. */
   step(dt: number): void {
+    if (this.holding > 0) {
+      const left = this.holding - dt * 1000;
+      this.holding = left <= TIME_EPSILON_MS ? 0 : left;
+      return;
+    }
     let moved = false;
     for (const behavior of this.behaviors) {
       if (!behavior.enabled || !this.alive) continue;
@@ -490,3 +527,6 @@ export class GameObject extends PixiContainer {
     );
   }
 }
+
+// Pixi has it on for every container. Here an object asks for it.
+GameObject.prototype.cullable = false;

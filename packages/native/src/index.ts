@@ -45,7 +45,7 @@ export function desktop(): (game: Game) => Promise<void> {
     const bridge = globalThis.window?.blacklightNative;
     if (!bridge) return;
     game.platform = new DesktopPlatform(bridge);
-    await useSdlGamepads(game);
+    useSdlGamepads(game);
     game.platform.on('security:devtools', () =>
       game.security.tamper({ kind: 'devtools', restore: () => undefined }),
     );

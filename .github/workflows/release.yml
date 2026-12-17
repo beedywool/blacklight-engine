@@ -60,7 +60,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
       # Every package carries the release's version, whatever the commit says (the extension too).
-      - run: pnpm -r --filter "./packages/**" --filter "./servers/relay" exec npm pkg set "version=${{ steps.version.outputs.version }}"
+      - run: pnpm -r --filter "./packages/**" --filter "./servers/relay" --filter "./servers/matchmaker" exec npm pkg set "version=${{ steps.version.outputs.version }}"
       - run: pnpm build
       - run: node scripts/release-pack.mjs --version "${{ steps.version.outputs.version }}" --out release
       - run: |

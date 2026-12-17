@@ -3,11 +3,13 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const from = join(import.meta.dirname, '..', '..', 'core', 'schema');
 const to = join(import.meta.dirname, '..', 'schema');
 mkdirSync(to, { recursive: true });
-for (const file of readdirSync(from))
-  if (file.endsWith('.schema.json')) copyFileSync(join(from, file), join(to, file));
+for (const name of ['core', 'procgen', 'skeletal']) {
+  const from = join(import.meta.dirname, '..', '..', name, 'schema');
+  for (const file of readdirSync(from))
+    if (file.endsWith('.schema.json')) copyFileSync(join(from, file), join(to, file));
+}
 
 // Images of the official modules, for the Plugins view and "Add Module…" (a module that is not
 // installed yet has no folder to read its icon from).

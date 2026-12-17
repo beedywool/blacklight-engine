@@ -1,0 +1,61 @@
+{
+  "$schema": "../../../../packages/core/schema/sequence.schema.json",
+  "tracks": [
+    {
+      "type": "fade",
+      "keys": [
+        { "at": 0, "value": 1 },
+        { "at": 1.2, "value": 0 }
+      ]
+    },
+    {
+      "type": "camera",
+      "properties": {
+        "x": [
+          { "at": 0, "value": 420 },
+          { "at": 3.5, "value": 900 }
+        ],
+        "y": [{ "at": 0, "value": 380 }],
+        "zoom": [
+          { "at": 2.5, "value": 1 },
+          { "at": 4, "value": 1.5 }
+        ]
+      },
+      "clips": [{ "at": 3.4, "duration": 0.4, "shake": 7 }]
+    },
+    {
+      "type": "object",
+      "target": "boat",
+      "properties": {
+        "x": [
+          { "at": 0, "value": 120, "ease": "easeOut" },
+          { "at": 3.5, "value": 720 }
+        ],
+        "angle": [
+          { "at": 0, "value": -2 },
+          { "at": 1.2, "value": 2 },
+          { "at": 2.4, "value": -2 },
+          { "at": 3.5, "value": 0 }
+        ]
+      }
+    },
+    {
+      "type": "dialogue",
+      "clips": [
+        { "at": 4, "duration": 1, "speaker": "Mira", "text": "Nobody lit the lamp." },
+        { "at": 5.8, "duration": 1, "speaker": "Mira", "text": "Better. Now they can see us." }
+      ]
+    },
+    {
+      "type": "object",
+      "target": "glow",
+      "properties": {
+        "alpha": [
+          { "at": 5, "value": 0, "ease": "backOut" },
+          { "at": 5.6, "value": 0.9 }
+        ]
+      }
+    },
+    { "type": "marker", "markers": [{ "at": 5, "call": "lampLit" }] }
+  ]
+}

@@ -197,6 +197,7 @@ const size = integer(1, MAX_CELLS);
 
 const EDITS: Record<MapEdit['op'], Check<unknown>> = {
   cells: shape({ op: text, layer: index, cells: values(0, MAX_CELLS * 2) }),
+  heights: shape({ op: text, cells: values(0, MAX_CELLS * 2) }),
   map: shape({
     op: text,
     patch: shape(
@@ -280,8 +281,8 @@ export function checkMapEdits(value: unknown): MapEdit[] {
     if (typeof op !== 'string' || !Object.hasOwn(EDITS, op))
       refuse(`edits[${i}].op`, 'a known edit');
     const checked = EDITS[op as MapEdit['op']](edit, op) as MapEdit;
-    if (checked.op === 'cells' && checked.cells.length % 2)
-      refuse('cells.cells', 'an index and a value for each cell');
+    if ((checked.op === 'cells' || checked.op === 'heights') && checked.cells.length % 2)
+      refuse(`${checked.op}.cells`, 'an index and a value for each cell');
     return checked;
   });
 }

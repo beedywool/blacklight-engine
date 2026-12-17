@@ -16,6 +16,7 @@ import { AmbientLight, PointLight, SpotLight } from './light';
 import { NormalMap } from './normal-map';
 import {
   detectLightQuality,
+  lowerQuality,
   LIGHT_BUDGETS,
   type LightBudget,
   type LightCandidate,
@@ -93,6 +94,8 @@ export interface LightingStats {
   shadowed: number;
   /** Edges that made shadows. */
   edges: number;
+  /** Lights in view that the quality level left out, all views together. */
+  skipped: number;
 }
 
 /** A light of this frame. */
@@ -126,7 +129,7 @@ export class Lighting {
   readonly options: Readonly<Required<Omit<LightingOptions, 'maxLights' | 'quality'>>> &
     Pick<LightingOptions, 'maxLights'>;
   /** What the last frame drew. */
-  readonly stats: LightingStats = { views: 0, lights: 0, shadowed: 0, edges: 0 };
+  readonly stats: LightingStats = { views: 0, lights: 0, shadowed: 0, edges: 0, skipped: 0 };
   /** Quality asked for; change it at any time. {@link Lighting.level} is the one in use. */
   quality: 'auto' | LightQuality;
 
@@ -184,7 +187,8 @@ export class Lighting {
     if (!this.renderer) return;
     this.renderer.runners.prerender.add(this.hook);
     // Every camera of a frame adds to the same numbers.
-    const reset = () => Object.assign(this.stats, { views: 0, lights: 0, shadowed: 0, edges: 0 });
+    const reset = () =>
+      Object.assign(this.stats, { views: 0, lights: 0, shadowed: 0, edges: 0, skipped: 0 });
     this.listeners = [
       scene.game.events.on('frame', reset),
       scene.game.events.on('step', reset),
@@ -196,7 +200,7 @@ export class Lighting {
   get level(): LightQuality {
     if (this.quality !== 'auto') return this.usable ? this.quality : 'tint';
     this.detected ??= detectLightQuality(deviceOf(this.renderer));
-    return this.detected;
+    return lowerQuality(this.detected, this.scene.game.quality?.drawn.lights ?? 0);
   }
 
   /** The level in use with its light count (after `maxLights`). */
@@ -415,6 +419,7 @@ export class Lighting {
       this.stats.lights += result.drawn.lights;
       this.stats.shadowed += result.drawn.shadowed;
       this.stats.edges += result.drawn.edges;
+      this.stats.skipped += result.drawn.skipped;
     }
     return result;
   }
@@ -490,6 +495,8 @@ export function lighting(scene: Scene<never> | Scene<unknown>): Lighting {
     all.set(key, (found = new Lighting(key)));
     const created = found;
     key.disposables.add(() => created.dispose());
+    // Where the profiler of `@blacklight/core/debug` finds it.
+    (key as unknown as Record<symbol, Lighting>)[Symbol.for('blacklight.lighting')] = created;
   }
   return found;
 }

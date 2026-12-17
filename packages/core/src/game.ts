@@ -4,10 +4,13 @@ import {
   Graphics as PixiGraphics,
   TextureStyle,
   UPDATE_PRIORITY,
+  type RenderOptions,
 } from 'pixi.js';
+import { Quality } from './quality';
 import { SheetCache } from './anim/sheet-cache';
 import { AssetStore, FONT_EXTENSIONS, extension, type AssetManifest } from './assets';
 import { AudioManager } from './audio';
+import { ColorFilterControl } from './color-filter';
 import { resolveConfig, type GameConfig, type ResolvedGameConfig } from './config';
 import { EventBus } from './events';
 import { InputManager } from './input/input';
@@ -165,6 +168,11 @@ export interface GameEvents {
     /** The new viewport. */
     viewport: Viewport;
   };
+  /** The level of `game.quality` changed. */
+  quality: {
+    /** 0 (everything is drawn) to 3. */
+    level: number;
+  };
   /** Every displayed frame, paused or not (UI layers animate with it). */
   frame: {
     /** Real milliseconds since the previous frame. */
@@ -246,6 +254,11 @@ export class Game {
   readonly world = new PixiContainer();
   /** Game-wide events (scene changes, pause, resize, steps); see {@link Game.on}. */
   readonly events = new EventBus<GameEvents>();
+  /** How much is drawn; follows the frame rate with `quality: 'auto'` in the config. */
+  readonly quality = new Quality(() => {
+    this.applyResolution();
+    this.events.emit('quality', { level: this.quality.level });
+  });
   /** Player settings kept between sessions (volumes, bindings, UI choices). */
   readonly settings: Settings;
   /** The game's files: load them and read them synchronously once loaded. */
@@ -256,6 +269,8 @@ export class Game {
   readonly input: InputManager;
   /** Sound effects and music with volume buses. */
   readonly audio: AudioManager;
+  /** The player's color filter (color blindness), over the canvas and the UI. */
+  readonly colorFilter: ColorFilterControl;
   /** Game-wide seeded random generator (`config.seed`). */
   readonly random: Random;
   /** Game clock: steps, game time, time scale (slow motion). */
@@ -344,9 +359,12 @@ export class Game {
     this.steps = new FixedStep(config.tickRate);
     this.settings = new Settings(`blacklight:${config.id}:settings`);
     this.assets = new AssetStore(options.assets);
+    this.assets.freeImages = config.freeImages === true;
     this.sheets = new SheetCache(this.assets);
     this.input = new InputManager(config.input, this.settings);
     this.audio = new AudioManager(this.assets, this.settings);
+    this.quality.auto = config.quality === 'auto';
+    this.colorFilter = new ColorFilterControl(this.mount, this.settings);
     this.random = new Random(config.seed ?? Date.now());
     this.time = { step: 0, now: 0, dt: 1 / config.tickRate, scale: 1 };
     this.release = options.release ?? false;
@@ -393,6 +411,9 @@ export class Game {
     this.app.canvas.style.display = 'block';
     this.mount.append(this.app.canvas);
     this.app.stage.addChild(this.world, this.transitionLayer);
+    this.app.renderer.runners.prerender.add({
+      prerender: (options: RenderOptions) => this.cull(options),
+    });
     this.layout();
     new ResizeObserver(() => this.layout()).observe(this.mount);
     matchMedia(`(resolution: ${globalThis.devicePixelRatio}dppx)`).addEventListener?.(
@@ -421,6 +442,7 @@ export class Game {
     this.app.ticker.add((ticker) => this.events.emit('frame', { deltaMS: ticker.deltaMS }));
     this.app.ticker.add((ticker) => {
       if (!this.paused && !this.blurred) {
+        this.quality.frame(ticker.elapsedMS);
         this.draw(this.steps.advance(ticker.deltaMS * this.time.scale, () => this.tick()));
       } else {
         this.draw(1);
@@ -467,6 +489,19 @@ export class Game {
   private draw(alpha: number): void {
     this.scene?.draw(alpha);
     for (const { scene } of this.overlays) scene.draw(alpha);
+  }
+
+  /** Pixi is about to draw something: scenes leave out what it does not show. */
+  private cull({ container, transform, target }: RenderOptions): void {
+    const { width, height } = target as { width: number; height: number };
+    const view = {
+      root: container,
+      transform: transform ?? container.localTransform,
+      width,
+      height,
+    };
+    this.scene?.cull(view);
+    for (const { scene } of this.overlays) scene.cull(view);
   }
 
   /** Stops the game: disposes the modules (last set up first), then the renderer. */
@@ -528,9 +563,43 @@ export class Game {
     return this.switching;
   }
 
-  /** Loads a scene's code and files ahead of time so `goto` starts it at once. */
+  /** Images each scene needed when it was last prepared. */
+  private readonly sceneImages = new Map<string, string[]>();
+  /** Scenes loaded ahead of time that did not start yet. */
+  private readonly preloaded = new Map<string, object>();
+
+  /**
+   * Loads a scene's code and files ahead of time so `goto` starts it at once. Its images stay in
+   * memory until that scene has started and ended.
+   */
   async preload(name: SceneName): Promise<void> {
-    await this.prepare(name, () => {});
+    // Kept until the scene starts: from then on it keeps its images itself.
+    const holder = this.preloaded.get(name) ?? { name };
+    this.preloaded.set(name, holder);
+    try {
+      await this.prepare(name, () => {}, holder);
+    } catch (error) {
+      this.dropPreload(name);
+      throw error;
+    }
+  }
+
+  private dropPreload(name: string): void {
+    const holder = this.preloaded.get(name);
+    if (!holder) return;
+    this.preloaded.delete(name);
+    this.assets.release(holder);
+  }
+
+  /** @internal A scene keeps the images it was prepared with until {@link Game.releaseImages}. */
+  holdImages(scene: Scene<never>): void {
+    const { keepAssets } = scene.constructor as typeof Scene;
+    this.assets.hold(keepAssets ? this.assets : scene, this.sceneImages.get(scene.name) ?? []);
+  }
+
+  /** @internal A scene ended: frees the images nothing else uses. */
+  releaseImages(scene: Scene<never>): void {
+    this.assets.release(scene, scene.name);
   }
 
   /**
@@ -595,17 +664,33 @@ export class Game {
 
   /** @internal Loads a scene and creates it (without starting it). */
   async instantiate(name: SceneName): Promise<Scene<never>> {
-    const SceneClass = await this.prepare(name, (progress) => this.showLoading(name, progress));
-    this.hideLoading();
-    const scene = new (SceneClass as unknown as new () => Scene<never>)();
-    scene.init(this, name);
-    return scene;
+    const holder = {};
+    try {
+      const SceneClass = await this.prepare(
+        name,
+        (progress) => this.showLoading(name, progress),
+        holder,
+      );
+      this.hideLoading();
+      const scene = new (SceneClass as unknown as new () => Scene<never>)();
+      try {
+        scene.init(this, name);
+      } catch (error) {
+        this.releaseImages(scene);
+        throw error;
+      }
+      this.dropPreload(name);
+      return scene;
+    } finally {
+      this.assets.release(holder);
+    }
   }
 
   /** Loads the scene module, its objects and its files. */
   private async prepare(
     name: string,
     onProgress: (progress: number) => void,
+    holder: object,
   ): Promise<typeof Scene> {
     const load = this.scenes[name];
     if (!load) {
@@ -626,9 +711,10 @@ export class Game {
     let done = 0;
     const tick = () => onProgress(++done / total);
     await Promise.all([
-      this.assets.load(files).then(tick),
-      ...classes.map((type) => this.sheets.preload(type).then(tick)),
+      this.assets.loadFor(holder, files).then(tick),
+      ...classes.map((type) => this.sheets.preload(type, holder).then(tick)),
     ]);
+    this.sceneImages.set(name, this.assets.heldBy(holder));
     return SceneClass as unknown as typeof Scene;
   }
 
@@ -654,7 +740,9 @@ export class Game {
       }
       this.sceneClasses.set(sceneName, local);
     }
-    return [...new Set([...this.classes.values(), ...local.values()])];
+    // `classes` also remembers classes of other scenes, for snapshots: their images are not needed.
+    const global = Object.keys(this.registry.global).map((name) => this.classes.get(name)!);
+    return [...new Set([...global, ...local.values()])];
   }
 
   private checkObjectModule(type: unknown, path: string): void {
@@ -783,17 +871,26 @@ export class Game {
     const { clientWidth, clientHeight } = this.mount;
     if (clientWidth === 0 || clientHeight === 0) return;
     this.viewport = computeViewport(clientWidth, clientHeight, this.config.resolution);
-    const { canvasWidth, canvasHeight, scale, originX, originY } = this.viewport;
-    this.app.renderer.resolution = globalThis.devicePixelRatio || 1;
-    this.app.renderer.resize(canvasWidth, canvasHeight);
+    const { scale, originX, originY } = this.viewport;
+    this.applyResolution();
     this.world.scale.set(scale);
     this.world.position.set(originX, originY);
-    this.textResolution = Math.min(4, Math.max(1, scale * this.app.renderer.resolution));
+    this.textResolution = Math.min(4, Math.max(1, scale * (globalThis.devicePixelRatio || 1)));
     this.safeArea = this.readSafeArea();
     this.events.emit('resize', { viewport: this.viewport });
     for (const scene of [this.scene, ...this.overlays.map((o) => o.scene)]) {
       scene?.refreshTextResolution();
     }
+  }
+
+  /** Sizes the canvas; its place on the page stays the same at every quality. */
+  private applyResolution(): void {
+    if (!this.viewport) return;
+    const { canvasWidth, canvasHeight } = this.viewport;
+    // Fewer pixels would make those of pixel art uneven.
+    const part = this.config.resolution.pixelArt ? 1 : this.quality.drawn.resolution;
+    this.app.renderer.resolution = (globalThis.devicePixelRatio || 1) * part;
+    this.app.renderer.resize(canvasWidth, canvasHeight);
   }
 
   /** Safe area from the CSS `env(safe-area-inset-*)` values, in virtual pixels. */

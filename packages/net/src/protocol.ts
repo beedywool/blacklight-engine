@@ -4,6 +4,9 @@
 //   server → client: [sender member][payload]
 // This module has no dependency so the server can bundle it.
 
+export * from './matchmaking-protocol';
+export { updateRatings } from './ratings';
+
 /** Protocol version; the server refuses clients with another major version. */
 export const PROTOCOL_VERSION = 1;
 
@@ -38,6 +41,8 @@ export interface RoomMember {
   spectator: boolean;
   /** Ready flag shown in the lobby; the host can start once every player is ready. */
   ready: boolean;
+  /** Short text the member's game gave on entering, such as a team. */
+  tag?: string;
 }
 
 /** A room as every member sees it. */
@@ -144,6 +149,8 @@ export type ClientMessage =
       public?: boolean;
       /** Local players of the host's machine. */
       players?: number;
+      /** Short text shown to the others in {@link RoomMember.tag}, at most 32 characters. */
+      tag?: string;
       /** Free room data (mode, map, settings). */
       data?: { [key: string]: JsonValue };
     }
@@ -158,6 +165,8 @@ export type ClientMessage =
       spectator?: boolean;
       /** Local players of this machine. */
       players?: number;
+      /** Short text shown to the others in {@link RoomMember.tag}, at most 32 characters. */
+      tag?: string;
     }
   | {
       /** Host only: replaces the room's free data, every member gets the new room state. */

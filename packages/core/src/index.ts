@@ -39,6 +39,7 @@ export type {
   AnimationName,
   AssetKey,
   ObjectName,
+  ParticleKey,
   Register,
   SceneName,
   StateValues,
@@ -48,7 +49,16 @@ export type {
 export { GameObject, type GameObjectClass, type SpawnProps } from './objects/game-object';
 export { AnimatedSprite, Sprite } from './objects/sprite';
 export { Container, Graphics, Text, Video, type TextOptions } from './objects/basic';
-export { Particles, type EmitterOptions } from './objects/particles';
+export {
+  Particles,
+  registerParticles,
+  type ColorPoint,
+  type CurvePoint,
+  type EmitterOptions,
+  type ParticleShape,
+  type ParticlesFile,
+  type ParticlesFileInput,
+} from './objects/particles';
 export {
   TilemapLayer,
   readTile,
@@ -84,6 +94,20 @@ export {
   type TiledProperty,
   type TiledTileset,
 } from './objects/tiled';
+export { paintTerrain } from './objects/terrain';
+export {
+  importLdtk,
+  ldtkLevels,
+  type ImportLdtkOptions,
+  type LdtkEntity,
+  type LdtkField,
+  type LdtkLayer,
+  type LdtkLevel,
+  type LdtkLevelInfo,
+  type LdtkProject,
+  type LdtkTile,
+  type LdtkTileset,
+} from './objects/ldtk';
 export {
   TriggerZone,
   WaterZone,
@@ -163,11 +187,34 @@ export {
   resolveProjectPath,
   type AssetLoader,
   type AssetManifest,
+  type CompressedDecoder,
+  type CompressedFile,
 } from './assets';
-export { AudioManager, type Bus, type PlayOptions, type SoundHandle } from './audio';
+export {
+  AudioManager,
+  type Bus,
+  type DuckOptions,
+  type PlayOptions,
+  type SoundHandle,
+} from './audio';
+export type { MusicCue } from './audio-beat';
+export type { AudioEffect } from './audio-effects';
+export type { MusicHandle, MusicLayer, MusicOptions } from './audio-music';
+export { AudioZone } from './objects/audio-zone';
 export { Camera, type FollowOptions } from './camera';
+export {
+  ColorFilterControl,
+  applyColorMatrix,
+  colorFilterMatrix,
+  colorSimulationMatrix,
+  type ColorDeficiency,
+  type ColorFilter,
+  type ColorFilterEvents,
+  type ColorMatrix,
+} from './color-filter';
 export { Disposables, EventBus, type EventMap, type Unsubscribe } from './events';
 export { FixedStep } from './loop';
+export { Quality, QUALITY_LEVELS, type QualityLevel } from './quality';
 export { Random } from './random';
 export { Settings } from './settings';
 export {
@@ -247,6 +294,32 @@ export {
   type SteamConfig,
   type WindowConfig,
 } from './desktop-config';
+export {
+  playReplay,
+  recorderOf,
+  recordReplay,
+  ReplayPlayer,
+  ReplayRecorder,
+  type PlayReplayOptions,
+  type RecordReplayOptions,
+  type ReplayPlayerEvents,
+} from './replay';
+export {
+  parseReplay,
+  ReplayError,
+  type Replay,
+  type ReplayErrorCode,
+  type ReplayFrame,
+  type ReplayMark,
+} from './replay-file';
+export {
+  clipSupported,
+  recordClips,
+  saveFile,
+  type Clip,
+  type ClipOptions,
+  type ClipRecorder,
+} from './replay-clip';
 export { Timers } from './timers';
 export { Tween, Tweens, type EaseName, type SpringOptions, type TweenOptions } from './tween';
 export { computeViewport, type Viewport } from './viewport';

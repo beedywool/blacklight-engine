@@ -83,6 +83,30 @@ export interface CollisionState {
   readonly outside: readonly (readonly [number, Side])[];
 }
 
+type Contacts = Map<GameObject, Map<GameObject, Penetration>>;
+
+const NO_CONTACTS: ReadonlyMap<GameObject, Penetration> = new Map();
+
+/** A solid object that can block a mover, where it is during that move. */
+interface Solid {
+  object: GameObject;
+  shape: WorldShape;
+  bounds: Rect;
+}
+
+/** `true` when two rectangles are more than `gap` apart. */
+function apart(a: Rect, b: Rect, gap = 0): boolean {
+  return (
+    b.x > a.x + a.width + gap ||
+    b.x + b.width < a.x - gap ||
+    b.y > a.y + a.height + gap ||
+    b.y + b.height < a.y - gap
+  );
+}
+
+/** Closer than this, the exact test decides: the edges of the rectangles are rounded. */
+const ROUNDING = 0.01;
+
 /**
  * Collision detection for one scene: overlap events, solid movement, queries and raycasts. Each
  * scene owns one as `scene.collisions`; games mostly use it through `GameObject.move()`,
@@ -98,7 +122,13 @@ export interface CollisionState {
 export class CollisionWorld {
   private readonly layerBits = new Map<string, number>([['default', 1]]);
   private readonly hash = new SpatialHash<GameObject>(128);
-  private readonly contacts = new Map<GameObject, Map<GameObject, Penetration>>();
+  private contacts: Contacts = new Map();
+  /** The contacts of the step before last: the next step fills them again, to make no garbage. */
+  private spare: Contacts = new Map();
+  private readonly freeMaps: Map<GameObject, Penetration>[] = [];
+  private readonly bodies: GameObject[] = [];
+  private readonly shapes: WorldShape[] = [];
+  private readonly areas: Rect[] = [];
   private readonly outside = new Map<GameObject, Side>();
   /** Static solids that are not game objects (tilemap layers add themselves). */
   readonly providers = new Set<SolidProvider>();
@@ -139,25 +169,30 @@ export class CollisionWorld {
    * `onLeave` for objects that went fully outside `bounds`.
    */
   step(bounds: Rect): void {
-    this.hash.clear();
-    const bodies: GameObject[] = [];
+    const { hash, bodies, shapes, areas, freeMaps } = this;
+    hash.clear();
+    bodies.length = shapes.length = areas.length = 0;
     for (const object of this.objects()) {
       if (!object.alive) continue;
       const shape = object.worldShape();
       if (!shape) continue;
+      const area = shapeBounds(shape);
       bodies.push(object);
-      this.hash.insert(object, shapeBounds(shape));
+      shapes.push(shape);
+      areas.push(area);
+      hash.insert(object, area);
     }
 
-    const current = new Map<GameObject, Map<GameObject, Penetration>>();
+    const current = this.spare;
     const add = (a: GameObject, b: GameObject, p: Penetration) => {
       let map = current.get(a);
-      if (!map) current.set(a, (map = new Map()));
+      if (!map) current.set(a, (map = freeMaps.pop() ?? new Map()));
       map.set(b, p);
     };
-    this.hash.pairs((a, b) => {
+    hash.pairs((a, b, i, j) => {
+      if (apart(areas[i]!, areas[j]!, ROUNDING)) return;
       if (!this.interacts(a, b) || a.isAncestorOf(b) || b.isAncestorOf(a)) return;
-      const p = collide(a.worldShape()!, b.worldShape()!);
+      const p = collide(shapes[i]!, shapes[j]!);
       if (!p) return;
       add(a, b, p);
       add(b, a, { nx: -p.nx, ny: -p.ny, depth: p.depth });
@@ -173,9 +208,16 @@ export class CollisionWorld {
       const now = current.get(a);
       for (const b of map.keys()) if (!now?.has(b)) ended.push([a, b]);
     }
+    for (const map of this.contacts.values()) {
+      map.clear();
+      freeMaps.push(map);
+    }
     this.contacts.clear();
-    for (const [a, map] of current) this.contacts.set(a, map);
+    this.spare = this.contacts;
+    this.contacts = current;
 
+    // Once the game's code has run, an object may be somewhere else than at the start of the step.
+    let moved = began.length > 0 || ended.length > 0;
     for (const [a, b, p] of began) {
       if (a.alive && b.alive && a.collision.events !== false && this.listens(a, b)) {
         a.onCollide?.(b, { other: b, penetration: p });
@@ -185,9 +227,10 @@ export class CollisionWorld {
       if (a.alive && a.collision.events !== false && this.listens(a, b)) a.onCollideEnd?.(b);
     }
 
-    for (const object of bodies) {
+    for (let i = 0; i < bodies.length; i++) {
+      const object = bodies[i]!;
       if (!object.alive) continue;
-      const r = shapeBounds(object.worldShape()!);
+      const r = moved ? shapeBounds(object.worldShape()!) : areas[i]!;
       const side: Side | undefined =
         r.x + r.width < bounds.x
           ? 'left'
@@ -201,17 +244,23 @@ export class CollisionWorld {
       const was = this.outside.get(object);
       if (side && !was) {
         this.outside.set(object, side);
-        object.onLeave?.(side);
+        if (object.onLeave) {
+          moved = true;
+          object.onLeave(side);
+        }
       } else if (!side && was) {
         this.outside.delete(object);
       }
     }
     for (const object of bodies) if (object.alive) object.afterContacts();
+    // Nothing destroyed is kept alive until the next step.
+    hash.clear();
+    bodies.length = shapes.length = areas.length = 0;
   }
 
-  /** Objects currently overlapping `object` (as of the last step). */
+  /** Objects currently overlapping `object`, as of the last step; copy the map to keep it longer. */
   contactsOf(object: GameObject): ReadonlyMap<GameObject, Penetration> {
-    return this.contacts.get(object) ?? new Map();
+    return this.contacts.get(object) ?? NO_CONTACTS;
   }
 
   /**
@@ -245,8 +294,10 @@ export class CollisionWorld {
 
   /** Forgets an object (destroyed). */
   remove(object: GameObject): void {
+    // A contact is kept on both sides.
+    for (const other of this.contacts.get(object)?.keys() ?? [])
+      this.contacts.get(other)?.delete(object);
     this.contacts.delete(object);
-    for (const map of this.contacts.values()) map.delete(object);
     this.outside.delete(object);
   }
 
@@ -258,25 +309,36 @@ export class CollisionWorld {
       if (!object.alive || (filter && !filter(object))) continue;
       const other = object.worldShape();
       if (!other) continue;
-      const b = shapeBounds(other);
-      if (
-        b.x > bounds.x + bounds.width ||
-        b.x + b.width < bounds.x ||
-        b.y > bounds.y + bounds.height ||
-        b.y + b.height < bounds.y
-      )
-        continue;
+      if (apart(bounds, shapeBounds(other))) continue;
       if (collide(shape, other)) out.push(object);
     }
     return out;
   }
 
+  /** Objects that can block `mover`. It is the only one that moves during a `move()`. */
+  private solidsFor(mover: GameObject): Solid[] {
+    const solids: Solid[] = [];
+    for (const object of this.objects()) {
+      if (
+        !(object.collision.solid || object.collision.jumpThru) ||
+        object === mover ||
+        !object.alive
+      )
+        continue;
+      if (object.isAncestorOf(mover) || mover.isAncestorOf(object) || !this.listens(mover, object))
+        continue;
+      const shape = object.worldShape();
+      if (shape) solids.push({ object, shape, bounds: shapeBounds(shape) });
+    }
+    return solids;
+  }
+
   /**
-   * Solid shapes that block `mover` at its shape translated by (dx, dy). Jump-through solids only
-   * block when `mover` was above them before moving down.
+   * Solid shapes that block a mover from {@link solidsFor} at its shape translated by (dx, dy).
+   * Jump-through solids only block when the mover was above them before moving down.
    */
   private blockers(
-    mover: GameObject,
+    solids: readonly Solid[],
     shape: WorldShape,
     dy: number,
   ): { shape: WorldShape; object?: GameObject }[] {
@@ -285,19 +347,9 @@ export class CollisionWorld {
     const bottomBefore = bounds.y + bounds.height - dy;
     const passes = (solidTop: number, jumpThru: boolean) =>
       !jumpThru || (dy > 0 && bottomBefore <= solidTop + 0.01);
-    for (const object of this.objects()) {
-      if (
-        object === mover ||
-        !object.alive ||
-        !(object.collision.solid || object.collision.jumpThru)
-      )
-        continue;
-      if (object.isAncestorOf(mover) || mover.isAncestorOf(object) || !this.listens(mover, object))
-        continue;
-      const other = object.worldShape();
-      if (!other) continue;
-      if (!passes(shapeBounds(other).y, !!object.collision.jumpThru && !object.collision.solid))
-        continue;
+    for (const { object, shape: other, bounds: area } of solids) {
+      if (apart(bounds, area, ROUNDING)) continue;
+      if (!passes(area.y, !!object.collision.jumpThru && !object.collision.solid)) continue;
       if (collide(shape, other)) result.push({ shape: other, object });
     }
     for (const provider of this.providers) {
@@ -313,7 +365,7 @@ export class CollisionWorld {
   blockedAt(object: GameObject, dx: number, dy: number): boolean {
     const shape = object.worldShape();
     if (!shape) return false;
-    return this.blockers(object, translateShape(shape, dx, dy), dy).length > 0;
+    return this.blockers(this.solidsFor(object), translateShape(shape, dx, dy), dy).length > 0;
   }
 
   /**
@@ -321,7 +373,7 @@ export class CollisionWorld {
    * grid, the place a block would be pushed to). One-way platforms do not count.
    */
   occupied(object: GameObject, shape: WorldShape): boolean {
-    return this.blockers(object, shape, 0).length > 0;
+    return this.blockers(this.solidsFor(object), shape, 0).length > 0;
   }
 
   /**
@@ -337,6 +389,7 @@ export class CollisionWorld {
       object.y += dy;
       return result;
     }
+    const solids = this.solidsFor(object);
     const touch = (hits: { object?: GameObject }[]) => {
       for (const hit of hits)
         if (hit.object && !result.touched.includes(hit.object)) result.touched.push(hit.object);
@@ -348,7 +401,7 @@ export class CollisionWorld {
         const sx = horizontal ? step : 0;
         const sy = horizontal ? 0 : step;
         const shape = object.worldShape()!;
-        const hits = this.blockers(object, translateShape(shape, sx, sy), sy);
+        const hits = this.blockers(solids, translateShape(shape, sx, sy), sy);
         if (hits.length === 0) {
           object.x += sx;
           object.y += sy;
@@ -358,7 +411,7 @@ export class CollisionWorld {
         if (horizontal && climb > 0) {
           let climbed = false;
           for (let up = 1; up <= Math.ceil(climb * Math.abs(step)); up++) {
-            if (this.blockers(object, translateShape(shape, sx, -up), -up).length === 0) {
+            if (this.blockers(solids, translateShape(shape, sx, -up), -up).length === 0) {
               object.x += sx;
               object.y -= up;
               remaining -= step;
@@ -369,7 +422,7 @@ export class CollisionWorld {
           if (climbed) continue;
         }
         if (slide > 0) {
-          const around = this.slideOffset(object, shape, sx, sy, slide * Math.abs(step));
+          const around = this.slideOffset(solids, shape, sx, sy, slide * Math.abs(step));
           if (around !== undefined) {
             object.x += sx + (horizontal ? 0 : around);
             object.y += sy + (horizontal ? around : 0);
@@ -378,7 +431,7 @@ export class CollisionWorld {
           }
         }
         // Close the gap to the solid: exactly for boxes, by bisection for other shapes.
-        const contact = this.contactDistance(object, shape, hits, sx, sy);
+        const contact = this.contactDistance(solids, shape, hits, sx, sy);
         object.x += horizontal ? contact : 0;
         object.y += horizontal ? 0 : contact;
         touch(hits);
@@ -394,7 +447,7 @@ export class CollisionWorld {
 
   /** Smallest sideways offset, in quarters of `most`, that lets one step pass along a wall. */
   private slideOffset(
-    object: GameObject,
+    solids: readonly Solid[],
     shape: WorldShape,
     sx: number,
     sy: number,
@@ -404,7 +457,7 @@ export class CollisionWorld {
       for (const offset of [(most * part) / 4, (-most * part) / 4]) {
         const ox = sx === 0 ? offset : sx;
         const oy = sx === 0 ? sy : offset;
-        if (this.blockers(object, translateShape(shape, ox, oy), oy).length === 0) return offset;
+        if (this.blockers(solids, translateShape(shape, ox, oy), oy).length === 0) return offset;
       }
     }
     return undefined;
@@ -412,7 +465,7 @@ export class CollisionWorld {
 
   /** Signed distance (along the step) the mover can travel before touching the blockers. */
   private contactDistance(
-    mover: GameObject,
+    solids: readonly Solid[],
     shape: WorldShape,
     hits: { shape: WorldShape }[],
     sx: number,
@@ -440,7 +493,7 @@ export class CollisionWorld {
     let high = 1;
     for (let i = 0; i < 10; i++) {
       const mid = (low + high) / 2;
-      if (this.blockers(mover, translateShape(shape, sx * mid, sy * mid), sy * mid).length === 0)
+      if (this.blockers(solids, translateShape(shape, sx * mid, sy * mid), sy * mid).length === 0)
         low = mid;
       else high = mid;
     }

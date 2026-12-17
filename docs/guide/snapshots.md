@@ -10,6 +10,8 @@ this.restore(before);
 
 <LiveExample src="concepts/snapshots" hint="Enter takes a snapshot of the scene, Backspace goes back to it. Click to add balls in between." />
 
+To take one every step, give the previous one: `this.snapshot(previous)` reuses the records of the objects that did not change, which takes less time and less memory. The result is the same. Snapshots can then share records, so treat them as read-only, and copy one (`structuredClone`) before changing it. `rollback()` does this on its own.
+
 ## What is saved
 
 | Part         | Content                                                                                                                                                                                                                                                                 |

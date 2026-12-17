@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "useDefineForClassFields": true,
+    "paths": {
+      "@objects/*": ["./objects/*"],
+      "@ui/*": ["./ui/*"],
+      "@modules/*": ["./modules/*"],
+      "@assets/*": ["./assets/*"],
+      "@models/*": ["./models/*"],
+      "@stories/*": ["./stories/*"]
+    }
+  },
+  "include": [
+    "env.d.ts",
+    "game.config.ts",
+    "scenes",
+    "objects",
+    "ui",
+    "modules",
+    ".blacklight/types.d.ts"
+  ]
+}

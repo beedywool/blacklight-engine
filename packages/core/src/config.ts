@@ -74,6 +74,24 @@ export interface GameConfig {
    * ```
    */
   input?: InputConfig;
+  /**
+   * Images of a scene that ended always leave the graphics card, unless another scene needs them,
+   * and come back when they are drawn again. `true` removes them from memory too: every scene must
+   * then list what it uses in `static assets`. @defaultValue `false`
+   */
+  freeImages?: boolean;
+  /**
+   * Release builds add a version of the large images that the graphics card reads without
+   * unpacking it: a quarter of its memory. The picture loses a little, which shows on pixel art, so
+   * it cannot be used with `resolution.pixelArt`. Devices that cannot read it get the normal
+   * image. @defaultValue `false`
+   */
+  compressImages?: boolean;
+  /**
+   * `'auto'` draws less when the frame rate drops: resolution, lights, particles (see
+   * `game.quality`). @defaultValue `'full'`
+   */
+  quality?: 'auto' | 'full';
   /** Seed of `game.random` and of every scene's generator. Omitted: a new seed each run. */
   seed?: string | number;
   /** UI layer defaults (`@blacklight/ui`); the player's saved choices win. */
@@ -126,10 +144,32 @@ export interface ResolvedGameConfig
     Required<
       Omit<
         GameConfig,
-        'resolution' | 'input' | 'seed' | 'ui' | 'modules' | 'mobile' | 'locales' | DesktopKeys
+        | 'resolution'
+        | 'input'
+        | 'seed'
+        | 'quality'
+        | 'freeImages'
+        | 'compressImages'
+        | 'ui'
+        | 'modules'
+        | 'mobile'
+        | 'locales'
+        | DesktopKeys
       >
     >,
-    Pick<GameConfig, 'input' | 'seed' | 'ui' | 'modules' | 'mobile' | 'locales' | DesktopKeys> {
+    Pick<
+      GameConfig,
+      | 'input'
+      | 'seed'
+      | 'quality'
+      | 'freeImages'
+      | 'compressImages'
+      | 'ui'
+      | 'modules'
+      | 'mobile'
+      | 'locales'
+      | DesktopKeys
+    > {
   /** Design resolution with its defaults applied. */
   resolution: Required<ResolutionConfig>;
 }
@@ -284,6 +324,19 @@ export function resolveConfig(input: unknown): ResolvedGameConfig {
   ) {
     issues.push('`locales` must be an object of language codes, e.g. `locales: { default: "en" }`');
   }
+  if (![undefined, 'auto', 'full'].includes(input.quality as string | undefined)) {
+    issues.push("`quality` must be 'auto' or 'full'");
+  }
+  if (![undefined, true, false].includes(input.freeImages as boolean | undefined)) {
+    issues.push('`freeImages` must be true or false');
+  }
+  if (![undefined, true, false].includes(input.compressImages as boolean | undefined)) {
+    issues.push('`compressImages` must be true or false');
+  } else if (input.compressImages && isRecord(input.resolution) && input.resolution.pixelArt) {
+    issues.push(
+      '`compressImages` blurs the exact colors of pixel art: remove it, or `resolution.pixelArt`',
+    );
+  }
   if (seed !== undefined && typeof seed !== 'string' && typeof seed !== 'number') {
     issues.push('`seed` must be a string or a number');
   }
@@ -335,6 +388,9 @@ export function resolveConfig(input: unknown): ResolvedGameConfig {
     tickRate: tickRate as number,
     pauseOnBlur: pauseOnBlur as boolean,
     input: inputConfig as InputConfig | undefined,
+    quality: input.quality as GameConfig['quality'],
+    freeImages: input.freeImages as boolean | undefined,
+    compressImages: input.compressImages as boolean | undefined,
     seed: seed as string | number | undefined,
     ui: input.ui as GameConfig['ui'],
     save: input.save as SaveConfig | undefined,

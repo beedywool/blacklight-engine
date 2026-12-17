@@ -1947,3 +1947,826 @@ iframe {
   border-radius: 8px;
   background: var(--sch);
 }
+
+/* ——— Sequence editor: scene, transport and timeline | fields of the selection ——— */
+.seq-layout {
+  --seq-head: 208px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+  align-items: start;
+}
+.seq-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.seq-stage {
+  height: clamp(200px, 42vh, 460px);
+  min-height: 0;
+  background: var(--scc);
+}
+.seq-stage--game {
+  height: 120px;
+}
+.seq-side {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border-radius: 24px;
+}
+.seq-transport {
+  gap: 8px 12px;
+}
+.seq-clock {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.seq-clock .muted {
+  font-weight: 400;
+}
+.seq-card {
+  padding: 0;
+  overflow: hidden;
+}
+.seq-scroll {
+  position: relative;
+  max-height: max(280px, 50vh);
+  overflow: auto;
+  overscroll-behavior-x: contain;
+}
+.seq-body {
+  position: relative;
+  min-width: 100%;
+  padding-bottom: 12px;
+}
+.seq-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  height: 36px;
+  background: var(--sc);
+}
+.seq-corner {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  width: var(--seq-head);
+  background: var(--sc);
+}
+.seq-ruler {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  color: var(--on-sv);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+  background: repeating-linear-gradient(
+      90deg,
+      var(--outline-v) 0 1px,
+      transparent 1px var(--seq-sub, 16px)
+    )
+    14px 100% / 100% 6px no-repeat;
+}
+.seq-ruler:focus-visible {
+  outline-offset: -3px;
+}
+.seq-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 6px 0 0 6px;
+  border-left: 1px solid var(--outline-v);
+  white-space: nowrap;
+}
+.seq-end {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--outline);
+}
+.seq-rows {
+  user-select: none;
+}
+.seq-track {
+  border-top: 1px solid var(--sch);
+}
+.seq-track.off .seq-lane,
+.seq-track.off .seq-name {
+  opacity: 0.38;
+}
+.seq-row {
+  display: flex;
+}
+.seq-head {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  width: var(--seq-head);
+  padding: 0 4px;
+  background: var(--sc);
+}
+.seq-head--prop {
+  gap: 8px;
+  padding: 0 14px 0 60px;
+  color: var(--on-sv);
+  font-size: 13px;
+}
+.seq-now {
+  max-width: 72px;
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+}
+.seq-fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--on-sv);
+}
+button.seq-fold {
+  cursor: pointer;
+}
+.seq-fold .ms {
+  rotate: -90deg;
+  transition: rotate 0.2s var(--ease);
+}
+.seq-fold.open .ms {
+  rotate: 0deg;
+}
+.seq-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.seq-name.on {
+  background: var(--secc);
+  color: var(--on-secc);
+}
+.seq-eye.icon-btn {
+  width: 32px;
+  height: 32px;
+  color: var(--on-sv);
+}
+.seq-lane {
+  position: relative;
+  flex: 1;
+  height: 40px;
+  background: var(--scl);
+}
+.seq-head--prop + .seq-lane {
+  height: 30px;
+}
+.seq-dot {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--outline);
+}
+.seq-span {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  background: var(--secc);
+  pointer-events: none;
+}
+.seq-span--still {
+  height: 1px;
+  margin-top: 0;
+}
+.seq-item {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border: none;
+  color: var(--on-secc);
+  font: inherit;
+  font-size: 12px;
+  cursor: grab;
+  touch-action: none;
+}
+.seq-item:hover {
+  z-index: 2;
+}
+.seq-item:focus-visible {
+  outline-width: 2px;
+}
+.seq-grabbing,
+.seq-grabbing * {
+  cursor: grabbing !important;
+}
+/* The button is larger than the diamond it draws: easier to catch. */
+.seq-key {
+  top: 50%;
+  width: 20px;
+  height: 24px;
+  margin: -12px 0 0 -10px;
+  border-radius: 6px;
+  background: none;
+}
+.seq-key::before {
+  content: '';
+  position: absolute;
+  inset: 6px 4px;
+  border-radius: 2px;
+  background: var(--pc);
+  rotate: 45deg;
+}
+.seq-key.seq-hold::before {
+  rotate: 0deg;
+}
+.seq-key.selected::before {
+  background: var(--primary);
+  box-shadow:
+    0 0 0 2px var(--scl),
+    0 0 0 4px var(--primary);
+}
+.seq-clip {
+  top: 5px;
+  height: calc(100% - 10px);
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--secc);
+  text-align: left;
+}
+.seq-clip--dialogue {
+  background: var(--pc);
+  color: var(--on-pc);
+}
+.seq-clip--music {
+  width: max-content;
+  max-width: 200px;
+  padding-right: 10px;
+  border-radius: 2px 14px 14px 2px;
+}
+/* No length in the file: it plays to its end. */
+.seq-open {
+  border-radius: 8px 0 0 8px;
+  background: linear-gradient(90deg, var(--secc) 40%, transparent);
+  overflow: visible;
+}
+.seq-text {
+  display: block;
+  overflow: hidden;
+  padding: 0 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seq-clip.selected {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.seq-edge {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
+  max-width: 33%;
+  cursor: ew-resize;
+}
+.seq-edge--end {
+  inset: 0 0 0 auto;
+}
+.seq-marker {
+  top: 5px;
+  height: calc(100% - 10px);
+  max-width: 200px;
+  padding-left: 2px;
+  border-left: 3px solid var(--warn);
+  border-radius: 2px 8px 8px 2px;
+  background: color-mix(in srgb, var(--warn) 18%, var(--scl));
+  color: var(--on-surface);
+}
+.seq-marker.selected {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.seq-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 4;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--primary);
+  pointer-events: none;
+}
+.seq-flag {
+  position: absolute;
+  bottom: 0;
+  width: 12px;
+  height: 14px;
+  margin-left: -6px;
+  border-radius: 4px 4px 6px 6px;
+  background: var(--primary);
+}
+.seq-snapline {
+  position: absolute;
+  top: 36px;
+  bottom: 0;
+  z-index: 2;
+  width: 1px;
+  background: var(--warn);
+  pointer-events: none;
+}
+.seq-marquee {
+  position: absolute;
+  z-index: 4;
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  pointer-events: none;
+}
+.seq-empty .note {
+  padding: 24px 16px 32px;
+}
+.seq-handles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.seq-handle {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--primary) 0 4px,
+    rgba(0, 0, 0, 0.6) 4px 6px,
+    transparent 6.5px
+  );
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+}
+.seq-handle::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+.seq-handle:hover::after,
+.seq-handle.selected::after {
+  border-color: var(--primary);
+}
+.seq-handle span {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #ffffff;
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  translate: -50% 0;
+  pointer-events: none;
+}
+.seq-handle:hover span,
+.seq-handle.selected span,
+.seq-handle:focus-visible span {
+  opacity: 1;
+}
+.seq-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.seq-problem {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--sc);
+  color: var(--warn);
+  font-size: 13px;
+}
+.seq-color {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.seq-color .tf {
+  flex: 1;
+}
+.seq-swatch {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--outline-v);
+  border-radius: 12px;
+}
+.seq-keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.seq-keys dt {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.seq-keys dd {
+  margin: 0;
+  color: var(--on-sv);
+}
+.seq-curve {
+  position: relative;
+  border-radius: 16px;
+  background: var(--scc);
+}
+.seq-curve svg {
+  display: block;
+  width: 100%;
+}
+.seq-curve-box {
+  fill: none;
+  stroke: var(--outline-v);
+}
+.seq-curve-line {
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+.seq-curve-arm {
+  stroke: var(--outline);
+}
+.seq-grip {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  padding: 0;
+  border: 8px solid transparent;
+  border-radius: 50%;
+  background: var(--pc) padding-box;
+  cursor: grab;
+  touch-action: none;
+}
+@media (max-width: 900px) {
+  .seq-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .seq-side {
+    position: static;
+    max-height: none;
+  }
+}
+@media (max-width: 560px) {
+  .seq-layout {
+    --seq-head: 132px;
+  }
+  .seq-stage {
+    height: clamp(140px, 56vw, 260px);
+  }
+  .seq-stage--game {
+    height: 120px;
+  }
+  .seq-eye.icon-btn {
+    display: none;
+  }
+  .seq-head--prop {
+    padding-left: 34px;
+  }
+}
+.seq-side textarea {
+  font: inherit;
+  resize: none;
+}
+/* Stacked, the scene stays in sight of the timeline. Out of sight, Chromium slows the game down. */
+@media (max-width: 900px) and (min-height: 600px) {
+  .seq-stage {
+    position: sticky;
+    top: 8px;
+    z-index: 7;
+  }
+}
+
+/* ——— Generated level: the recipe beside the level ——— */
+.procgen-layout {
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+}
+.procgen-seed {
+  width: 180px;
+}
+@media (max-width: 1000px) and (min-width: 641px) {
+  .procgen-layout > .scene-left {
+    grid-column: auto;
+    grid-row: auto;
+    display: flex;
+  }
+}
+@media (max-width: 640px) {
+  .procgen-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ——— Slider (M3): a thick track cut by its handle ——— */
+.slider {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.slider__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--on-sv);
+}
+.slider__head > .num {
+  color: var(--on-surface);
+}
+.slider__control {
+  --gap: 6px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  cursor: pointer;
+  touch-action: none;
+  border-radius: 8px;
+}
+.slider__on,
+.slider__off {
+  position: absolute;
+  height: 12px;
+}
+.slider__on {
+  left: 0;
+  width: max(0px, calc(var(--share) * (100% - 4px) - var(--gap)));
+  border-radius: 8px 2px 2px 8px;
+  background: var(--primary);
+}
+.slider__off {
+  right: 0;
+  width: max(0px, calc((1 - var(--share)) * (100% - 4px) - var(--gap)));
+  border-radius: 2px 8px 8px 2px;
+  background: var(--secc);
+}
+.slider__handle {
+  position: absolute;
+  left: calc(var(--share) * (100% - 4px));
+  width: 4px;
+  height: 26px;
+  border-radius: 2px;
+  background: var(--primary);
+  transition: scale 160ms var(--ease);
+}
+.slider__control.dragging > .slider__handle {
+  scale: 0.5 1;
+}
+
+/* ——— Skeleton ——— */
+.skeleton-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+}
+.skeleton-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.slider__control--range > .slider__before {
+  left: 0;
+  right: auto;
+  width: max(0px, calc(var(--from) * (100% - 4px) - var(--gap)));
+  border-radius: 8px 2px 2px 8px;
+}
+.slider__control--range > .slider__on {
+  left: calc(var(--from) * (100% - 4px) + 4px + var(--gap));
+  width: max(0px, calc((var(--to) - var(--from)) * (100% - 4px) - 4px - 2 * var(--gap)));
+  border-radius: 2px;
+}
+.slider__control--range > .slider__off:not(.slider__before) {
+  width: max(0px, calc((1 - var(--to)) * (100% - 4px) - var(--gap)));
+}
+.slider__control--range > .slider__handle {
+  left: calc(var(--from) * (100% - 4px));
+}
+.slider__control--range > .slider__handle + .slider__handle {
+  left: calc(var(--to) * (100% - 4px));
+}
+
+/* ——— Curves over the life of a particle ——— */
+.life {
+  display: grid;
+  gap: 6px;
+}
+.life__plot {
+  position: relative;
+  margin: 14px;
+  height: 72px;
+  cursor: copy;
+}
+.life__plot::before {
+  content: '';
+  position: absolute;
+  inset: -14px;
+  border-radius: 12px;
+  background: var(--scc);
+}
+.life__plot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.life__plot polyline {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.life__plot--colors {
+  margin: 0 14px;
+  height: 40px;
+  border-radius: 12px;
+}
+.life__stop.selected {
+  outline: 2px solid var(--primary);
+  outline-offset: -5px;
+}
+.life__stop {
+  background: var(--stop) padding-box;
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+}
+.life__stop::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--on-surface);
+  outline: 1px solid var(--surface);
+  border-radius: 50%;
+}
+.particles-layout {
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  align-items: start;
+}
+/* The effect stays in view while its settings scroll. */
+.particles-layout > .scene-center {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+}
+@media (max-width: 1000px) and (min-width: 641px) {
+  .particles-layout > .scene-left {
+    grid-column: auto;
+    grid-row: auto;
+    display: flex;
+  }
+}
+@media (max-width: 640px) {
+  .particles-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .particles-layout > .scene-center {
+    background: var(--surface);
+  }
+  .particles-layout .scene-stage {
+    height: 240px;
+    min-height: 0;
+  }
+}
+.life__plot--colors::before {
+  content: none;
+}
+.life__strip {
+  position: absolute;
+  inset: 0 -14px;
+  border-radius: 12px;
+}
+
+/* ——— Profiler ——— */
+.bad {
+  color: var(--error);
+}
+.good {
+  color: var(--ok);
+}
+.prof-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 20px;
+}
+.prof-figure {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: var(--scl);
+}
+.prof-figure > strong {
+  font-size: 22px;
+  font-weight: 500;
+}
+.prof-canvas {
+  display: block;
+  width: 100%;
+  height: 168px;
+  border-radius: 8px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.prof-graph {
+  display: grid;
+  gap: 8px;
+}
+.prof-row {
+  text-align: left;
+}
+.prof-name {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.prof-track {
+  position: relative;
+  height: 4px;
+}
+.prof-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--primary);
+}
+.prof-before {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--outline);
+}
+.prof-numbers {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  padding-right: 8px;
+}
+.prof-warning {
+  align-items: flex-start;
+  padding: 12px 8px 12px 16px;
+}
+.prof-warning > .grow {
+  display: grid;
+  gap: 4px;
+}
+.prof-warning > .ms {
+  color: var(--warn);
+}
+@media (max-width: 480px) {
+  .prof-calls {
+    display: none;
+  }
+}

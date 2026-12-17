@@ -2,6 +2,8 @@
 
 Blacklight Engine ships two servers that you host: the reference server (`servers/reference`), the HTTP API for cloud saves, achievements, leaderboards and account linking, and the relay (`servers/relay`, package `@blacklight/relay`), the WebSocket server for online play. They are independent: a game can use either, both, or neither. What each one does, its API and its configuration in detail are in [Reference server](/guide/server) and [Relay server](/guide/networking-relay); this page covers putting them on a machine, behind TLS, and keeping them running.
 
+A third one, the matchmaker (`servers/matchmaker`), is for games where strangers play together; it needs a relay. Its configuration and its deployment are in [Matchmaking](/guide/matchmaking#hosting), and what this page says about proxies and systemd applies to it, with port `5361` and `dist/matchmaker.cjs`.
+
 Neither server terminates TLS. Both speak plain HTTP (and plain WebSocket for the relay) and expect a reverse proxy in front for public use: a game served over HTTPS can only call `https://` and `wss://` addresses.
 
 ## At a glance

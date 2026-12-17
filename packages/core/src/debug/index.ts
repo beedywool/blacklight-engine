@@ -27,6 +27,17 @@ export {
   type DebugResponse,
   type HotChannel,
 } from './channel';
+export {
+  Profiler,
+  startProfiler,
+  type ProfileData,
+  type ProfileEntry,
+  type ProfileSummary,
+  type ProfileFrame,
+  type ProfileInfo,
+  type ProfileKind,
+  type ProfileWarning,
+} from '../profile';
 export { lockScene, sceneLocked, type PreviewGoto } from './preview';
 
 const HELP = 'F3 overlay · F4 hitboxes · F6 pause · F7 step · F8 slow motion';

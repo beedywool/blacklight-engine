@@ -30,6 +30,8 @@ export interface AppManifest {
     debugger: boolean;
     /** Content-Security-Policy header of every page response, `null` to send none. */
     csp: string | null;
+    /** Sites that may open in a sign-in popup; none when omitted. */
+    popups?: string[];
   };
   /** Where saves go. */
   save: {

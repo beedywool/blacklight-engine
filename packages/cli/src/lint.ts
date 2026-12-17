@@ -3,7 +3,15 @@ import { createRequire } from 'node:module';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validate, type Schema } from './json-schema';
-import { loadGameConfig, scanAssets, scanObjects, scanScenes } from './project';
+import {
+  loadGameConfig,
+  particleName,
+  scanAssets,
+  scanObjects,
+  scanParticles,
+  scanScenes,
+} from './project';
+import { sequenceIssues } from './sequences';
 import { PROJECT_ALIASES } from './vite';
 
 /** One problem found by `blacklight lint`. */
@@ -18,7 +26,14 @@ export interface LintIssue {
 }
 
 const SOURCE_DIRS = ['scenes', 'objects', 'ui', 'modules'];
-const SCHEMAS = { anim: 'anim', layout: 'layout', timeline: 'timeline' } as const;
+const SCHEMAS = {
+  anim: 'anim',
+  layout: 'layout',
+  timeline: 'timeline',
+  sequence: 'sequence',
+  particles: 'particles',
+  skeleton: 'skeleton',
+} as const;
 
 function walk(dir: string, out: string[] = []): string[] {
   if (!existsSync(dir)) return out;
@@ -46,10 +61,11 @@ function resolveRef(path: string, base: string): string {
 }
 
 function loadSchema(root: string, name: string): Schema | undefined {
+  const owner = name === 'skeleton' ? 'skeletal' : 'core';
   try {
     const require = createRequire(join(root, 'package.json'));
     return JSON.parse(
-      readFileSync(require.resolve(`@blacklight/core/schema/${name}.schema.json`), 'utf8'),
+      readFileSync(require.resolve(`@blacklight/${owner}/schema/${name}.schema.json`), 'utf8'),
     ) as Schema;
   } catch {
     return undefined;
@@ -85,10 +101,11 @@ function checkNaming(root: string, issues: LintIssue[]): void {
     check(join(root, 'scenes', scene, 'objects'), 'object');
 }
 
-function checkJson(root: string, file: string, issues: LintIssue[]): void {
-  const kind = /\.(anim|layout|timeline)\.json$/.exec(file)?.[1] as
+function checkJson(context: SourceContext, file: string, issues: LintIssue[]): void {
+  const kind = /\.(anim|layout|timeline|sequence|particles|skeleton)\.json$/.exec(file)?.[1] as
     keyof typeof SCHEMAS | undefined;
   if (!kind) return;
+  const { root } = context;
   const path = rel(root, file);
   let json: unknown;
   try {
@@ -124,6 +141,7 @@ function checkJson(root: string, file: string, issues: LintIssue[]): void {
       });
     }
   }
+  if (kind === 'sequence') issues.push(...sequenceIssues(path, json, context));
   if (kind === 'layout') {
     const objects = new Set(scanObjects(root));
     for (const [i, placed] of (
@@ -138,6 +156,21 @@ function checkJson(root: string, file: string, issues: LintIssue[]): void {
         });
       }
     }
+  }
+}
+
+/** Effects are played by name: two of the same name outside their own scenes cannot both be found. */
+function checkParticles(root: string, effects: string[], issues: LintIssue[]): void {
+  const shared = effects.filter((path) => !path.startsWith('scenes/'));
+  for (const path of shared) {
+    const first = shared.find((other) => particleName(other) === particleName(path))!;
+    if (first !== path)
+      issues.push({
+        file: path,
+        rule: 'particles-name',
+        severity: 'error',
+        message: `"${particleName(path)}" is already the name of ${first}: rename one of the two effects.`,
+      });
   }
 }
 
@@ -319,7 +352,14 @@ export async function lintProject(
   }
   checkNaming(root, issues);
   const files = SOURCE_DIRS.flatMap((dir) => walk(join(root, dir)));
-  for (const dir of ['animations']) files.push(...walk(join(root, dir)));
+  for (const dir of ['animations', 'sequences']) files.push(...walk(join(root, dir)));
+  // Effects may also live in assets/, whose other files are not checked here.
+  const effects = scanParticles(root);
+  for (const path of effects) {
+    const file = join(root, path);
+    if (!files.includes(file)) files.push(file);
+  }
+  checkParticles(root, effects, issues);
   const context: SourceContext = {
     root,
     scenes: new Set(scanScenes(root)),
@@ -327,7 +367,7 @@ export async function lintProject(
     assets: scanAssets(root),
   };
   for (const file of files) {
-    if (file.endsWith('.json')) checkJson(root, file, issues);
+    if (file.endsWith('.json')) checkJson(context, file, issues);
     else if (/\.[cm]?[jt]s$/.test(file) && !file.endsWith('.d.ts'))
       checkSource(context, file, issues);
   }

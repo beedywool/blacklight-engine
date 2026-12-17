@@ -50,6 +50,7 @@ const guide: DefaultTheme.SidebarItem[] = [
     text: 'Introduction',
     items: [
       { text: 'What is Blacklight Engine?', link: '/guide/what-is-blacklight' },
+      { text: "What's new", link: '/guide/whats-new' },
       { text: 'Install the tools', link: '/guide/installation' },
       { text: 'Getting started', link: '/guide/getting-started' },
       { text: 'Start from a template', link: '/guide/templates' },
@@ -83,23 +84,29 @@ const guide: DefaultTheme.SidebarItem[] = [
       { text: 'Game state', link: '/guide/game-state' },
       { text: 'Sprites and animations', link: '/guide/sprites-and-animations' },
       { text: 'Assets', link: '/guide/assets' },
+      { text: 'Performance', link: '/guide/performance' },
     ],
   },
   {
     text: 'Gameplay',
     items: [
       { text: 'Behaviors', link: '/guide/behaviors' },
+      { text: 'Skeletal animation', link: '/guide/skeletal' },
       { text: 'Collisions and physics', link: '/guide/collisions' },
       { text: 'Interactions and zones', link: '/guide/interactions' },
       { text: 'Tilemaps', link: '/guide/tilemaps' },
       { text: 'Isometric maps', link: '/guide/isometric' },
+      { text: 'Procedural levels', link: '/guide/procedural-levels' },
       { text: 'Water zones', link: '/guide/water-zones' },
       { text: 'Water surface and fluid', link: '/guide/water' },
       { text: 'Input', link: '/guide/input' },
       { text: 'Audio', link: '/guide/audio' },
       { text: 'Camera', link: '/guide/camera' },
       { text: 'Lights and day/night', link: '/guide/lights' },
+      { text: 'Enemy AI', link: '/guide/ai' },
+      { text: 'Action and combat', link: '/guide/action' },
       { text: 'Time and events', link: '/guide/time-and-events' },
+      { text: 'Sequences and cutscenes', link: '/guide/sequences' },
     ],
   },
   {
@@ -161,6 +168,7 @@ const guide: DefaultTheme.SidebarItem[] = [
     text: 'Tools',
     items: [
       { text: 'Snapshots', link: '/guide/snapshots' },
+      { text: 'Replays and clips', link: '/guide/replays' },
       { text: 'Debugging', link: '/guide/debugging' },
       { text: 'Command line tools', link: '/guide/tooling' },
       { text: 'Hot reload', link: '/guide/hot-reload' },
@@ -188,6 +196,7 @@ const guide: DefaultTheme.SidebarItem[] = [
       { text: 'Determinism', link: '/guide/networking-determinism' },
       { text: 'Testing online play', link: '/guide/networking-testing' },
       { text: 'Relay server', link: '/guide/networking-relay' },
+      { text: 'Matchmaking', link: '/guide/matchmaking' },
     ],
   },
   {
@@ -278,6 +287,7 @@ export default defineConfig({
       { text: 'Recipes', link: '/recipes/' },
       { text: 'API', link: '/api/' },
       { text: 'Playground', link: '/playground' },
+      { text: "What's new", link: '/guide/whats-new' },
       { text: 'Limitations', link: '/guide/limitations' },
     ],
     sidebar: {

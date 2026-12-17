@@ -88,6 +88,7 @@ describe('rollback on a scene', () => {
     const other = await headlessScene(Race, 'race', { match: theirs, sample: bot });
     const local = game.input.player(1);
     const runner = scene.findAll(Runner).find((r) => r.player === 1)!;
+    expect(scene.synced).toBe(true);
     for (let f = 0; f < 240; f++) {
       network.advance(1000 / 60);
       if (f === 10) game.input.keyDown('KeyX');

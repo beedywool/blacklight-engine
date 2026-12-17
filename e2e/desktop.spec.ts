@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -196,6 +197,96 @@ test('PF-02: app:// protocol, sandboxed window, minimal validated bridge', async
   expect(page_.evalBlocked).toBe('EvalError'); // SEC-08: CSP header, no eval
   await electron.close();
   box.dispose();
+});
+
+test('SEC-08: a sign-in popup opens only on a listed site, as a bare page that answers the game', async () => {
+  const box = sandbox();
+  const site = createServer((request, response) => {
+    if (request.url === '/away') {
+      response.writeHead(302, { location: 'http://localhost:5338/elsewhere' }).end();
+      return;
+    }
+    response.setHeader('content-type', 'text/html');
+    response.end('<title>Your bank</title><button>Sign in</button>');
+  });
+  await new Promise<void>((done) => site.listen(5338, '127.0.0.1', done));
+  const { electron, page } = await launch(appDir, box.env);
+  try {
+    // Addresses meant for the player's browser are noted, not opened.
+    await electron.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      (globalThis as { opened?: string[] }).opened = opened;
+      shell.openExternal = async (url: string) => void opened.push(url);
+    });
+    const opened = () =>
+      electron.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []);
+    const open = (url: string) => page.evaluate((to) => window.open(to) !== null, url);
+
+    // The same server under another name is another site.
+    expect(await open('http://localhost:5338/')).toBe(false);
+    expect(await open('about:blank')).toBe(false);
+    expect(await open('app://game/index.html')).toBe(false);
+    expect(await open('file:///etc/passwd')).toBe(false);
+    expect(await opened()).toEqual(['http://localhost:5338/']);
+    expect(electron.windows()).toHaveLength(1);
+
+    const waiting = electron.waitForEvent('window');
+    expect(await open('http://127.0.0.1:5338/')).toBe(true);
+    const popup = await waiting;
+    await popup.waitForLoadState();
+    const inside = await popup.evaluate(() => ({
+      bridge: Object.keys(window).filter((key) => /blacklight|electron/i.test(key)),
+      node: typeof (globalThis as { require?: unknown; process?: unknown }).require,
+      process: typeof (globalThis as { process?: unknown }).process,
+      opener: window.opener !== null,
+    }));
+    expect(inside).toEqual({ bridge: [], node: 'undefined', process: 'undefined', opener: true });
+    // The title is the site, whatever the page says.
+    const title = () =>
+      electron.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()
+          .filter((w) => w.getParentWindow())
+          .map((w) => w.getTitle()),
+      );
+    await expect.poll(title).toEqual(['127.0.0.1:5338']);
+    // A refused request never answers: look at the window after a moment.
+    await popup.evaluate(() => void document.documentElement.requestFullscreen().catch(() => {}));
+    await popup.waitForTimeout(500);
+    expect(await popup.evaluate(() => document.fullscreenElement === null)).toBe(true);
+
+    // The answer reaches the game.
+    const answer = page.evaluate(
+      () =>
+        new Promise<string>((done) =>
+          addEventListener('message', (e) => done(`${e.origin} ${String(e.data)}`), { once: true }),
+        ),
+    );
+    await popup.evaluate(() => window.opener.postMessage('signed in', '*'));
+    expect(await answer).toBe('http://127.0.0.1:5338 signed in');
+
+    // It stays on the listed sites: a link, a redirect, the game's own address.
+    for (const to of ['http://localhost:5338/', '/away', 'app://game/index.html']) {
+      await popup.evaluate((url) => void (location.href = url), to);
+      await popup.waitForTimeout(300);
+      expect(popup.url()).toBe('http://127.0.0.1:5338/');
+    }
+    expect(await popup.evaluate(() => window.open('http://127.0.0.1:5338/help') !== null)).toBe(
+      false,
+    );
+    expect(await opened()).toContain('http://127.0.0.1:5338/help');
+
+    // One at a time, and it goes with the page that asks.
+    const second = electron.waitForEvent('window');
+    await open('http://127.0.0.1:5338/again');
+    await second;
+    await expect.poll(() => electron.windows().length).toBe(2);
+    expect(popup.isClosed()).toBe(true);
+  } finally {
+    await electron.close();
+    site.closeAllConnections();
+    site.close();
+    box.dispose();
+  }
 });
 
 test('SV-01–SV-04: encrypted saves in the OS folder; a modified save is rejected, the backup offered', async () => {

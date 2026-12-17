@@ -7,7 +7,7 @@ import type { Rgb } from './color';
 import { edgeDistance, visibilityPolygon, type Edge } from './geometry';
 import { SpotLight } from './light';
 import type { ActiveLight, Lighting } from './lighting';
-import { pickLights, type LightBudget } from './quality';
+import { lightsInView, pickLights, type LightBudget } from './quality';
 
 /** The view being drawn: a camera's part of the screen, or a texture. */
 export interface LightDraw {
@@ -38,7 +38,7 @@ export interface LightMap {
   y: number;
   scaleX: number;
   scaleY: number;
-  drawn?: { lights: number; shadowed: number; edges: number };
+  drawn?: { lights: number; shadowed: number; edges: number; skipped: number };
 }
 
 /** Largest side of the light map. */
@@ -202,12 +202,13 @@ export class LightRenderer {
     const columns = Math.ceil((right - x) / size) + 1;
     const rows = Math.ceil((bottom - y) / size) + 1;
     const source = this.texture(columns, rows, pixel);
-    const lights = pickLights(
-      view.lights,
-      { x, y, width: columns * size, height: rows * size },
-      budget.maxLights,
-    );
-    const drawn = this.paint(view, lights, source, { x, y, size, columns, rows });
+    const area = { x, y, width: columns * size, height: rows * size };
+    const seen = lightsInView(view.lights, area);
+    const lights = pickLights(seen, area, budget.maxLights);
+    const drawn = {
+      ...this.paint(view, lights, source, { x, y, size, columns, rows }),
+      skipped: seen.length - lights.length,
+    };
     const map: LightMap = {
       source,
       x,

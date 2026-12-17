@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`cave > gives the same level for a seed, another one for another 1`] = `"47f6ed8a"`;
+
+exports[`joined > gives the same level for a seed, another one for another 1`] = `"468b49e0"`;
+
+exports[`rooms > gives the same level for a seed, another one for another 1`] = `"c34a8e04"`;
+
+exports[`wide corridors > gives the same level for a seed, another one for another 1`] = `"28207fa"`;

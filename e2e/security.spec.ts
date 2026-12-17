@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { run, serve } from './server';
 
 const fixture = resolve(import.meta.dirname, 'fixtures/desktop');
-const port = 5336;
+const port = 5335;
 const dataset = (page: Page, key: string) =>
   page.locator('#game').evaluate((el, k) => (el as HTMLElement).dataset[k], key);
 

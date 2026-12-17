@@ -497,5 +497,71 @@ Every choice `SPEC.md` left open, one line each: `date · topic · choice · why
 - 2026-12-16 · unknown object, suggestions · only names of the game's own objects · a release minifies engine class names, and "Foe" was answered with "Fo".
 - 2026-12-16 · additions after 1.9 · PRO, AI, AUD, SEQ, ACT, GEN, MM, SKL, PE, CB, REP, MAP in ROADMAP.md, started before any new reference game · owner's choice; the sequencer gets a visual timeline in VS Code that edits data only.
 - 2026-12-16 · optimisations after 1.9 · OPT-01…10 in ROADMAP.md, right after the profiler · owner's choice; each is measured by stress tests and dropped without a gain, and results stay identical for rollback.
+- 2026-12-16 · AI and combat packages · neither depends on the other; the brain looks for a behavior with `attack`, `busy`, `stunned`, `defeated` · games with a fighter of their own use the same attack state.
+- 2026-12-16 · what an enemy remembers · plain data in `me.memory`, per state, states shared by the class · closures are not saved in snapshots and would desync under rollback.
+- 2026-12-16 · AI debug overlay · its own entry point, `@blacklight/ai/debug`, behind `import.meta.env.DEV` · the bundler then leaves it out of a release.
+- 2026-12-16 · hit stop · `GameObject.hold(ms)` in core freezes the two fighters, not the scene · several fights can run at once, and online nobody else stops.
+- 2026-12-16 · hit stop online · the player's setting is ignored when `scene.synced` · a freeze is simulation, so machines with different settings would desync; shake is cosmetic and always follows the setting.
+- 2026-12-16 · pooled projectiles · rest invisible in the scene instead of leaving it · ids and snapshots stay stable under rollback.
+- 2026-12-16 · hot reload of objects · live objects receive the new options of their behaviors · a speed or an attack changed in `static behaviors` had no effect until a restart.
+- 2026-12-16 · rollback snapshots (OPT-07) · `snapshot(previous)` shares the records of unchanged objects, compared without building them · a first version that encoded then compared was slower than full copies; wire protocol and checksums are unchanged.
+- 2026-12-16 · replays · input and random state, not pictures; a replay plays only in the version that recorded it unless listed in `compatible` · small files, and a change of rules would show another run.
+- 2026-12-16 · replays, jumping back · states kept every 300 steps, or a restart when the scene holds tweens or hosted scenes · exact in every case, fast in most.
+- 2026-12-16 · replays of matches · player names replaced by `Player n` · a replay is made to be shared.
+- 2026-12-16 · clips · two overlapping MediaRecorder takes in memory, canvas only · a video cannot lose its beginning, and the UI is HTML.
+- 2026-12-16 · bug reports · a replay is asked about each time, on top of the telemetry consent · nothing is sent automatically.
+- 2026-12-16 · matchmaker · a server of its own, not part of the relay · a game with room codes only does not host it, and the relay keeps knowing nothing about players.
+- 2026-12-16 · matchmaker, start of a match · players meet in a relay room with a 128-bit name; whoever is missing sends the others back to the queue with the time they waited · the relay needs no change and no link to the matchmaker.
+- 2026-12-16 · matchmaker, ratings · Elo when more than half of the parties report the same result; the server stores none, `onRated` and `verify` let the owner keep them · works without a database, and nobody rates alone.
+- 2026-12-16 · `enterNamedRoom` · passes `players` when it joins · two local players entering an existing named room counted as one.
+- 2026-12-16 · waiting screen · `MatchmakingScreen` in ui over a small interface · ui does not depend on net.
+- 2026-12-16 · skipping a sequence · runs the remaining steps at once without sounds and lines, markers get `skipping: true` · the end state comes from the same code as watching, instead of a second calculation that would drift from it.
+- 2026-12-16 · `takeControl` · holds the object with `GameObject.hold()`, its animator still steps · stopping behaviors alone left `update()` fighting the keys.
+- 2026-12-16 · sequence names · base name, the current scene's folder first, or the whole path · two scenes may each have an `intro`.
+- 2026-12-16 · dialogue and lights in sequences · `@blacklight/sequencer/ui` is an optional entry and a light is an object track · the player depends on core only.
+- 2026-12-16 · sequence preview · the scene is restored from a snapshot and replayed to the playhead at each move · going backwards gives the same picture as going forwards.
+- 2026-12-16 · sequence files in a game · registered by a generated module when the game depends on `@blacklight/sequencer` · played by name, typed, and replaced without a reload.
+- 2026-12-16 · matchmaker, no configuration · any game, any mode name, two players, relay on port 5360 of the same host · a game must work before anybody tunes it.
+- 2026-12-16 · matchmaker, widening · one form (`number`, `any`, `steps`, `curve`) for skill, latency, balance and party difference; everybody in a match must accept it · one thing to learn, and a long wait never forces a newcomer.
+- 2026-12-16 · matchmaker, own rule · sees complete matches inside the limits of the mode, returns false, true or a score · a rule on pairs cannot express "one healer per team", and limits keep the search cheap.
+- 2026-12-16 · matchmaker, backfill · not done, refused by the configuration with the reason · rollback starts with a fixed roster and the relay only lets spectators in afterwards.
+- 2026-12-16 · relay · members can carry a short `tag`, additive in the protocol · every machine must find the same teams.
+- 2026-12-16 · culling of objects (OPT-02) · off by default, `cullable = true` per object; tile maps always draw only the blocks near a camera · measured: for plain sprites the check costs more than drawing them (2.2 → 3.5 ms for 2,000), it pays for objects that redraw themselves (texts 17.9 → 8.6 ms).
+- 2026-12-16 · tile map blocks · built and put in textures when a camera comes near, one block per frame ahead of it · a 512×512 map took 1 GB of textures and 0.9 s to create.
+- 2026-12-16 · images of an ended scene (OPT-03) · freed unless another scene, a preload or `assets.load()` holds them; unloaded, never destroyed · a sprite that outlives the scene keeps its picture. Opt-out: `static keepAssets`.
+- 2026-12-16 · classes of other scenes · no longer preloaded with every scene once spawned · they are remembered for snapshots only, and kept their images in memory.
+- 2026-12-16 · `find` indexes (OPT-05) · answers kept per question, cleared when a tag changes · an index per class and tag would have to follow inheritance and `is()` overrides.
+- 2026-12-16 · path search over several steps (OPT-08) · new class `PathSearch`, `findPath` unchanged · the caller decides how many cells per step, and the count is enough to rewind it in a rollback.
+- 2026-12-16 · automatic quality (OPT-10) · `quality: 'auto'` in the config, four levels, back to full when lowering does not help · a slow processor cannot be told from a slow graphics card without trying. Pixel art keeps its resolution, lights stop at `low`.
+- 2026-12-16 · profiler (PRO-01) · wraps the engine's methods while it runs, from `@blacklight/core/debug` · no hook in the engine, so nothing in a release and no cost when it is off.
+- 2026-12-16 · default particle picture · one per game instead of one per page · a second game on a page drew empty particles.
+- 2026-12-16 · 8-player match after the optimisations · checksums compared with the old core, time not · `@blacklight/net` changed in the same period and no longer runs on the old core.
+- 2026-12-17 · images of an ended scene, default (OPT-03) · only graphics memory is freed and images come back when drawn; `freeImages: true` also removes them from memory · a game that uses an image without listing it must keep working in a minor version.
 - 2026-12-17 · embedded websites (`security.csp.frame`) · HTTPS sites listed one by one, `http://localhost` for development · found in NumX's copy of 1.8.0, which embeds the Mii maker; a whole scheme would let any page pass for the game.
 - 2026-12-17 · Pixi's mesh, tiling, nine-slice, particle and HTML text renderers · registered before the renderer is made · a release build loads scenes later, and the first mesh of such a scene stopped all drawing (found in NumX).
+- 2026-12-17 · paused areas · Media, Levels, Skeletal and Tools restarted, one after the other · the owner asked for them; no agents, to spend fewer tokens.
+- 2026-12-17 · adaptive music · layers are whole files started together, changes wait for the beat of the track playing (`on: 'bar'`) · works with any export of a music program, without a format of our own.
+- 2026-12-17 · ducking and echo · off until the game asks · a minor version must not change how a game sounds.
+- 2026-12-17 · desktop gamepads (OPT-09) · SDL starts when the page asks, after its first frame; the Gamepad API is read until then · starting SDL holds the main process for about 250 ms.
+- 2026-12-17 · compressed images (OPT-04) · `compressImages`, off by default, UASTC in KTX2, refused with pixel art · a quarter of the graphics memory for a small loss of quality, which is the game's choice.
+- 2026-12-17 · KTX2 decoder · Khronos' file shipped with Pixi, five helpers rewritten without `new Function` when it is copied · the release security policy refuses eval, and stays as it is.
+- 2026-12-17 · LDtk · converted at run time into our map format, like Tiled; IntGrid layers become hidden tile layers named `<layer>-grid`, first in the map · paths, collisions and `getTileProperties` work on them without a new concept.
+- 2026-12-17 · height brush · one stroke changes a cell once, by a step of half a cell; the pointer keeps picking cells where they were when the stroke began · a raised cell would otherwise slip from under the pointer and rise again.
+- 2026-12-17 · generated levels (GEN) · a level is a normal map file plus what the game may ask about it (rooms, doors, keys, distances); recipes are `*.procgen.json` · maps, paths, collisions and the editor work on it without a new concept.
+- 2026-12-17 · generated levels · locks are placed on zones of the room graph, then the finished level is walked cell by cell; one that fails is made again from the same random sequence · a level that cannot be finished must be impossible, not rare.
+- 2026-12-17 · joined rooms · hand-made rooms are ordinary `.tilemap.json` files with objects of type `connector` and `spot` · no second room editor to learn.
+- 2026-12-17 · preview of generated levels · the page of the editor runs the generator itself, with the parts of the core that have no renderer · a seed shown there is the same level in the game, and no dev server is needed.
+- 2026-12-17 · tests of a change · `pnpm check` (scripts/check.mjs), our own small runner: hashes what each task reads, stops at unchanged types, ties e2e specs to the code they are about · Turborepo and Nx do not know that a spec is about a package and only depends on another, and nearly everything depends on the core.
+- 2026-12-17 · e2e speed · graphics card in headless Chromium on Linux, page clock six times faster for stories, docs examples four pages at once · the same steps and the same checks, without the waiting.
+- 2026-12-17 · templates e2e · every native target for `empty` and `2d-with-3d`, the web build for the others; all of them every night · the native targets wrap the same web build the same way.
+- 2026-12-17 · SKL-03 format · our own documented `.skeleton.json`, and an importer for DragonBones 5.5 · DragonBones and its format are MIT; Spine's runtime needs a paid licence; a game reads one format at run time.
+- 2026-12-17 · skeletal poses · bones are computed at the fixed step with `DMath`, not at display rate · hits from a blade are the same in replays and online; the object itself is still interpolated.
+- 2026-12-17 · skeletal hitbox · the rectangle at rest, not the pose · an animation must not push walls; attacks use `box` attachments.
+- 2026-12-17 · nested DragonBones characters · merged in the one that holds them, at rest · one draw list and one set of bones; their own animations are an accepted limitation.
+- 2026-12-17 · skeleton preview · read only, and the page poses the character with the package's own code · DragonBones is the editor; the preview shows what the game shows.
+- 2026-12-17 · particle editor preview · the page draws on a 2D canvas with the engine's own maths (`particle-math.ts`) · no WebGL context for each open editor, and births, curves and colors cannot differ from the game.
+- 2026-12-17 · particle editor writes · the running game follows the slider, the file is written when it is let go · one undo step for each change, and no hot reload for each pixel.
+- 2026-12-17 · PRO-02 budget · the line of the graph is one fixed step, not the refresh rate of the screen · it is the same on every machine, and a game that passes it slows down.
+- 2026-12-17 · PRO-03 format · `.profile.json`, the frames as the game sent them · a comparison made later can still look at one frame.
+- 2026-12-17 · CB-02 · an SVG filter on the preview frame, in the VS Code page · nothing in the game, no reload, and it works for the canvas, the screens and videos at once.
+- 2026-12-17 · sign-in popups (`security.popups`) · off by default, exact origins, one window without preload that stays on the listed sites, its host as the title · approved by the owner; an embedded site's sign-in needs `window.opener`, which the system browser cannot give.

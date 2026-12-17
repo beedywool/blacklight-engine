@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EventBus, ModuleHost, WebPlatform, type Game } from '@blacklight/core';
+import { EventBus, ModuleHost, WebPlatform, type Game, type Replay } from '@blacklight/core';
 import {
   consentDialog,
   DEFAULT_CONSENT_TEXTS,
+  DEFAULT_REPLAY_TEXTS,
   parseDsn,
   parseStack,
   scrubFilename,
@@ -277,5 +278,84 @@ describe('telemetry module', () => {
         'lost promise',
       ]);
     });
+  });
+});
+
+describe('bug reports with a replay (REP-04)', () => {
+  const replay = { kind: 'blacklight-replay', steps: 3, note: 'é' } as unknown as Replay;
+
+  /** Lines of the last envelope posted. */
+  const posted = () => {
+    const calls = vi.mocked(fetch).mock.calls;
+    return String(calls.at(-1)![1]!.body).split('\n');
+  };
+
+  it('sends nothing, and asks nothing, without consent to telemetry', async () => {
+    const sent = backend();
+    const { api } = await start();
+    const ask = vi.fn(async () => true);
+    expect(await api.reportBug('stuck', { replay, ask })).toBeUndefined();
+    await api.setConsent(false);
+    expect(await api.reportBug('stuck', { replay, ask })).toBeUndefined();
+    expect(ask).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+
+  it('asks each time before attaching the replay', async () => {
+    backend();
+    const { api } = await start();
+    await api.setConsent(true);
+    const ask = vi.fn(async () => true);
+    const report = await api.reportBug('stuck in a wall', { replay, ask, extra: { level: 3 } });
+    await api.flush();
+    expect(report).toMatchObject({ replay: 'attached' });
+    expect(ask).toHaveBeenCalledWith(DEFAULT_REPLAY_TEXTS);
+    const [, , event, item, file] = posted();
+    expect(JSON.parse(event!)).toMatchObject({ message: 'stuck in a wall', extra: { level: 3 } });
+    expect(JSON.parse(item!)).toEqual({
+      type: 'attachment',
+      length: new TextEncoder().encode(file!).length,
+      filename: 'replay.json',
+      content_type: 'application/json',
+    });
+    expect(JSON.parse(file!)).toEqual(replay);
+
+    const no = await api.reportBug('again', { replay, ask: async () => false });
+    await api.flush();
+    expect(no).toMatchObject({ replay: 'refused' });
+    expect(posted()).toHaveLength(3);
+    expect(posted().join()).not.toContain('blacklight-replay');
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('never attaches a replay to a crash, and refuses one that is too large', async () => {
+    backend();
+    const { api } = await start();
+    await api.setConsent(true);
+    await api.captureException(new Error('x'));
+    await api.flush();
+    expect(posted()).toHaveLength(3);
+    const ask = vi.fn(async () => true);
+    const large = { ...replay, pad: 'x'.repeat(1_100_000) } as Replay;
+    expect(await api.reportBug('big', { replay: large, ask })).toMatchObject({
+      replay: 'too-large',
+    });
+    expect(await api.reportBug('text only')).toMatchObject({ replay: 'none' });
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('drops the report when the consent is withdrawn while the question is open', async () => {
+    const sent = backend();
+    const { api } = await start();
+    await api.setConsent(true);
+    const report = await api.reportBug('late', {
+      replay,
+      ask: async () => {
+        await api.setConsent(false);
+        return true;
+      },
+    });
+    expect(report).toBeUndefined();
+    expect(sent).toEqual([]);
   });
 });

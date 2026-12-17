@@ -21,6 +21,11 @@ code --install-extension packages/vscode/dist/blacklight.vsix
 | [UI preview](#ui-component-preview)                 | **Preview UI Component** in the title bar of a `.vue` file                                        |
 | [Scene preview](#scene-preview)                     | **Preview Scene** in the title bar of a `.scene.ts` file, a scene folder, or a Live Objects scene |
 | [UI timeline editor](#ui-timeline-editor)           | Opening a `.timeline.json`, or **New UI Timeline**                                                |
+| [Sequence editor](#sequence-editor)                 | Opening a `.sequence.json`, or **New Sequence**                                                   |
+| [Particle editor](#particle-editor)                 | Opening a `.particles.json`, or **New Particle Effect**                                           |
+| [Profiler](#profiler)                               | **Open Profiler**                                                                                 |
+| [Color-blind preview](#color-blind-preview)         | **Seen with**, in a component or scene preview                                                    |
+| [Skeleton preview](#skeleton-preview)               | Opening a `.skeleton.json` or a DragonBones `_ske.json`                                           |
 | [Configuration form](#configuration-form)           | **Edit Game Configuration** in the title bar of `game.config.ts`                                  |
 | [Asset browser](#asset-browser)                     | **Blacklight: Open Asset Browser**                                                                |
 | [Translations](#translations)                       | Typing in `t('…')`; **Open Translation Table** in the title bar of a file of `locales/`           |
@@ -69,7 +74,7 @@ TypeScript keeps checking the same names through the generated `Register` types;
 
 ## JSON Schemas
 
-`.anim.json`, `.layout.json`, `.tilemap.json` and `.timeline.json` files are validated against the engine's schemas (`@blacklight/core/schema/*.schema.json`), so VS Code underlines a negative `fps`, a misspelled key or a missing `type`, and completes keys with their documentation. Files that set `$schema` use that path instead.
+`.anim.json`, `.layout.json`, `.tilemap.json`, `.timeline.json` and `.sequence.json` files are validated against the engine's schemas (`@blacklight/core/schema/*.schema.json`), so VS Code underlines a negative `fps`, a misspelled key or a missing `type`, and completes keys with their documentation. Files that set `$schema` use that path instead.
 
 ## Sprite-sheet slicer
 
@@ -183,6 +188,12 @@ The side card lists the focusable elements of the top screen. Click one to move 
 
 Without a dev server the panel says so and offers **Start the dev server** (it runs `blacklight dev` in a terminal); a server started any other way is picked up too. A game that fails to start shows its error in the panel.
 
+### Color-blind preview
+
+The **Seen with** picker, in the toolbar of the component and scene previews, shows the frame as a color-blind player sees it: green-weak (the most common, about 1 man in 20), no green, red-weak, no red, no blue, or no color. The colors are changed between the frame and the screen, so the game is neither reloaded nor changed, and its own [color filter](./ui-accessibility) stacks under it: turn both on to check that the filter helps.
+
+The simulation is that of Machado, Oliveira and Fernandes (2009). It shows which colors become alike; what a person sees differs from one to the next.
+
 ## Plugins
 
 The **Plugins** view lists the game's [modules](./modules), each with its icon and its status as a badge and a colour on its name: a green `✓` once the running game set it up, a red `!` when it failed or is not installed, a yellow `!` when it needs attention (an engine range, not enabled), a grey `–` when it is unavailable on the platform, a grey name when it is not enabled. The icon is an image: the one the module's `package.json` names in `blacklight.icon` (a `.svg`, `.png`, `.jpg` or `.webp` inside the package), else an `icon.svg` or `icon.png` in its folder (a game's own `modules/<name>/` too), else the official module's image bundled with the extension, else a grey puzzle piece. `blacklight create-module` writes a placeholder `icon.svg` to replace. **Add Module…** shows the official modules' images too. The view lists the ones under `modules` in `game.config.ts`, the module packages installed but not enabled, and the game's own `modules/<name>/<name>.module.ts`. Each shows its version and where it comes from (official, registry, local folder, git, tarball, workspace or game module); expand it for its package, source, supported engine versions (checked against the installed `@blacklight/core`), platforms, permissions, its config from `game.config.ts` and, while the game runs, its status (set up in how many ms, unavailable on this platform, or failed with the error) and the API it adds to `game.modules`. A game that did not start shows why at the top.
@@ -237,6 +248,27 @@ onMounted(() => applyTimeline(timeline, intro, { root: root.value }).play());
 With `root`, selectors match inside the screen's element; without it, in the whole page when the timeline plays.
 
 The editor draws each step as a bar on a time ruler. Drag a bar to move it (this writes a number in `at`), drag its right edge to change the duration, and edit the fields below. **Play in game** plays the timeline over the screens open in the running game: open the screen first (in the game or in the UI preview).
+
+## Sequence editor
+
+Edits cutscenes, `*.sequence.json`, played by `@blacklight/sequencer`: tracks for the camera, objects, animations, dialogue, sounds, fades, lights and markers on one timeline, over a live preview of their scene. [Sequences and cutscenes](./sequences#the-editor) describes the format, the mouse and the keys. The timeline works without the dev server; the preview needs it, and a game that depends on `@blacklight/sequencer`.
+
+## Generated levels
+
+Opens a recipe of [`@blacklight/procgen`](./procedural-levels), `*.procgen.json`, on the level it makes: a seed to type, the next and previous ones, the ways between rooms, the locks, the keys and the objects. Its fields change the recipe. It needs neither the dev server nor the module installed.
+
+## Particle editor
+
+Opens `*.particles.json` files, the effects that [`Particles`](./objects#particles) plays by name. **New Particle Effect**, in the command palette and the menu of a folder in `assets/`, `objects/` or `scenes/`, asks what to start from (fire, smoke, rain, sparks, magic) and a name.
+
+- The preview plays the effect with the code of the engine. Drag to move the emitter; an effect that only bursts plays again when its last particle is gone.
+- Every setting is a slider; a range has two handles. Size and opacity over the life of a particle are curves: click to add a point, drag it or move it with the arrow keys, press Delete to remove it. Colors work the same way on a strip, with a field for the code of the color.
+- While a slider moves, the running game shows the effect in every emitter that plays the file, and the line under the preview counts them. The file is written when the slider is let go, as one undo step. **Start from** replaces the whole effect, also as one step.
+- The same line estimates the cost: particles alive at once, and how many times the effect covers a 1280 × 720 screen. It says `medium` above 300 particles or one screen and `heavy` above 1000 or four. The estimate assumes the 16 × 16 px built-in images, so a larger `texture` costs more than it says; the [profiler](./performance) measures the real cost.
+
+## Skeleton preview
+
+Opens a character of [`@blacklight/skeletal`](./skeletal), `*.skeleton.json` or a DragonBones `*_ske.json` with its `_tex.json` file: its animations with their blend, a second one over them, skins, bones, hit boxes, and a bone that aims where you drag. It changes nothing in the file, and needs neither the dev server nor the module installed.
 
 ## Configuration form
 
@@ -308,6 +340,17 @@ Variables keep the names they have in code: the view does not number values or d
 
 The title bar holds the controls that apply now: **Pause** while the game runs; **Resume** and **Step One Frame** while it is paused; **Restart Scene** (the scene starts again with the parameters it was given); **Go to Scene…** (a list of the game's scenes: the running game goes to the one you pick); **Filter Objects…** (words matched against type, tags, layer and `#id`; the filter shows next to the view's name and the clear button removes it); **Refresh**; and, in its `…` menu, **Debug Game in Browser**. The same Pause, Resume, Step and Restart buttons sit on the Running/Paused row. A type or an instance has a button that opens its source file; a scene has a button that opens its [scene preview](#scene-preview). The view asks the game itself: preview frames and the scene editor answer only their own panel (`targetedOnly` of `installDebugChannel`).
 
+### Profiler
+
+**Open Profiler**, in the command palette and above Live Objects, measures the running game: what each frame does on the main thread, and what takes the most time.
+
+- The graph has one bar for each frame, over ten seconds, and a line for the budget: what one step may last (16.7 ms at 60 steps a second). Bars over it are red. Click a bar, or choose one with the arrow keys, to see that frame alone; Escape goes back to the average.
+- The list is sorted, slowest first: object classes, behaviors, effects, scenes, drawing, and the engine's own parts. Times are own times, so a behavior is not counted again in its object. Click a line to open its source.
+- Mistakes that the profiler recognizes (too many lights, a map redrawn every frame, objects never destroyed) show above the graph with what to do about them. [Performance](./performance) explains each.
+- **Stop** ends the measure and keeps the frames, up to five minutes. **Save** writes them to a `.profile.json` file. **Compare with…** reads such a file and shows what each line took before, the largest change first: save a recording, change the code, compare. A recording can be opened without a running game.
+
+The game runs a little slower while it is measured. Closing the panel or pressing **Stop** ends that.
+
 ### Debug channel
 
 The live features talk to the game over the dev server's own WebSocket. In dev, the generated entry calls `installDebugChannel(game, import.meta.hot)` from `@blacklight/core/debug`; the CLI relays the custom `blacklight:debug` event between every connected client and writes `.blacklight/dev-server.json` (`url`, `port`, `token`, `pid`) so tools can find it. A tool connects like a browser tab (`ws://localhost:<port>/?token=<token>`, protocol `vite-hmr`) and sends requests:
@@ -332,6 +375,11 @@ The live features talk to the game over the dev server's own WebSocket. In dev, 
 | `ui.focusables`           | —                              | Focusable elements of the top screen and which is focused                      |
 | `ui.focus`                | `index`                        | Focuses one                                                                    |
 | `ui.timeline`             | `timeline`                     | Plays a timeline file's content                                                |
+| `sequence.open`           | `scene`, `file`, `path`        | Holds the game in its scene and opens a sequence in it                         |
+| `sequence.update`         | `file`, `time`                 | Shows a changed sequence                                                       |
+| `sequence.seek`           | `time`                         | Moves the playhead: the scene as it is at that time                            |
+| `sequence.play`           | `from`                         | Plays; `sequence.stop` and `sequence.state` follow                             |
+| `sequence.close`          |                                | Puts the scene back and lets the game go                                       |
 | `modules`                 | —                              | Each module's state (`ready`, `unavailable`, `failed`), reason, config and API |
 | `preview.show`            | `variant`, `theme`             | Shows a variant of the previewed component                                     |
 | `editor.open`             | `scene`                        | Shows a scene paused and silent (the scene editor's frame)                     |

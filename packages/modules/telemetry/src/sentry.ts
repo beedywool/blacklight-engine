@@ -227,12 +227,27 @@ export function exceptionOf(error: unknown): NonNullable<SentryEvent['exception'
   };
 }
 
-/** The three lines of an envelope holding one event. */
-export function envelope(dsn: Dsn, event: SentryEvent): string {
+/** A text file sent with an event. */
+export interface Attachment {
+  /** File name shown by the backend. */
+  filename: string;
+  /** Media type, e.g. `application/json`. */
+  type: string;
+  /** Content. */
+  text: string;
+}
+
+/** An envelope: a header line, then two lines for the event and for each attachment. */
+export function envelope(dsn: Dsn, event: SentryEvent, attachments: Attachment[] = []): string {
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
   const payload = JSON.stringify(event);
   return [
     JSON.stringify({ event_id: event.event_id, sent_at: new Date().toISOString(), dsn: dsn.dsn }),
-    JSON.stringify({ type: 'event', length: new TextEncoder().encode(payload).length }),
+    JSON.stringify({ type: 'event', length: bytes(payload) }),
     payload,
+    ...attachments.flatMap(({ filename, type, text }) => [
+      JSON.stringify({ type: 'attachment', length: bytes(text), filename, content_type: type }),
+      text,
+    ]),
   ].join('\n');
 }

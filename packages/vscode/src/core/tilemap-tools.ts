@@ -206,3 +206,41 @@ export function flatten(changes: Map<number, number>): number[] {
   for (const [index, value] of changes) out.push(index, value);
   return out;
 }
+
+// ——— Ground heights ———
+
+/** Changes the ground of the cells under it, by `step` pixels or to the height `to`. */
+export interface HeightBrush {
+  mode: 'raise' | 'lower' | 'level';
+  step: number;
+  to: number;
+}
+
+/** The square of cells around one, `size` cells wide; an even size grows to the right and down. */
+export function squareCells(grid: TileGrid, at: Cell, size: number): number[] {
+  const before = Math.floor((size - 1) / 2);
+  const left = at.column - before;
+  const top = at.row - before;
+  return rectangleCells(
+    grid,
+    { column: left, row: top },
+    { column: left + size - 1, row: top + size - 1 },
+  );
+}
+
+/** New heights of cells: once for each cell, whole pixels, never under 0. */
+export function paintHeights(
+  heights: ArrayLike<number> | undefined,
+  cells: Iterable<number>,
+  brush: HeightBrush,
+): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const index of cells) {
+    const now = heights?.[index] ?? 0;
+    const next =
+      brush.mode === 'level' ? brush.to : now + (brush.mode === 'raise' ? brush.step : -brush.step);
+    const height = Math.max(0, Math.round(next));
+    if (height !== now) out.set(index, height);
+  }
+  return out;
+}

@@ -14,6 +14,8 @@ export default defineConfig({
   security: {
     protect: ['Player.hp', 'save.gold'],
     csp: { frame: ['http://127.0.0.1:5337'] },
+    // The sign-in site e2e/desktop.spec.ts serves.
+    popups: ['http://127.0.0.1:5338'],
   },
   window: { minSize: { width: 320, height: 180 } },
   steam: { appId: 480 },

@@ -26,6 +26,8 @@ const props = withDefaults(
     actions?: string[];
     /** Buses listed on the audio tab. */
     buses?: Exclude<Bus, never>[];
+    /** Sliders for screen shake and impact freeze, for games with `@blacklight/action`. */
+    impact?: boolean;
   }>(),
   {
     tabs: () => ['audio', 'video', 'controls', 'language', 'accessibility'],
@@ -221,11 +223,34 @@ const highContrast = computed({
           :label="t('bl.settings.colorFilter')"
           :options="filters.map((value) => ({ value, label: t(`bl.settings.filters.${value}`) }))"
         />
+        <Slider
+          v-if="accessibility.colorFilter !== 'none'"
+          v-model="accessibility.colorFilterStrength"
+          :label="t('bl.settings.colorFilterStrength')"
+          :min="0.1"
+          :max="1"
+          :step="0.1"
+        >
+          <template #default="{ value }">{{ Math.round(value * 100) }}%</template>
+        </Slider>
         <Select
           v-model="accessibility.reducedMotion"
           :label="t('bl.settings.reducedMotion')"
           :options="motionOptions"
         />
+        <template v-if="impact">
+          <Slider
+            v-for="key in ['screenShake', 'hitStop'] as const"
+            :key="key"
+            v-model="accessibility[key]"
+            :label="t(`bl.settings.${key}`)"
+            :min="0"
+            :max="1"
+            :step="0.1"
+          >
+            <template #default="{ value }">{{ Math.round(value * 100) }}%</template>
+          </Slider>
+        </template>
         <Toggle
           v-model="accessibility.subtitles"
           :label="t('bl.settings.subtitles')"

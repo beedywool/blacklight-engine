@@ -240,6 +240,17 @@ await intro.play();
 
 ### Particles
 
+An effect is a `<name>.particles.json` file, played by its name. The [particle editor](./vscode#particle-editor) of the VS Code extension writes it with a live preview, and starts from fire, smoke, rain, sparks or magic.
+
+```ts
+const fire = this.spawn(Particles, { x: 320, y: 200, effect: 'campfire' }); // campfire.particles.json
+fire.play('smoke'); // another effect, from its beginning
+```
+
+Effects are found anywhere in the game: next to the object that uses them, in a scene's folder or in `assets/`. When two files have the same name, the one of the current scene is played; otherwise the error lists them, and the path works as a name. Names are typed, and `blacklight lint` checks the files. While the dev server runs, a saved effect is updated in the emitters that play it, without a reload.
+
+Settings can also be given in code:
+
 ```ts
 const sparks = this.spawn(Particles, { x: 320, y: 200 });
 sparks.configure({ rate: 0, speed: [120, 260], tint: [0xffd60a, 0xff5500], additive: true });
@@ -248,22 +259,30 @@ sparks.burst(40);
 
 Options are set with the `options` spawn prop or `configure(options)`, which replaces them all. `burst(count)` emits at once, `emitting` turns continuous emission on and off, `count` is the number of living particles. A range is a number or `[min, max]`; values are drawn from the scene's seeded random generator, so effects replay the same way.
 
-| Option     | Default        | Meaning                                                          |
-| ---------- | -------------- | ---------------------------------------------------------------- |
-| `texture`  | soft white dot | Particle image (key or path).                                    |
-| `rate`     | `20`           | Particles per second while emitting.                             |
-| `lifetime` | `[600, 1000]`  | Lifetime in ms.                                                  |
-| `speed`    | `[60, 120]`    | Initial speed in px/s.                                           |
-| `angle`    | `[0, 360]`     | Emission direction in degrees (0 right, 90 down).                |
-| `gravity`  | none           | Acceleration `{ x, y }` in px/s².                                |
-| `scale`    | `[1, 1]`       | Scale at birth and at death.                                     |
-| `alpha`    | `[1, 0]`       | Alpha at birth and at death.                                     |
-| `tint`     | none           | One color, or `[birth, death]`.                                  |
-| `spin`     | `0`            | Rotation speed in degrees per second.                            |
-| `area`     | point          | Spawn area around the emitter: a radius, or `{ width, height }`. |
-| `max`      | `500`          | Most particles alive at once.                                    |
-| `additive` | `false`        | Additive blending for glows and sparks.                          |
-| `emitting` | `true`         | Emit as soon as spawned.                                         |
+| Option       | Default       | Meaning                                                                          |
+| ------------ | ------------- | -------------------------------------------------------------------------------- |
+| `texture`    | none          | Particle image (key or path).                                                    |
+| `shape`      | `'circle'`    | Built-in image without `texture`: `circle`, `soft`, `square`, `star`.            |
+| `rate`       | `20`          | Particles per second while emitting.                                             |
+| `burst`      | `0`           | Particles emitted at once when the effect starts.                                |
+| `lifetime`   | `[600, 1000]` | Lifetime in ms.                                                                  |
+| `speed`      | `[60, 120]`   | Initial speed in px/s.                                                           |
+| `angle`      | `[0, 360]`    | Emission direction in degrees (0 right, 90 down).                                |
+| `gravity`    | none          | Acceleration `{ x, y }` in px/s².                                                |
+| `scale`      | `[1, 1]`      | Scale at birth and at death.                                                     |
+| `alpha`      | `[1, 0]`      | Alpha at birth and at death.                                                     |
+| `tint`       | none          | One color, or `[birth, death]`.                                                  |
+| `scaleCurve` | none          | Scale over the life: `[{ at, value }]`, `at` from 0 to 1. Replaces `scale`.      |
+| `alphaCurve` | none          | Alpha over the life, written the same way. Replaces `alpha`.                     |
+| `colors`     | none          | Tint over the life: `[{ at, color }]`, a number or `'#ff5500'`. Replaces `tint`. |
+| `rotation`   | `0`           | Angle of the image at birth, in degrees.                                         |
+| `spin`       | `0`           | Rotation speed in degrees per second.                                            |
+| `align`      | `false`       | Each particle faces where it goes; `rotation` and `spin` are ignored.            |
+| `stretch`    | `1`           | Width of the image divided by its height: `6` makes a streak of a dot.           |
+| `area`       | point         | Spawn area around the emitter: a radius, or `{ width, height }`.                 |
+| `max`        | `500`         | Most particles alive at once.                                                    |
+| `additive`   | `false`       | Additive blending for glows and sparks.                                          |
+| `emitting`   | `true`        | Emit as soon as spawned.                                                         |
 
 Particles are children of the emitter: moving the emitter moves the particles already emitted. For a trail, spawn an emitter that stays in place, or burst from short-lived emitters.
 

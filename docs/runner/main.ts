@@ -16,6 +16,13 @@ const PACKAGES: PackageLoaders = {
   '@blacklight/ui': async () => uiPackage,
   // Loaded when an example imports them: most pages never need lights, Rapier or the RPG kit.
   '@blacklight/lights': () => import('@blacklight/lights'),
+  '@blacklight/sequencer': () => import('@blacklight/sequencer'),
+  '@blacklight/sequencer/ui': () => import('@blacklight/sequencer/ui'),
+  '@blacklight/action': () => import('@blacklight/action'),
+  '@blacklight/ai': () => import('@blacklight/ai'),
+  '@blacklight/ai/debug': () => import('@blacklight/ai/debug'),
+  '@blacklight/skeletal': () => import('@blacklight/skeletal'),
+  '@blacklight/procgen': () => import('@blacklight/procgen'),
   '@blacklight/physics': () => import('@blacklight/physics'),
   '@blacklight/physics/water': () => import('@blacklight/physics/water'),
   '@blacklight/rpg': () => import('@blacklight/rpg'),

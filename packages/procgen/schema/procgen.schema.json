@@ -1,0 +1,268 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Blacklight generated level",
+  "description": "Recipe of a level made by @blacklight/procgen.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["generator"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "generator": {
+      "enum": ["rooms", "cave", "joined"],
+      "enumDescriptions": [
+        "Rectangular rooms and corridors.",
+        "Caves joined by tunnels.",
+        "Rooms drawn by hand, put side by side so that their openings meet."
+      ]
+    },
+    "columns": {
+      "type": "integer",
+      "minimum": 12,
+      "maximum": 1000,
+      "default": 60,
+      "description": "Rooms and caves: width in cells."
+    },
+    "rows": {
+      "type": "integer",
+      "minimum": 12,
+      "maximum": 1000,
+      "default": 40,
+      "description": "Rooms and caves: height in cells."
+    },
+    "rooms": {
+      "description": "How many rooms, or [least, most]. For a cave: chambers at least.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      ]
+    },
+    "roomWidth": {
+      "description": "Width of a room in cells.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 2
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      ]
+    },
+    "roomHeight": {
+      "description": "Height of a room in cells.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 2
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      ]
+    },
+    "corridor": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "default": 1,
+      "description": "Width of the corridors in cells."
+    },
+    "rock": {
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 0.65,
+      "default": 0.45,
+      "description": "Caves: part of the cells that start as rock. 0.3 is open, 0.55 narrow."
+    },
+    "locks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "default": 0,
+      "description": "Locked doors, each with its key before it."
+    },
+    "loops": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.15,
+      "description": "Chance of a second way between neighbors."
+    },
+    "tiles": {
+      "type": "object",
+      "description": "How rooms and caves are drawn.",
+      "additionalProperties": false,
+      "required": ["tilesets", "floor", "wall"],
+      "properties": {
+        "tilesets": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Tilesets, as in a .tilemap.json.",
+          "items": {
+            "type": "object",
+            "required": ["image", "tileWidth", "tileHeight"]
+          }
+        },
+        "floor": {
+          "description": "Tiles of the ground. A tile number, several to choose from, or the name of a terrain.",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 1
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "wall": {
+          "description": "Tiles of the walls, which block. A tile number, several to choose from, or the name of a terrain.",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 1
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "cellWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "description": "Width of a cell in pixels."
+        },
+        "cellHeight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "description": "Height of a cell in pixels."
+        },
+        "projection": {
+          "enum": ["orthogonal", "isometric"]
+        },
+        "wallThickness": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Cells of wall kept around the floor."
+        },
+        "wallHeight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Height of the walls in pixels, for isometric maps."
+        }
+      }
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Joined rooms: their maps, relative to this file. * stands for any name. Used by the preview of VS Code."
+    },
+    "objects": {
+      "type": "array",
+      "description": "What to place in the level.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "at"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "An object of the game, or a word the scene handles."
+          },
+          "at": {
+            "enum": ["start", "exit", "key", "door", "lock", "rooms", "corridors", "dead-ends"]
+          },
+          "count": {
+            "description": "How many in each room; for corridors, in all.",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            ]
+          },
+          "chance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 1,
+            "description": "Chance that a room has any."
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Rooms at least this far from the start."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the first one."
+          },
+          "properties": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "properties": {
+      "type": "object",
+      "description": "Properties of the map."
+    }
+  }
+}
