@@ -1,6 +1,6 @@
 [package]
 name = "hub-core"
-version = "1.8.0"
+version = "1.9.0"
 description = "Blacklight Hub's logic, without Tauri: projects, tasks, releases, registry."
 license = "MIT"
 edition = "2021"

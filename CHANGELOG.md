@@ -3,6 +3,12 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.9.0 (2026-12-17)
+
+### core, rpg, lights, physics, ui, cli, vscode, templates, docs
+
+- RPG and turn-based battles, isometric maps, water, lights, quests, localization, embedded websites (f73d7b5)
+
 ## 1.8.0 (2026-12-15)
 
 ### market

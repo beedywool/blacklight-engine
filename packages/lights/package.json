@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/lights",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "2D lights, shadows and day/night for Blacklight Engine.",
   "license": "MIT",
   "type": "module",
