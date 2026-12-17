@@ -102,6 +102,7 @@ describe('atlases', () => {
     });
     expect(emitted).toEqual(['atlas-0.png']);
     expect(release).toContain('"assets/coin.png": { url: import.meta.ROLLUP_FILE_URL_REF');
-    expect(release).not.toContain('coin.png?url');
+    // And as a file, for the `<img>` of a portrait or an icon.
+    expect(release).toContain('coin.png?url&no-inline"');
   });
 });

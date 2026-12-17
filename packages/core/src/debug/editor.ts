@@ -4,6 +4,7 @@
 // as the game draws it, with its bounds. Edits are applied to every game running the scene.
 import { Rectangle, type Container } from 'pixi.js';
 import type { Game } from '../game';
+import { editTilemap } from './tilemaps';
 import { layoutIndex, loadLayout, type SceneLayout } from '../layout';
 import type { GameObject } from '../objects/game-object';
 import type { Scene } from '../scene';
@@ -76,11 +77,13 @@ async function picture(
 }
 
 /**
- * Adds the scene editor's methods to a debug channel's methods: `editor.open`, `editor.snapshot`
- * and `editor.layout`.
+ * Adds the editors' methods to a debug channel's methods: `editor.open`, `editor.snapshot`,
+ * `editor.layout` and `editor.tilemap`.
  * @internal
  */
 export function editorMethods(game: Game): Methods {
+  // One edit at a time: a later one must not land first because an image was still loading.
+  let queue: Promise<unknown> = Promise.resolve();
   return {
     /** Shows a scene paused and silent: the editor's hidden frame. */
     'editor.open': async ({ scene }) => {
@@ -157,6 +160,13 @@ export function editorMethods(game: Game): Methods {
         count += loadLayout(current, layout as SceneLayout).length;
       }
       return { scene: name, objects: count };
+    },
+
+    /** Shows the unsaved content of a `.tilemap.json` in every running scene that uses it. */
+    'editor.tilemap': ({ file, saved, map }) => {
+      const result = queue.then(() => editTilemap(game, file, saved, map));
+      queue = result.catch(() => {});
+      return result;
     },
   };
 }

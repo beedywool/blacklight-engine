@@ -1,15 +1,16 @@
 # Start from a template
 
-Six templates ship with the engine. Each one is a complete project that runs as it is: scenes, objects, screens, and placeholder art for the part of a game it demonstrates. Start from the one closest to what you are building, run it, and delete what you do not need.
+Seven templates ship with the engine. Each one is a complete project that runs as it is: scenes, objects, screens, and placeholder art for the part of a game it demonstrates. Start from the one closest to what you are building, run it, and delete what you do not need.
 
-| Template       | What it is                                                                                                                              | Read next                                                        |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `empty`        | The smallest project: one scene, one screen, a name on black. The default.                                                              | [Getting started](./getting-started)                             |
-| `2d-with-3d`   | glTF models between two 2D layers, a portrait rendered to a texture, a menu showing a turning model, and a benchmark scene.             | [3D models](./3d), [Render to texture](./3d-render-to-texture)   |
-| `platformer`   | One side-scrolling level made in Tiled: a hero that runs and jumps, coins, slimes, a checkpoint, a goal, and touch controls for phones. | [Collisions and physics](./collisions), [Behaviors](./behaviors) |
-| `persona-menu` | A title screen, a walkable field and a Persona-style pause menu with items, party and settings with rebinding.                          | [UI layer](./ui), [Focus and input prompts](./ui-focus)          |
-| `visual-novel` | An Ink story with portraits, choices and saves, a gallery and an intro cutscene, in English, Japanese and Arabic.                       | [Dialogue](./ui-dialogue), [Localization](./ui-localization)     |
-| `party-game`   | Six mini-games for 1 to 8 local players, or online through a relay with rollback, with player profiles and optional accounts.           | [Networking](./networking), [Accounts](./accounts)               |
+| Template       | What it is                                                                                                                              | Read next                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `empty`        | The smallest project: one scene, one screen, a name on black. The default.                                                              | [Getting started](./getting-started)                                          |
+| `2d-with-3d`   | glTF models between two 2D layers, a portrait rendered to a texture, a menu showing a turning model, and a benchmark scene.             | [3D models](./3d), [Render to texture](./3d-render-to-texture)                |
+| `platformer`   | One side-scrolling level made in Tiled: a hero that runs and jumps, coins, slimes, a checkpoint, a goal, and touch controls for phones. | [Collisions and physics](./collisions), [Behaviors](./behaviors)              |
+| `persona-menu` | A title screen, a walkable field and a Persona-style pause menu with items, party and settings with rebinding.                          | [UI layer](./ui), [Focus and input prompts](./ui-focus)                       |
+| `visual-novel` | An Ink story with portraits, choices and saves, a gallery and an intro cutscene, in English, Japanese and Arabic.                       | [Dialogue](./ui-dialogue), [Localization](./ui-localization)                  |
+| `party-game`   | Six mini-games for 1 to 8 local players, or online through a relay with rollback, with player profiles and optional accounts.           | [Networking](./networking), [Accounts](./accounts)                            |
+| `rpg`          | A short top-down RPG with a beginning and an end: two towns, a lit cave, a quest, a party of three, two kinds of battle.                | [RPG kit](./rpg), [Tactics battles](./rpg-battle-tactics), [Lights](./lights) |
 
 ## Create the project
 
@@ -22,13 +23,13 @@ pnpm install
 pnpm dev        # http://localhost:5173
 ```
 
-`pnpm dlx https://github.com/beedywool/blacklight-engine/releases/latest/download/create-blacklight.tgz --help` prints the same list of names, read from the folders the package ships, so it is never out of date. A name that is not in the list stops the command with the ones that are: `Unknown template "platforme". Available templates: 2d-with-3d, empty, party-game, persona-menu, platformer, visual-novel.`
+`pnpm dlx https://github.com/beedywool/blacklight-engine/releases/latest/download/create-blacklight.tgz --help` prints the same list of names, read from the folders the package ships, so it is never out of date. A name that is not in the list stops the command with the ones that are: `Unknown template "platforme". Available templates: 2d-with-3d, empty, party-game, persona-menu, platformer, rpg, visual-novel.`
 
 To try engine changes that are not released yet, point the new project at a checkout of this repository instead of a release: `node ../blacklight-engine/packages/create/dist/index.js my-game --template platformer --link ../blacklight-engine` writes `link:` dependencies to that checkout's packages, and they update with your changes without a rebuild.
 
 Every template is a normal project after creation, so everything below the first step of [Getting started](./getting-started) applies unchanged: `pnpm dev` reloads on save, `pnpm build` writes the web build to `dist/`, `pnpm typecheck` generates the typed names and checks them, and `blacklight build --target <win|mac|linux|android|ios|steam>` targets the other platforms ([Command line tools](./tooling)).
 
-All six come with a `.github/workflows/build.yml` that builds web, desktop (Windows, macOS, Linux), Android and iOS on every push and uploads each as an artifact. Signing is optional: add the secrets the workflow names and the builds are signed, otherwise they are not.
+All seven come with a `.github/workflows/build.yml` that builds web, desktop (Windows, macOS, Linux), Android and iOS on every push and uploads each as an artifact. Signing is optional: add the secrets the workflow names and the builds are signed, otherwise they are not.
 
 ## `empty`
 
@@ -91,6 +92,20 @@ The flow is a set of scenes: `title` → `player-select` (up to 8 players, profi
 
 The mini-games are written for rollback from the start: state lives on objects, they count steps instead of reading the clock, and randomness comes from the scene's seeded generator. Online play needs a relay (`pnpm exec blacklight-relay` from `@blacklight/relay`, its Docker image, or the desktop app's LAN relay), then ONLINE › HOST A ROOM. Signing in with BlackLight SSO is optional ([Accounts](./accounts)); guests and local profiles play offline.
 
+## `rpg`
+
+```sh
+pnpm dlx https://github.com/beedywool/blacklight-engine/releases/latest/download/create-blacklight.tgz my-game --template rpg
+```
+
+"Where the Wind Sleeps" is a short game with an end. Nine days ago the wind of a valley stopped; Ilka, who mends kites, goes to the cave where it is born. `scenes/thistledown`, `scenes/cairnmouth` and `scenes/hollow` are maps drawn in a `.tilemap.json`: the people, signs, chests, doors and lamps in them are [map objects](./rpg-events#map-objects), and their scenes hold a few lines each. `scenes/throat` is the last battle, on an [isometric](./isometric) map whose tiles are the board.
+
+The rest of the game is in `data/`: `content.ts` has the items, skills, enemies, shops and the quest as numbers, `scripts.ts` what people say and do, `rpg.ts` the config that joins them. No text is written there. Names, lines and descriptions are in `locales/en.json` and `locales/fr.json`, and `pnpm blacklight i18n check` fails when a language misses one. To start your own story, replace these three files and the two catalogs, then redraw the maps in the [tile map editor](./tilemap-editor).
+
+The design area is a square of 270 × 270, so a phone held upright shows as much of the map as one held sideways; a wide window adds ground on both sides. The game saves at lamps only (`saveAnywhere: false`). The hero carries a light in the cave, and the lamps and crystals have their own (`objects/lamp`, `objects/crystal`).
+
+There is no settings screen: the title switches the language and the sound. `SettingsScreen` of `@blacklight/ui` is drawn for a 1920 px wide stage and does not fit this one.
+
 ## A template in a folder that already has files
 
 The scaffolder writes into a folder that does not exist or is empty; on anything else it stops with `… is not empty. Choose another folder or pass --force to write into it.` `--force` copies the template over the folder, replacing the files whose names match and leaving the rest, which is only what you want on a folder you can afford to lose.
@@ -116,7 +131,7 @@ Copy what you need from `template-sample` into your project: the `scenes/`, `obj
 }
 ```
 
-A template that has Vue screens also needs `@blacklight/ui` and `vue`, and `vue-tsc` in place of `tsc` in `typecheck`; `2d-with-3d` adds `@blacklight/three` and `three`; `party-game` adds `@blacklight/net` and the `accounts-oidc` and `http` modules. Take the exact versions from the template's `package.json` in the engine repository (`templates/<name>`) instead of the two above.
+A template that has Vue screens also needs `@blacklight/ui` and `vue`, and `vue-tsc` in place of `tsc` in `typecheck`; `2d-with-3d` adds `@blacklight/three` and `three`; `party-game` adds `@blacklight/net` and the `accounts-oidc` and `http` modules; `rpg` adds `@blacklight/rpg`, `@blacklight/lights` and `pixi.js`, which both draw with. Take the exact versions from the template's `package.json` in the engine repository (`templates/<name>`) instead of the two above.
 
 Starting a second template in the same folder is the same copy: nothing in a project names its template, so a scene from `platformer` and one from `persona-menu` run side by side in the same game.
 

@@ -74,8 +74,20 @@ jobs:
       - if: runner.os == 'Linux'
         run: pnpm --filter blacklight-template-persona-menu typecheck
       - if: runner.os == 'Linux'
+        run: pnpm --filter blacklight-template-rpg typecheck
+      # Every text of the RPG template exists in both of its languages.
+      - if: runner.os == 'Linux'
+        run: pnpm --dir templates/rpg exec blacklight i18n check
+      - if: runner.os == 'Linux'
         run: pnpm docs:build
-      - run: pnpm --filter blacklight-vscode test:integration
+      # With a browser, the tile map editor is also tested against a real running game.
+      - if: runner.os == 'Linux'
+        run: |
+          BLACKLIGHT_TEST_BROWSER="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          export BLACKLIGHT_TEST_BROWSER
+          pnpm --filter blacklight-vscode test:integration
+      - if: runner.os != 'Linux'
+        run: pnpm --filter blacklight-vscode test:integration
 
   # Playwright specs (`pnpm e2e`) in eight shards on runners of their own. Each runs one test file
   # at a time (playwright.config.ts): specs side by side fight over the runner's few CPUs, and the

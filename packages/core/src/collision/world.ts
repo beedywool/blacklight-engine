@@ -206,6 +206,7 @@ export class CollisionWorld {
         this.outside.delete(object);
       }
     }
+    for (const object of bodies) if (object.alive) object.afterContacts();
   }
 
   /** Objects currently overlapping `object` (as of the last step). */
@@ -316,11 +317,20 @@ export class CollisionWorld {
   }
 
   /**
+   * `true` when a solid that blocks `object` overlaps `shape`, wherever the object is (a cell of a
+   * grid, the place a block would be pushed to). One-way platforms do not count.
+   */
+  occupied(object: GameObject, shape: WorldShape): boolean {
+    return this.blockers(object, shape, 0).length > 0;
+  }
+
+  /**
    * Moves `object` by (dx, dy), stopping at solids. Horizontal movement climbs slopes up to
-   * `climb` pixels per pixel moved. Moves in steps of at most one pixel so fast objects do not
+   * `climb` pixels per pixel moved; `slide` follows slanted walls in both directions, up to that
+   * many pixels sideways per pixel moved (the edges of isometric walls). Moves in steps of at most one pixel so fast objects do not
    * tunnel through thin walls.
    */
-  move(object: GameObject, dx: number, dy: number, climb = 0): MoveResult {
+  move(object: GameObject, dx: number, dy: number, climb = 0, slide = 0): MoveResult {
     const result: MoveResult = { blockedX: false, blockedY: false, touched: [] };
     if (!object.worldShape() || object.collision.blockedBySolids === false) {
       object.x += dx;
@@ -358,6 +368,15 @@ export class CollisionWorld {
           }
           if (climbed) continue;
         }
+        if (slide > 0) {
+          const around = this.slideOffset(object, shape, sx, sy, slide * Math.abs(step));
+          if (around !== undefined) {
+            object.x += sx + (horizontal ? 0 : around);
+            object.y += sy + (horizontal ? around : 0);
+            remaining -= step;
+            continue;
+          }
+        }
         // Close the gap to the solid: exactly for boxes, by bisection for other shapes.
         const contact = this.contactDistance(object, shape, hits, sx, sy);
         object.x += horizontal ? contact : 0;
@@ -371,6 +390,24 @@ export class CollisionWorld {
     axis(dx, true);
     axis(dy, false);
     return result;
+  }
+
+  /** Smallest sideways offset, in quarters of `most`, that lets one step pass along a wall. */
+  private slideOffset(
+    object: GameObject,
+    shape: WorldShape,
+    sx: number,
+    sy: number,
+    most: number,
+  ): number | undefined {
+    for (let part = 1; part <= 4; part++) {
+      for (const offset of [(most * part) / 4, (-most * part) / 4]) {
+        const ox = sx === 0 ? offset : sx;
+        const oy = sx === 0 ? sy : offset;
+        if (this.blockers(object, translateShape(shape, ox, oy), oy).length === 0) return offset;
+      }
+    }
+    return undefined;
   }
 
   /** Signed distance (along the step) the mover can travel before touching the blockers. */

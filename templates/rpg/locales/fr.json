@@ -1,0 +1,338 @@
+{
+  "title": {
+    "name": "Là où dort le vent",
+    "new": "Nouvelle partie",
+    "continue": "Continuer",
+    "language": "Langue",
+    "sound": "Son",
+    "on": "Activé",
+    "off": "Coupé"
+  },
+  "maps": {
+    "thistledown": "Duvet-aux-Chardons",
+    "cairnmouth": "Bouche-Cairn",
+    "hollow": "Le Creux-Sifflant",
+    "throat": "La Gorge"
+  },
+  "speakers": {
+    "ilka": "Ilka",
+    "osk": "Osk",
+    "nim": "Nim",
+    "haskel": "Haskel",
+    "jory": "Jory",
+    "pim": "Pim",
+    "abel": "Abel",
+    "sela": "Sela",
+    "berrin": "Berrin",
+    "hush": "Le Chut"
+  },
+  "signs": {
+    "home": "Ilka, réparatrice de cerfs-volants. De retour avec le vent.",
+    "shop": "L'étal de Jory. Frappez fort.",
+    "road": "À l'est : Bouche-Cairn et sa carrière.",
+    "dark": "Nuit noire, et pas un souffle d'air. Personne n'entre là-dedans sans compagnie.",
+    "hollow": "Le Creux-Sifflant. Bouche-Cairn ne répond pas des chapeaux perdus.",
+    "herbs": "Les herbes de Sela, sèches et fraîches.",
+    "quarry": "Fermé. La poussière ne s'envole plus.",
+    "throat": "Le vent monte des profondeurs. Il connaît le chemin, maintenant."
+  },
+  "intro": {
+    "1": "Depuis neuf jours, aucun vent n'a traversé la vallée.",
+    "2": "Le moulin s'est arrêté, le linge ne sèche pas, et pas un cerf-volant n'a quitté le sol.",
+    "3": "Neuf jours sans un client. Haskel doit savoir quelque chose. Elle sera près de son moulin."
+  },
+  "haskel": {
+    "1": "Ilka ! Écoute. Tu l'entends ? Non. C'est bien le problème.",
+    "2": "Le vent de cette vallée naît dans une grotte, derrière Bouche-Cairn. Quelque chose l'y a endormi. Tu veux bien aller voir ?",
+    "yes": "J'y vais.",
+    "no": "Pas encore.",
+    "refused": "Alors je reste ici, à écouter le silence.",
+    "gift": "Suis la route de l'est et demande Osk, le carrier. Il connaît la roche. Et prends ça.",
+    "waiting": "Osk habite à Bouche-Cairn, au bout de la route de l'est.",
+    "back": "Ilka ! Les ailes ! Tu as vu les ailes ?",
+    "told": "On ne l'avait pas volé, Haskel. Quelqu'un, en bas, voulait seulement dormir, et le vent l'en empêchait. Nous lui avons trouvé un coin plus calme.",
+    "end": "C'était à ma mère. Il fredonne quand le temps change. Porte-le.",
+    "after": "De la farine d'ici ce soir. Reviens chercher du pain."
+  },
+  "jory": {
+    "hello": "Chapeaux de paille ! Non ? Alors quelque chose pour la route."
+  },
+  "pim": {
+    "hello": "J'ai lancé mon cerf-volant et il est juste retombé. Neuf fois !",
+    "after": "Regarde là-haut ! Plus haut ! Plus haut !"
+  },
+  "abel": {
+    "hello": "Je surveille la route. Rien ne bouge. Même pas l'herbe.",
+    "after": "Mon chapeau s'est envolé deux fois aujourd'hui. Merveilleux."
+  },
+  "sela": {
+    "hello": "La menthe éclaircit les idées. Dans cette grotte, il t'en faudra des claires."
+  },
+  "berrin": {
+    "hello": "On a arrêté de creuser. La poussière reste en l'air, et il y en a qui commence à nous regarder.",
+    "after": "Respire. Pas de poussière ! On rouvre demain."
+  },
+  "osk": {
+    "busy": "Pas maintenant. J'écoute la roche.",
+    "1": "C'est Haskel qui t'envoie ? Alors elle l'a remarqué aussi.",
+    "2": "Elle dit que tu connais la grotte.",
+    "3": "Chaque pierre. Mais tout s'est tu là-dedans, et je n'aime pas entrer seul dans le silence. Allons-y."
+  },
+  "pack": {
+    "before": "Dans le passage, la poussière remue. Elle a des yeux.",
+    "lost": "Vous reprenez vos esprits à l'entrée de la grotte.",
+    "fled": "Vous ne vous arrêtez qu'à l'entrée de la grotte."
+  },
+  "nim": {
+    "1": "C'est de la lumière ? Des gens ! Je m'occupe des lampes, ici. La mienne est la dernière qui brûle.",
+    "2": "Et tu es resté, tout seul ?",
+    "3": "Il faut bien que quelqu'un le fasse. Ça dort en bas, derrière la dernière lampe. Je peux vous montrer. Ça n'aime pas la lumière."
+  },
+  "throat": {
+    "dark": "Plus loin, le noir avale la lanterne. Il doit y avoir ici quelqu'un qui connaît le chemin.",
+    "go": "Descendre",
+    "wait": "Pas encore"
+  },
+  "hush": {
+    "1": "Chhhut. Trop de bruit. Des pas, des souffles, du vent. Toujours du vent.",
+    "2": "La vallée ne peut pas vivre sans lui !",
+    "3": "Fatigué. Voulais juste… du calme.",
+    "4": "Derrière la carrière, il y a une salle où le vent ne va jamais. Viens. Je te coudrai un rideau.",
+    "5": "Tout en bas, quelque chose de très vieux se retourne. Et la grotte inspire.",
+    "lost": "Le silence. Puis, très loin, la lumière d'une lampe."
+  },
+  "outro": "La vallée a retrouvé son vent. Merci d'avoir joué. La route reste ouverte : marche aussi longtemps que tu veux.",
+  "bl": { "common": { "back": "RETOUR" } },
+  "rpg": {
+    "actors": {
+      "ilka": { "name": "Ilka" },
+      "osk": { "name": "Osk" },
+      "nim": { "name": "Nim" }
+    },
+    "enemies": {
+      "dustling": { "name": "Poussiéron" },
+      "pebbleback": { "name": "Dos-de-galets" },
+      "hush": { "name": "Le Chut" }
+    },
+    "elements": {
+      "wind": { "name": "Vent" },
+      "stone": { "name": "Pierre" },
+      "light": { "name": "Lumière" }
+    },
+    "statuses": {
+      "hushed": { "name": "Muet", "description": "Ne peut pas utiliser de technique." }
+    },
+    "skills": {
+      "gust": { "name": "Rafale", "description": "Un coup de vent sur un ennemi." },
+      "gale": { "name": "Bourrasque", "description": "Du vent sur tous les ennemis alentour." },
+      "hammerfall": {
+        "name": "Masse",
+        "description": "Lourd comme la roche, et manque parfois sa cible."
+      },
+      "flare": {
+        "name": "Éclat",
+        "description": "La lanterne grande ouverte, dans les yeux d'un ennemi."
+      },
+      "kindle": { "name": "Braise", "description": "Une chaleur qui soigne un allié." },
+      "shush": {
+        "name": "Chut",
+        "description": "Un doigt sur les lèvres. Peut priver de techniques."
+      }
+    },
+    "items": {
+      "tonic": { "name": "Tonique", "description": "Amer. Rend 30 PV." },
+      "mint": { "name": "Menthe fraîche", "description": "Rend 12 PM." },
+      "feather": {
+        "name": "Plume d'oie",
+        "description": "Chatouille un allié à terre jusqu'à ce qu'il se relève."
+      },
+      "ribbon-staff": {
+        "name": "Bâton à rubans",
+        "description": "Les rubans montrent où serait le vent."
+      },
+      "quilted-coat": {
+        "name": "Manteau piqué",
+        "description": "Cousu dans de vieux cerfs-volants."
+      },
+      "river-ring": {
+        "name": "Anneau de rivière",
+        "description": "Un galet troué, poli par l'eau."
+      },
+      "wind-charm": {
+        "name": "Grelot du vent",
+        "description": "Il fredonne quand le temps change."
+      }
+    },
+    "slots": { "weapon": "Arme", "body": "Tenue", "charm": "Talisman" },
+    "terrains": {
+      "floor": { "name": "Roche nue" },
+      "moss": { "name": "Mousse tiède" },
+      "rubble": { "name": "Éboulis" },
+      "draft": { "name": "Courant froid" },
+      "pillar": { "name": "Pilier" }
+    },
+    "shops": {
+      "stall": { "name": "L'étal de Jory" },
+      "herbs": { "name": "Les herbes de Sela" }
+    },
+    "quests": {
+      "still-air": {
+        "name": "L'air immobile",
+        "description": "Le vent de la vallée naît dans une grotte, derrière Bouche-Cairn. Quelque chose l'y a endormi.",
+        "steps": {
+          "quarry": "Suivre la route de l'est et trouver Osk à Bouche-Cairn.",
+          "hollow": "Descendre dans le Creux-Sifflant et trouver ce qui endort le vent.",
+          "return": "Dire à Haskel que le vent est revenu."
+        }
+      }
+    },
+    "stats": {
+      "maxHp": "PV max",
+      "maxMp": "PM max",
+      "attack": "Attaque",
+      "defense": "Défense",
+      "magic": "Magie",
+      "resistance": "Résistance",
+      "speed": "Vitesse",
+      "accuracy": "Précision",
+      "evasion": "Esquive",
+      "critical": "Critique",
+      "move": "Déplacement"
+    },
+    "kit": {
+      "menu": "Menu",
+      "close": "Fermer",
+      "back": "Retour",
+      "items": "Objets",
+      "equipment": "Équipement",
+      "party": "Équipe",
+      "journal": "Journal",
+      "save": "Sauvegarder",
+      "money": "{amount} pièces",
+      "count": "×{count}",
+      "level": "Niveau {level}",
+      "hp": "PV",
+      "mp": "PM",
+      "experience": "Niveau suivant : {left}",
+      "maxLevel": "Niveau maximal",
+      "skills": "Techniques",
+      "noItems": "Le sac est vide.",
+      "keyItem": "Objet de quête",
+      "useOn": "Utiliser sur :",
+      "noEffect": "Cela n'aurait aucun effet.",
+      "notUsable": "Inutilisable ici.",
+      "nothingWorn": "—",
+      "takeOff": "Retirer",
+      "nothingToWear": "Rien d'autre à porter ici.",
+      "bagFull": "Plus de place dans le sac.",
+      "moveHint": "Choisis deux membres pour les échanger.",
+      "noQuests": "Aucune quête pour l'instant.",
+      "active": "En cours",
+      "completed": "Terminées",
+      "failed": "Échouées",
+      "reward": "Récompense : {list}",
+      "rewardExperience": "{amount} points d'expérience",
+      "buy": "Acheter",
+      "sell": "Vendre",
+      "owned": "Possédés : {count}",
+      "left": "Restants : {count}",
+      "soldOut": "Épuisé",
+      "total": "{verb} pour {amount}",
+      "bought": "Et voilà.",
+      "sold": "Vendu.",
+      "noMoney": "Pas assez d'argent.",
+      "nothingToSell": "Rien qui intéresse ce magasin.",
+      "nothingForSale": "Rien à vendre.",
+      "less": "Un de moins",
+      "more": "Un de plus",
+      "saveHere": "Sauvegarder ici",
+      "overwrite": "Remplacer",
+      "load": "Charger",
+      "delete": "Effacer",
+      "saved": "Partie sauvegardée.",
+      "saveFailed": "Échec : {error}",
+      "unsaved": "Ce qui n'est pas sauvegardé sera perdu.",
+      "loadTitle": "Charger",
+      "empty": "Vide",
+      "slot": "Emplacement {n}",
+      "automatic": "Sauvegarde automatique",
+      "gotItem": "Obtenu : {item}.",
+      "gotItems": "Obtenu : {item} ×{count}.",
+      "gaveItem": "Donné : {item}.",
+      "gaveItems": "Donné : {item} ×{count}.",
+      "gotMoney": "Reçu : {amount}.",
+      "paidMoney": "Payé : {amount}.",
+      "noRoom": "Plus de place dans le sac pour : {item}.",
+      "emptyChest": "C'est vide.",
+      "locked": "C'est fermé à clé.",
+      "unlocked": "Ouvert avec : {item}.",
+      "joined": "{name} rejoint l'équipe.",
+      "restored": "Tout le monde est reposé.",
+      "levelUp": "{name} passe au niveau {level}.",
+      "learned": "Appris : {list}",
+      "questStarted": "Nouvelle quête : {quest}",
+      "questAdvanced": "{quest} : {step}",
+      "questCompleted": "Quête terminée : {quest}",
+      "questFailed": "Quête échouée : {quest}"
+    },
+    "battle": {
+      "attack": "ATTAQUE",
+      "skill": "TECHNIQUE",
+      "item": "OBJET",
+      "guard": "GARDE",
+      "flee": "FUITE",
+      "wait": "ATTENDRE",
+      "move": "BOUGER",
+      "endPhase": "FIN DU TOUR",
+      "confirm": "CONFIRMER",
+      "terrainDefense": "DÉF +{value} %",
+      "terrainEvasion": "ESQ +{value} %",
+      "terrainHeal": "PV +{value} %",
+      "terrainCost": "PAS {value}",
+      "empty": "Rien à utiliser",
+      "hp": "PV",
+      "mp": "PM",
+      "level": "NIV {level}",
+      "next": "SUIVANT",
+      "miss": "RATÉ",
+      "immune": "SANS EFFET",
+      "reflect": "RENVOYÉ",
+      "weak": "FAIBLE",
+      "resist": "RÉSISTE",
+      "absorb": "ABSORBÉ",
+      "critical": "CRITIQUE",
+      "oneMore": "ENCORE",
+      "down": "À TERRE",
+      "resisted": "RÉSISTÉ",
+      "guards": "{name} se protège.",
+      "attacks": "{name} attaque.",
+      "uses": "{name} : {what}",
+      "skipped": "{name} ne peut pas agir ({status}).",
+      "failed": "{name} ne peut plus le faire.",
+      "falls": "{name} tombe.",
+      "returns": "{name} est de retour.",
+      "fleeing": "{name} cherche une sortie…",
+      "fled": "La fuite réussit.",
+      "notFled": "Aucune issue.",
+      "waiting": "En attente de l'autre joueur…",
+      "yourPhase": "À TOI",
+      "theirPhase": "TOUR ENNEMI",
+      "victory": "VICTOIRE",
+      "defeat": "DÉFAITE",
+      "escaped": "FUITE",
+      "draw": "ÉGALITÉ",
+      "experience": "EXPÉRIENCE",
+      "money": "ARGENT",
+      "found": "TROUVÉ",
+      "continue": "CONTINUER",
+      "hit": "TOUCHE",
+      "damage": "DÉGÂTS",
+      "seconds": "{seconds} s",
+      "surrender": "Un camp a abandonné.",
+      "disconnected": "L'autre joueur est parti.",
+      "timeout": "Pas de réponse à temps.",
+      "invalid": "Un joueur a enfreint les règles.",
+      "desync": "Les deux parties ne concordent pas."
+    }
+  }
+}

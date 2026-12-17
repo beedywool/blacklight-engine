@@ -26,9 +26,11 @@ export {
   Scene,
   type ObjectSnapshot,
   type SceneAudio,
+  type SceneEvents,
   type ScenePointer,
   type SceneSnapshot,
 } from './scene';
+export type { LayerSort } from './depth';
 export { loadLayout, type LayoutObject, type SceneLayout } from './layout';
 export { scenesFromGlob, type SceneClass, type SceneLoader } from './scenes';
 export { objectsFromGlob, pascalCase, type ObjectLoader, type ObjectRegistry } from './registry';
@@ -39,6 +41,7 @@ export type {
   ObjectName,
   Register,
   SceneName,
+  StateValues,
 } from './register';
 
 // Objects
@@ -46,7 +49,49 @@ export { GameObject, type GameObjectClass, type SpawnProps } from './objects/gam
 export { AnimatedSprite, Sprite } from './objects/sprite';
 export { Container, Graphics, Text, Video, type TextOptions } from './objects/basic';
 export { Particles, type EmitterOptions } from './objects/particles';
-export { TilemapLayer, type TiledMap, type TilemapData, type Tileset } from './objects/tilemap';
+export {
+  TilemapLayer,
+  readTile,
+  writeTile,
+  type MapProperties,
+  type MapPropertyValue,
+  type TerrainRule,
+  type TileFlip,
+  type TiledMap,
+  type TilemapData,
+  type Tileset,
+} from './objects/tilemap';
+export { TileGrid, type Projection, type TileGridSpec } from './objects/tile-grid';
+export {
+  MapTile,
+  loadTilemap,
+  tilemapLayers,
+  type LoadTilemapOptions,
+  type LoadedTilemap,
+  type MapObject,
+  type MapObjectShape,
+  type TilemapFile,
+  type TilemapFileLayer,
+  type TilemapFileObject,
+  type TilemapFileTileset,
+} from './objects/map-file';
+export {
+  importTiled,
+  type ImportTiledOptions,
+  type TiledLayer,
+  type TiledMapFile,
+  type TiledObject,
+  type TiledProperty,
+  type TiledTileset,
+} from './objects/tiled';
+export {
+  TriggerZone,
+  WaterZone,
+  waterOf,
+  type WaterContact,
+  type WaterEvent,
+  type ZoneFilter,
+} from './objects/zones';
 
 // Behaviors
 export * from './behaviors/index';
@@ -125,6 +170,17 @@ export { Disposables, EventBus, type EventMap, type Unsubscribe } from './events
 export { FixedStep } from './loop';
 export { Random } from './random';
 export { Settings } from './settings';
+export {
+  GameState,
+  type AnyStateValues,
+  type CounterKey,
+  type GameStateValues,
+  type StateChange,
+  type StateEvents,
+  type StateHost,
+  type StateValue,
+  type SwitchKey,
+} from './state';
 export {
   WebPlatform,
   type Platform,

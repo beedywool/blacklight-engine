@@ -1,5 +1,6 @@
 import { shallowRef, triggerRef } from 'vue';
 import type { Game } from '@blacklight/core';
+import { LocaleFonts, redrawTexts } from './locale-fonts';
 
 /** One language file: nested keys, strings or plural forms. */
 export interface Messages {
@@ -149,6 +150,11 @@ export class I18n {
   private readonly warned = new Set<string>();
   private plurals: Intl.PluralRules | undefined;
   private numbers: Intl.NumberFormat | undefined;
+  private readonly fonts: LocaleFonts;
+  /** Redraws what keeps old glyphs after the fonts of a family changed. */
+  private onFonts: (() => void) | undefined;
+  /** Number of the latest language switch: a slower, earlier one must not win. */
+  private switching = 0;
 
   constructor(
     private readonly game: Pick<Game, 'assets' | 'settings' | 'config'> | undefined,
@@ -156,7 +162,9 @@ export class I18n {
     readonly available: string[] = [],
     /** Language that fills missing keys. */
     readonly fallback = 'en',
-  ) {}
+  ) {
+    this.fonts = new LocaleFonts(game?.assets);
+  }
 
   /** Languages found in the game's asset manifest (`locales/<lang>.json`). */
   static fromGame(game: Game): I18n {
@@ -165,7 +173,9 @@ export class I18n {
       .map((p) => LOCALE_FILE.exec(p)?.[1])
       .filter((lang): lang is string => !!lang)
       .sort();
-    return new I18n(game, available, game.config.locales?.fallback ?? 'en');
+    const i18n = new I18n(game, available, game.config.locales?.fallback ?? 'en');
+    i18n.onFonts = () => redrawTexts(game.app?.stage);
+    return i18n;
   }
 
   /** Text direction of the current language. */
@@ -204,7 +214,9 @@ export class I18n {
   }
 
   /**
-   * Switches language: loads its file, updates every `t()` and saves the choice.
+   * Switches language: loads its file and its fonts (`locales/fonts/<lang>/`), updates every `t()`
+   * and {@link LocalizedText}, and saves the choice. When another switch starts before this one has
+   * loaded, the later one wins and this one changes nothing.
    *
    * @throws Error when there is no `locales/<lang>.json`.
    */
@@ -214,12 +226,16 @@ export class I18n {
         `No locales/${lang}.json. Available languages: ${this.available.join(', ') || 'none'}. Add the file or pick one of these.`,
       );
     }
-    await this.load(lang);
+    const turn = ++this.switching;
+    const [useFonts] = await Promise.all([this.fonts.prepare(lang), this.load(lang)]);
+    if (turn !== this.switching) return;
+    const fontsChanged = useFonts();
     this.locale.value = lang;
     this.plurals = undefined;
     this.numbers = undefined;
     if (options.save !== false) this.game?.settings.set('ui.locale', lang);
     this.version.value++;
+    if (fontsChanged) this.onFonts?.();
   }
 
   /** Adds or replaces messages for a language (tests, generated text, engine defaults). */

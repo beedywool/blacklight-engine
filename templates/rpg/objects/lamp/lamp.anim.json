@@ -1,0 +1,21 @@
+{
+  "source": "./lamp@32x64.png",
+  "default": "lit",
+  "pivot": {
+    "x": 16,
+    "y": 52
+  },
+  "hitbox": {
+    "type": "box",
+    "x": -10,
+    "y": -10,
+    "width": 20,
+    "height": 20
+  },
+  "animations": {
+    "lit": {
+      "frames": [0, 1],
+      "fps": 3
+    }
+  }
+}

@@ -49,13 +49,37 @@ The logic step is fixed so that a game behaves the same at 30, 60 or 144 frames 
 
 ## Scene settings
 
-| Static   | Default         | Meaning                                                                                                                                                           |
-| -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assets` | none            | Files loaded before `create()`, relative to the scene folder. A path ending with `/` loads a whole folder.                                                        |
-| `layers` | `['main']`      | Draw layers of the world, back to front. Objects without `layer` go to `'main'` when listed, else to the first one (`scene.defaultLayer`). `'hud'` always exists. |
-| `size`   | the design size | `{ width, height }` of the world: bounds for `onLeave` and the screen behaviors, and the default camera bounds. Without it the camera has no bounds.              |
+| Static      | Default         | Meaning                                                                                                                                                           |
+| ----------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assets`    | none            | Files loaded before `create()`, relative to the scene folder. A path ending with `/` loads a whole folder.                                                        |
+| `layers`    | `['main']`      | Draw layers of the world, back to front. Objects without `layer` go to `'main'` when listed, else to the first one (`scene.defaultLayer`). `'hud'` always exists. |
+| `layerSort` | none            | Layers drawn by depth instead of spawn order; see [Depth sorting](#depth-sorting).                                                                                |
+| `size`      | the design size | `{ width, height }` of the world: bounds for `onLeave` and the screen behaviors, and the default camera bounds. Without it the camera has no bounds.              |
 
 Every file under `scenes/<name>/assets/` is loaded before the scene starts, with or without `static assets`; so are the sprite sheets of every object class the scene can spawn. See [Assets](./assets#preloading).
+
+## Depth sorting
+
+In a world seen from above or at an angle, who stands lower on the screen is in front. Name the layers that work this way in `static layerSort`:
+
+```ts
+export default class Village extends Scene {
+  static override layers = ['ground', 'actors', 'roofs'];
+  static override layerSort = { actors: 'y' as const };
+}
+```
+
+<LiveExample src="concepts/depth" hint="Walk around the pillars with the arrows." />
+
+| Sort                 | Depth of an object                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `'y'`                | Its feet: the bottom edge of its hitbox, or its `y` without one.                   |
+| `'iso'`              | Its `y`: the point of the ground it stands on, on an [isometric map](./isometric). |
+| `(object) => number` | The number the function returns, larger in front.                                  |
+
+`sortOffset` moves the feet, in pixels below the position: `static override sortOffset = 40` for a class, `this.sortOffset = 40` for one object. The order is worked out again every frame, from `zIndex` first, then the depth, then `elevation`, then the spawn order. A `zIndex` therefore still puts an object above or below all the others, and objects at the same depth never swap. Layers that are not named keep the order of spawning and `zIndex`.
+
+`elevation` draws an object higher than where it stands: a jump seen from above, a character on a hill. Its position, its hitbox and its depth stay on the ground.
 
 ## Spawning and finding objects
 

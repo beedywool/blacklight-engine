@@ -29,3 +29,21 @@ export type ActionName = Registered<'actions', string>;
 export type AnimationName = Registered<'animations', never> | (string & {});
 /** An asset key or path; any string is accepted, known ones are suggested. */
 export type AssetKey = Registered<'assets', never> | (string & {});
+
+/**
+ * Names and types of the values kept in `game.state`. Empty, any name is accepted; declare them
+ * once, anywhere in the game, and a wrong name or type is an error everywhere.
+ *
+ * @example
+ * ```ts
+ * declare module '@blacklight/core' {
+ *   interface StateValues {
+ *     'bridge-repaired': boolean;
+ *     coins: number;
+ *     chapter: 'arrival' | 'storm';
+ *   }
+ * }
+ * ```
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface StateValues {}

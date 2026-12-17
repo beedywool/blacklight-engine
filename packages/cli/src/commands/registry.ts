@@ -1272,7 +1272,17 @@ export async function publishModule(
 }
 
 /** Engine packages a game adds when it needs them, by `blacklight add @blacklight/<name>`. */
-export const ENGINE_PACKAGES = ['ui', 'three', 'physics', 'net', 'native', 'mobile', 'relay'];
+export const ENGINE_PACKAGES = [
+  'ui',
+  'three',
+  'physics',
+  'lights',
+  'rpg',
+  'net',
+  'native',
+  'mobile',
+  'relay',
+];
 
 /**
  * `blacklight add @blacklight/ui`: installs an engine package from the same place as the game's

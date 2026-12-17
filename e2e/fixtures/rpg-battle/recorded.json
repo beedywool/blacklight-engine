@@ -1,0 +1,187 @@
+{
+  "log": {
+    "version": 1,
+    "setup": {
+      "seed": "recorded",
+      "order": "gauge",
+      "oneMore": true,
+      "flee": true,
+      "first": "party",
+      "maxRounds": 200,
+      "items": { "party": { "potion": 3 }, "enemies": {} },
+      "board": null,
+      "party": [
+        {
+          "id": "noor",
+          "name": "Noor",
+          "actor": "noor",
+          "stats": {
+            "maxHp": 62,
+            "maxMp": 24,
+            "attack": 14,
+            "defense": 8,
+            "magic": 14,
+            "resistance": 8,
+            "speed": 12,
+            "move": 4
+          },
+          "skills": ["ember", "gale", "mend"]
+        },
+        {
+          "id": "tam",
+          "name": "Tam",
+          "actor": "tam",
+          "stats": {
+            "maxHp": 84,
+            "maxMp": 8,
+            "attack": 18,
+            "defense": 11,
+            "magic": 5,
+            "resistance": 6,
+            "speed": 8,
+            "move": 3
+          },
+          "skills": ["venom"]
+        },
+        {
+          "id": "ilse",
+          "name": "Ilse",
+          "actor": "ilse",
+          "stats": {
+            "maxHp": 56,
+            "maxMp": 18,
+            "attack": 12,
+            "defense": 7,
+            "magic": 11,
+            "resistance": 9,
+            "speed": 15,
+            "move": 5
+          },
+          "skills": ["mend", "venom"],
+          "ai": [{ "skill": "mend", "when": { "allyBelow": 60 } }, { "skill": "venom" }]
+        }
+      ],
+      "enemies": [
+        {
+          "id": "moth-1",
+          "name": "Lamp moth A",
+          "actor": "moth",
+          "level": 2,
+          "stats": {
+            "maxHp": 34,
+            "attack": 11,
+            "defense": 4,
+            "resistance": 3,
+            "speed": 9,
+            "move": 4
+          },
+          "affinities": { "fire": "weak" },
+          "ai": [{ "action": "attack" }]
+        },
+        {
+          "id": "golem-1",
+          "name": "Cairn A",
+          "actor": "golem",
+          "level": 4,
+          "stats": {
+            "maxHp": 70,
+            "attack": 17,
+            "defense": 13,
+            "resistance": 4,
+            "speed": 4,
+            "move": 3
+          },
+          "affinities": { "wind": "weak", "fire": "resist" },
+          "ai": [{ "action": "attack" }]
+        },
+        {
+          "id": "golem-2",
+          "name": "Cairn B",
+          "actor": "golem",
+          "level": 4,
+          "stats": {
+            "maxHp": 70,
+            "attack": 17,
+            "defense": 13,
+            "resistance": 4,
+            "speed": 4,
+            "move": 3
+          },
+          "affinities": { "wind": "weak", "fire": "resist" },
+          "ai": [{ "action": "attack" }]
+        },
+        {
+          "id": "moth-2",
+          "name": "Lamp moth B",
+          "actor": "moth",
+          "level": 2,
+          "stats": {
+            "maxHp": 34,
+            "attack": 11,
+            "defense": 4,
+            "resistance": 3,
+            "speed": 9,
+            "move": 4
+          },
+          "affinities": { "fire": "weak" },
+          "ai": [{ "action": "attack" }]
+        }
+      ]
+    },
+    "actions": [
+      { "type": "auto", "unit": "ilse" },
+      { "type": "skill", "unit": "noor", "skill": "ember", "target": "golem-1" },
+      { "type": "auto", "unit": "moth-1" },
+      { "type": "auto", "unit": "moth-2" },
+      { "type": "attack", "unit": "tam", "target": "moth-1" },
+      { "type": "auto", "unit": "ilse" },
+      { "type": "skill", "unit": "noor", "skill": "ember", "target": "moth-1" },
+      { "type": "item", "unit": "noor", "item": "potion", "target": "noor" },
+      { "type": "auto", "unit": "ilse" },
+      { "type": "auto", "unit": "moth-2" },
+      { "type": "skill", "unit": "noor", "skill": "gale" },
+      { "type": "skill", "unit": "noor", "skill": "ember", "target": "golem-2" },
+      { "type": "item", "unit": "tam", "item": "potion", "target": "tam" },
+      { "type": "auto", "unit": "golem-1" },
+      { "type": "auto", "unit": "golem-2" },
+      { "type": "auto", "unit": "ilse" },
+      { "type": "auto", "unit": "ilse" },
+      { "type": "item", "unit": "noor", "item": "potion", "target": "noor" },
+      { "type": "auto", "unit": "moth-2" },
+      { "type": "attack", "unit": "tam", "target": "golem-2" },
+      { "type": "auto", "unit": "ilse" },
+      { "type": "skill", "unit": "noor", "skill": "ember", "target": "golem-2" },
+      { "type": "auto", "unit": "moth-2" },
+      { "type": "auto", "unit": "ilse" },
+      { "type": "attack", "unit": "noor", "target": "golem-1" },
+      { "type": "attack", "unit": "tam", "target": "golem-2" },
+      { "type": "auto", "unit": "golem-1" },
+      { "type": "auto", "unit": "golem-2" },
+      { "type": "auto", "unit": "moth-2" },
+      { "type": "attack", "unit": "noor", "target": "golem-2" },
+      { "type": "attack", "unit": "tam", "target": "golem-1" },
+      { "type": "attack", "unit": "noor", "target": "golem-2" },
+      { "type": "auto", "unit": "moth-2" },
+      { "type": "guard", "unit": "noor" },
+      { "type": "attack", "unit": "tam", "target": "golem-1" },
+      { "type": "auto", "unit": "golem-1" },
+      { "type": "auto", "unit": "moth-2" },
+      { "type": "attack", "unit": "noor", "target": "moth-2" },
+      { "type": "guard", "unit": "tam" },
+      { "type": "attack", "unit": "noor", "target": "golem-1" },
+      { "type": "attack", "unit": "noor", "target": "golem-1" },
+      { "type": "attack", "unit": "tam", "target": "golem-1" },
+      { "type": "auto", "unit": "golem-1" },
+      { "type": "guard", "unit": "noor" },
+      { "type": "attack", "unit": "tam", "target": "golem-1" }
+    ]
+  },
+  "checksums": [
+    1950334925, 1729635039, 2789668599, 4255507210, 2215730235, 4034048090, 3069956639, 3939751311,
+    498189134, 167505890, 2579747986, 1483213384, 2587240092, 3811360331, 939920684, 1165504340,
+    2071650771, 2892034484, 1017650108, 3862211500, 2950359856, 3571813781, 2979015079, 3961916515,
+    3880987737, 819473619, 499379208, 2160313154, 3846447371, 419843854, 1095252434, 4234383416,
+    2713502454, 2368357448, 1428881332, 4057860763, 2658978660, 2923435614, 3608811849, 1846428189,
+    1179533010, 1821917754, 4189658306, 899816300, 3671878576
+  ]
+}

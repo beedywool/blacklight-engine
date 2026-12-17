@@ -90,4 +90,4 @@ The rule `blacklight/deterministic` takes one option, `scope`: `'file'` (default
 - `sin`, `cos` and `tan` reduce the argument with a three-part π/2: beyond about 10⁶ radians precision falls (still deterministic). Keep angles small with `angleDelta` or modulo 2π.
 - The lint rule sees direct uses only. A helper in another file that calls `Math.sin` passes unless that file is simulation code too; put shared math in a `sim/` folder or mark it.
 - Motion's easing functions behind `tween` use `Math`: tweens are display-only in online scenes anyway.
-- Rapier (`@blacklight/physics`) is not part of snapshots, so physics bodies cannot be used in rollback scenes.
+- Rapier's contact cache (`@blacklight/physics`) is not part of snapshots, so a replayed step can differ: physics bodies cannot be used in rollback scenes.

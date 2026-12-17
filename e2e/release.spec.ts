@@ -128,6 +128,22 @@ test('a game created from the release tarballs installs and builds without a lin
   expect(existsSync(join(game, 'dist/index.html'))).toBe(true);
 });
 
+test('the rpg template installs the RPG kit and the lights from the release', async () => {
+  test.setTimeout(600_000);
+  const args = ['dlx', `${BASE}/create-blacklight.tgz`, 'my-rpg', '--template', 'rpg'];
+  await exec('pnpm', args, work, env);
+  const rpg = join(work, 'my-rpg');
+  await exec('pnpm', ['install'], rpg);
+  expect(readFileSync(join(rpg, 'pnpm-lock.yaml'), 'utf8')).not.toMatch(/link:/);
+  for (const name of ['rpg', 'lights']) {
+    const path = join(rpg, 'node_modules/@blacklight', name, 'package.json');
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ version: VERSION });
+  }
+  await exec('pnpm', ['typecheck'], rpg);
+  await exec('pnpm', ['build'], rpg);
+  expect(existsSync(join(rpg, 'dist/index.html'))).toBe(true);
+});
+
 test('modules come from the same release, and upgrade moves every package', async () => {
   test.setTimeout(600_000);
   // No registry at that address: `add` uses its built-in entry of the official module.

@@ -11,6 +11,8 @@ import type { Behavior } from './behaviors/behavior';
 import { Camera, type FollowOptions } from './camera';
 import { CollisionWorld, type CollisionState, type RaycastHit } from './collision/world';
 import type { WorldShape } from './collision/shapes';
+import { DepthLayer, type LayerSort } from './depth';
+import type { WaterEvent } from './objects/zones';
 import { Disposables, EventBus, type EventMap, type Unsubscribe } from './events';
 import type { Game, GotoOptions, SceneUi } from './game';
 import type { InputManager } from './input/input';
@@ -26,6 +28,14 @@ import { applyFields, decode, encode, encodeFields, type Encoded } from './seria
 import { didYouMean } from './suggest';
 import { Timers, type TimersState } from './timers';
 import { Tweens, type Tween, type TweenOptions } from './tween';
+
+/** Events the engine emits on {@link Scene.events}; a game's own events have any name. */
+export interface SceneEvents extends EventMap {
+  /** An object went into a `WaterZone`. */
+  'water-enter': WaterEvent;
+  /** An object went out of a `WaterZone`. */
+  'water-leave': WaterEvent;
+}
 
 /** The pointer in this scene's world coordinates (through the main camera). */
 export interface ScenePointer extends Point {
@@ -67,6 +77,10 @@ export interface ObjectSnapshot {
     visible: boolean;
     /** Draw order inside its layer. */
     zIndex: number;
+    /** Height above the ground, when not 0. */
+    elevation?: number;
+    /** Feet for depth sorting, when set (`null` when the object cleared its class's value). */
+    sortOffset?: number | null;
     /** Velocity, in pixels per second. */
     vx: number;
     /** Velocity, in pixels per second. */
@@ -129,6 +143,8 @@ export interface SceneSnapshot {
   }[];
   /** Every living object, in spawn order. */
   objects: ObjectSnapshot[];
+  /** Values of `game.state`. */
+  state?: Record<string, Encoded>;
   /** Timers and collision memory: functions and live references, valid in this session only. */
   memory?: {
     /** The scene's timers. */
@@ -175,6 +191,11 @@ export abstract class Scene<P = void> {
   static assets: string[] | undefined;
   /** Draw layers of the world, back to front. `'hud'` is always available and ignores cameras. */
   static layers: string[] = ['main'];
+  /**
+   * Layers that draw their objects by depth instead of spawn order, so a character walks behind a
+   * tree and in front of it: `{ actors: 'y' }`. See {@link LayerSort}.
+   */
+  static layerSort: Record<string, LayerSort> | undefined;
   /** World size: `onLeave`, `destroyOutsideLayout` and the default camera bounds. Defaults to the design size, without bounds. */
   static size:
     | {
@@ -196,7 +217,7 @@ export abstract class Scene<P = void> {
   /** Screen-space container drawn above the world (scores, HUD). */
   readonly hud = new PixiContainer();
   /** Events of this scene, for the game's own messages; listeners go away with the scene. */
-  readonly events = new EventBus<EventMap>();
+  readonly events = new EventBus<SceneEvents>();
   /** Timers on the game clock; prefer {@link Scene.after} and {@link Scene.every}. */
   readonly timers = new Timers();
   /** Running tweens; prefer {@link Scene.tween}. */
@@ -426,6 +447,7 @@ export abstract class Scene<P = void> {
     else this.nextId = Math.max(this.nextId, object.id + 1);
     object.prevX = object.x;
     object.prevY = object.y;
+    object.prevElevation = object.elevation;
     this.objectList.push(object);
     this.game.rememberClass(object.constructor as typeof GameObject);
     if (object instanceof Sprite && !object.animator)
@@ -466,6 +488,11 @@ export abstract class Scene<P = void> {
   /** Object with that id. */
   byId(id: number): GameObject | undefined {
     return this.objectList.find((o) => o.id === id);
+  }
+
+  /** @internal Id of the last object spawned. */
+  get newestId(): number {
+    return this.nextId - 1;
   }
 
   /** Runs `callback` after `ms` of game time, unless the scene ends first. */
@@ -588,6 +615,8 @@ export abstract class Scene<P = void> {
             alpha: o.alpha,
             visible: o.visible,
             zIndex: o.zIndex,
+            ...(o.elevation !== 0 && { elevation: o.elevation }),
+            ...(o.sortOffset !== type.sortOffset && { sortOffset: o.sortOffset ?? null }),
             vx: o.velocity.x,
             vy: o.velocity.y,
             player: o.player,
@@ -625,6 +654,8 @@ export abstract class Scene<P = void> {
         followOptions: JSON.parse(JSON.stringify(c.followSettings)) as FollowOptions,
       })),
       objects,
+      // Tests and tools run scenes against partial games, without a state.
+      ...(this.game.state && { state: this.game.state.capture() }),
       memory: {
         timers: this.timers.capture(),
         objectTimers,
@@ -636,8 +667,17 @@ export abstract class Scene<P = void> {
   /**
    * Returns to a snapshot: objects that did not exist are destroyed, missing ones re-created
    * (without calling `create()`), and every saved field restored.
+   *
+   * @param options - `state: false` leaves `game.state` as it is: use it to bring back a room as
+   *   the player left it without undoing what happened elsewhere since.
    */
-  restore(snapshot: SceneSnapshot): void {
+  restore(
+    snapshot: SceneSnapshot,
+    options: {
+      /** Restore the values of `game.state` too. @defaultValue `true` */
+      state?: boolean;
+    } = {},
+  ): void {
     if (snapshot.scene !== this.name) {
       throw new Error(
         `This snapshot is of scene "${snapshot.scene}"; it cannot be restored into "${this.name}".`,
@@ -672,6 +712,11 @@ export abstract class Scene<P = void> {
     for (const saved of snapshot.objects) {
       const o = byId.get(saved.id)!;
       const c = saved.core;
+      o.elevation = c.elevation ?? 0;
+      o.sortOffset =
+        c.sortOffset === undefined
+          ? (o.constructor as typeof GameObject).sortOffset
+          : (c.sortOffset ?? undefined);
       o.teleport(c.x, c.y);
       o.rotation = c.rotation;
       o.scale.set(c.scaleX, c.scaleY);
@@ -719,6 +764,9 @@ export abstract class Scene<P = void> {
     while (this.cameras.length > snapshot.cameras.length) this.removeCamera(this.cameras.at(-1)!);
     if (snapshot.memory) this.timers.restore(snapshot.memory.timers);
     if (snapshot.memory?.collisions) this.collisions.restore(snapshot.memory.collisions, lookup);
+    // Last: listeners of `game.state` see the restored scene. Snapshots written before it existed
+    // have none and leave it alone.
+    if (snapshot.state && options.state !== false) this.game.state?.restore(snapshot.state);
   }
 
   // Engine side.
@@ -729,8 +777,18 @@ export abstract class Scene<P = void> {
     this.name = name;
     this.random = new Random(game.random.int(0, 2 ** 31));
     this.cosmetic = new Random(`${name}:${this.random.state.join(',')}`);
-    for (const layer of (this.constructor as typeof Scene).layers) {
-      const container = new PixiContainer({ sortableChildren: true, label: layer });
+    const { layers, layerSort = {} } = this.constructor as typeof Scene;
+    for (const name of Object.keys(layerSort)) {
+      if (layers.includes(name)) continue;
+      throw new Error(
+        `\`static layerSort\` of this scene sorts the layer "${name}", which \`static layers\` does not declare.${didYouMean(name, layers)}`,
+      );
+    }
+    for (const layer of layers) {
+      const sort = layerSort[layer];
+      const container = sort
+        ? new DepthLayer(layer, sort)
+        : new PixiContainer({ sortableChildren: true, label: layer });
       this.layerMap.set(layer, container);
       this.world.addChild(container);
     }
@@ -781,6 +839,7 @@ export abstract class Scene<P = void> {
     for (const object of this.objectList) {
       object.prevX = object.x;
       object.prevY = object.y;
+      object.prevElevation = object.elevation;
     }
     this.timers.advance(dt * 1000);
     this.update();
@@ -799,6 +858,7 @@ export abstract class Scene<P = void> {
     for (const object of this.objectList) object.interpolate(alpha, round);
     this.followCameraZoom();
     this.render(alpha);
+    for (const layer of this.layerMap.values()) if (layer instanceof DepthLayer) layer.refresh();
     if (this.cameras.length === 1) {
       this.clearSplit();
       if (this.world.parent !== this.view) this.view.addChildAt(this.world, 0);

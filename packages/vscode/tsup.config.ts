@@ -24,6 +24,8 @@ export default defineConfig([
       'ui-preview': 'webview/ui-preview.ts',
       config: 'webview/config.ts',
       assets: 'webview/assets.ts',
+      translations: 'webview/translations.ts',
+      tilemap: 'webview/tilemap.ts',
     },
     outDir: 'dist-webview',
     format: ['iife'],

@@ -7,14 +7,16 @@ interface Size {
 
 /**
  * First content size and minimum size of the window: the design resolution scaled to fit 80 % of
- * the screen's work area, keeping its aspect ratio.
+ * the screen's work area, keeping its aspect ratio. A `size` of the config sets the ratio the window
+ * keeps: an `extend` game with a square design opens in 16:9.
  */
 export function windowSizes(
   design: Size,
   workArea: Size,
   config: WindowConfig = {},
-): { size: Size; minSize: Size } {
-  const ratio = design.width / design.height;
+): { size: Size; minSize: Size; ratio: number } {
+  const { width, height } = config.size ?? design;
+  const ratio = width / height;
   let size = config.size;
   if (!size) {
     const scale = Math.min(
@@ -28,7 +30,7 @@ export function windowSizes(
     width: Math.max(320, Math.round(design.width / 2)),
     height: Math.max(Math.round(320 / ratio), Math.round(design.height / 2)),
   };
-  return { size, minSize };
+  return { size, minSize, ratio };
 }
 
 /**

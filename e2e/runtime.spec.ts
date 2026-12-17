@@ -25,7 +25,9 @@ function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    // Full Chrome asks for /favicon.ico, which the fixture does not have.
+    if (message.type() === 'error' && !message.location().url.endsWith('/favicon.ico'))
+      errors.push(message.text());
   });
   return errors;
 }
@@ -178,7 +180,8 @@ test.describe('release build', () => {
   test('packs images into an atlas, strips the debug overlay and runs', async ({ page }) => {
     const assets = readdirSync(join(fixture, 'dist/assets'));
     expect(assets.some((file) => /^atlas-0-.*\.png$/.test(file))).toBe(true);
-    expect(assets.some((file) => file.startsWith('hero@16x16'))).toBe(false);
+    // Sprites are drawn from the atlas; the file stays for `assets.url()`, an `<img>` or CSS.
+    expect(assets.some((file) => file.startsWith('hero@16x16'))).toBe(true);
     const code = assets
       .filter((f) => f.endsWith('.js'))
       .map((f) => readFileSync(join(fixture, 'dist/assets', f), 'utf8'));
@@ -186,14 +189,39 @@ test.describe('release build', () => {
     expect(existsSync(join(fixture, 'dist/index.html'))).toBe(true);
 
     const errors = collectErrors(page);
+    const requested: string[] = [];
+    page.on('request', (request) => requested.push(new URL(request.url()).pathname));
     await page.goto(`http://localhost:${port}/`);
     await expect(page.locator('#game')).toHaveAttribute('data-blacklight-state', 'running', {
       timeout: 30_000,
     });
+    expect(requested.some((path) => path.includes('/atlas-0-'))).toBe(true);
+    expect(requested.some((path) => path.includes('/hero@16x16'))).toBe(false);
     expect(await page.evaluate(() => 'blacklight' in window)).toBe(false);
     await page.keyboard.down('ArrowRight');
     await page.waitForTimeout(500);
     await page.keyboard.up('ArrowRight');
+    expect(errors).toEqual([]);
+  });
+
+  test('draws a mesh in a scene loaded after the first one', async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto(`http://localhost:${port}/?mesh`);
+    await expect(page.locator('#game')).toHaveAttribute('data-blacklight-scene', 'mesh', {
+      timeout: 30_000,
+    });
+    const green = async () => {
+      const png = (await page.locator('#game canvas').screenshot()).toString('base64');
+      return page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return [...context.getImageData(image.width / 2, image.height / 2, 1, 1).data];
+      }, png);
+    };
+    await expect.poll(green).toEqual([0, 255, 0, 255]);
     expect(errors).toEqual([]);
   });
 });

@@ -1,112 +1,32 @@
 import { DMath } from '../dmath';
 import type { GameObject } from '../objects/game-object';
+import { TilemapLayer } from '../objects/tilemap';
+import { findPath, type Cell } from '../pathfinding';
 import type { ActionName } from '../register';
 import { Behavior } from './behavior';
+import { facingOf, type Facing } from './facing';
 
-/** A cell of a grid: column from the left, row from the top, both from 0. */
-export interface Cell {
-  /** Column, from 0 at the left. */
-  column: number;
-  /** Row, from 0 at the top. */
-  row: number;
-}
+export { findPath, type Cell };
 
-/**
- * A* on a grid. Returns the cells from `start` (excluded) to `goal` (included), or `undefined`
- * when there is no path within `maxNodes` explored cells. {@link GridMovement.moveTo} uses it;
- * call it directly for AI that plans without moving, or for grids that are not tilemaps.
- *
- * @param blocked - Whether a cell cannot be entered; also called for cells outside the grid.
- * @param options - `diagonal` allows diagonal steps (never cutting a blocked corner); `maxNodes`
- *   caps the search (default 5000) so an unreachable goal costs a bounded time.
- *
- * @example
- * ```ts
- * import { GridMovement, findPath } from '@blacklight/core';
- *
- * const path = findPath({ column: 1, row: 1 }, { column: 8, row: 5 }, (c, r) =>
- *   walls.getTile(c, r) !== 0,
- * );
- * const grid = guard.behavior(GridMovement);
- * if (path && grid) grid.path = path;
- * ```
- */
-export function findPath(
-  start: Cell,
-  goal: Cell,
-  blocked: (column: number, row: number) => boolean,
-  options: { diagonal?: boolean; maxNodes?: number } = {},
-): Cell[] | undefined {
-  const key = (c: number, r: number) => `${c},${r}`;
-  const steps = options.diagonal
-    ? [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-        [1, 1],
-        [1, -1],
-        [-1, 1],
-        [-1, -1],
-      ]
-    : [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ];
-  const heuristic = (c: number, r: number) => {
-    const dx = Math.abs(c - goal.column);
-    const dy = Math.abs(r - goal.row);
-    return options.diagonal ? Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy) : dx + dy;
-  };
-  const open = new Map<string, { column: number; row: number; g: number; f: number }>();
-  const came = new Map<string, string>();
-  const cost = new Map<string, number>();
-  const startKey = key(start.column, start.row);
-  open.set(startKey, { ...start, g: 0, f: heuristic(start.column, start.row) });
-  cost.set(startKey, 0);
-  const maxNodes = options.maxNodes ?? 5000;
-  let explored = 0;
-  while (open.size > 0 && explored++ < maxNodes) {
-    let currentKey = '';
-    let current: { column: number; row: number; g: number; f: number } | undefined;
-    for (const [k, node] of open)
-      if (!current || node.f < current.f) [currentKey, current] = [k, node];
-    open.delete(currentKey);
-    if (current!.column === goal.column && current!.row === goal.row) {
-      const path: Cell[] = [];
-      for (let k: string | undefined = currentKey; k && k !== startKey; k = came.get(k)) {
-        const [c, r] = k.split(',').map(Number) as [number, number];
-        path.unshift({ column: c, row: r });
-      }
-      return path;
-    }
-    for (const [dc, dr] of steps as [number, number][]) {
-      const c = current!.column + dc;
-      const r = current!.row + dr;
-      if (blocked(c, r)) continue;
-      if (
-        dc !== 0 &&
-        dr !== 0 &&
-        (blocked(current!.column + dc, current!.row) || blocked(current!.column, current!.row + dr))
-      )
-        continue;
-      const k = key(c, r);
-      const g = current!.g + (dc !== 0 && dr !== 0 ? Math.SQRT2 : 1);
-      if (g >= (cost.get(k) ?? Infinity)) continue;
-      cost.set(k, g);
-      came.set(k, currentKey);
-      open.set(k, { column: c, row: r, g, f: g + heuristic(c, r) });
-    }
-  }
-  return undefined;
-}
-
-/** Options of {@link GridMovement} (`behaviors.gridMovement`). */
+/** Options of {@link GridMovement} (`behaviors.gridMovement`): `cellSize` or `map`. */
 export interface GridOptions {
-  /** Cell size in px. */
-  cellSize: number;
+  /** Cell size in px: one number for square cells. Not needed with `map`. */
+  cellSize?:
+    | number
+    | {
+        /** Width of a cell. */
+        width: number;
+        /** Height of a cell. */
+        height: number;
+      };
+  /**
+   * Moves on the cells of a tilemap, whatever its projection: `true` for the first
+   * {@link TilemapLayer} of the scene, or the name or tag of one. Solid tiles of every layer,
+   * solid objects, cliffs and the edges of the map block.
+   */
+  map?: boolean | string;
+  /** With `map`: height in px one step can climb or go down. @defaultValue half a cell height */
+  maxStep?: number;
   /** Cells per second. @defaultValue `6` */
   speed?: number;
   /** Allow diagonal steps for `moveTo`. */
@@ -127,8 +47,9 @@ export interface GridOptions {
 }
 
 /**
- * Moves cell by cell (puzzle games, tactics, roguelikes). Cells blocked by solids are skipped;
- * `moveTo` finds a path with A*.
+ * Moves cell by cell (puzzle games, tactics, roguelikes, RPGs). Cells blocked by solids are
+ * skipped; `moveTo` finds a path with A*. With `map`, cells, heights and projection come from a
+ * tilemap: on an isometric map `right` walks down-right along the columns.
  *
  * @example
  * ```ts
@@ -147,13 +68,42 @@ export class GridMovement extends Behavior<GridOptions> {
   override readonly ownsMovement = true;
   /** Cells still to walk. */
   path: Cell[] = [];
-  private target: { x: number; y: number } | undefined;
+  /** Last direction walked or tried, on screen: `'downright'` for `right` on an isometric map. */
+  facing: Facing = 'down';
+  private target: { x: number; y: number; elevation?: number } | undefined;
+  /** With `map`: where the current step started. */
+  private from: { x: number; y: number; elevation: number; diagonal: boolean } | undefined;
+
+  private get size(): { width: number; height: number } {
+    const { cellSize } = this.options;
+    if (cellSize === undefined) {
+      throw new Error(
+        'gridMovement needs a grid: give it `cellSize: 32`, or `map: true` to use the cells of the tilemap of the scene.',
+      );
+    }
+    return typeof cellSize === 'number' ? { width: cellSize, height: cellSize } : cellSize;
+  }
+
+  /** The tilemap moved on, with the `map` option. */
+  get map(): TilemapLayer | undefined {
+    const { map } = this.options;
+    if (!map) return undefined;
+    for (const object of this.object.scene.objects)
+      if (object instanceof TilemapLayer && (map === true || object.is(map))) return object;
+    throw new Error(
+      map === true
+        ? 'gridMovement({ map: true }) needs a TilemapLayer in the scene: spawn the map before the object moves.'
+        : `gridMovement({ map: '${map}' }) found no TilemapLayer with that name or tag in the scene.`,
+    );
+  }
 
   /** Cell the object is in (or heading to). */
   get cell(): Cell {
-    const size = this.options.cellSize;
     const at = this.target ?? this.object;
-    return { column: Math.floor(at.x / size), row: Math.floor(at.y / size) };
+    const { map } = this;
+    if (map) return map.cellAt(at.x, at.y);
+    const { width, height } = this.size;
+    return { column: Math.floor(at.x / width), row: Math.floor(at.y / height) };
   }
 
   /** `true` while walking to a cell or following a path. */
@@ -161,27 +111,84 @@ export class GridMovement extends Behavior<GridOptions> {
     return this.target !== undefined || this.path.length > 0;
   }
 
-  /** `true` when a solid occupies the cell. */
+  /** `true` when a solid occupies the cell; with `map`, also outside the map. */
   isBlocked(column: number, row: number): boolean {
-    const size = this.options.cellSize;
     const here = this.object;
-    const dx = (column + 0.5) * size - here.x;
-    const dy = (row + 0.5) * size - here.y;
+    const { map } = this;
+    if (map) return this.isBlockedOn(map, column, row);
+    const { width, height } = this.size;
+    const dx = (column + 0.5) * width - here.x;
+    const dy = (row + 0.5) * height - here.y;
     return here.scene.collisions.blockedAt(here, dx, dy);
+  }
+
+  private isBlockedOn(map: TilemapLayer, column: number, row: number): boolean {
+    if (!map.grid.contains(column, row)) return true;
+    const { object } = this;
+    if (object.collision.blockedBySolids === false) return false;
+    // The middle of the cell, not the object's hitbox: a tall sprite covers several cells of an
+    // isometric map but stands on one.
+    const t = map.sceneTransform();
+    const points = map.grid
+      .outline(column, row, 0.5)
+      .map((p) => ({ x: t.x + p.x * t.scaleX, y: t.y + p.y * t.scaleY }));
+    if (object.scene.collisions.occupied(object, { kind: 'polygon', points })) return true;
+    // Someone solid who is walking there already has the cell.
+    return object.scene.objects.some((other) => {
+      if (other === object || !other.alive || !other.collision.solid) return false;
+      const grid = other.behavior(GridMovement);
+      if (!grid?.target || !grid.options.map) return false;
+      const { cell } = grid;
+      return cell.column === column && cell.row === row;
+    });
   }
 
   /** Walks to a cell along the shortest free path. Returns `false` when unreachable. */
   moveTo(column: number, row: number): boolean {
-    const path = findPath(this.cell, { column, row }, (c, r) => this.isBlocked(c, r), {
-      diagonal: this.options.diagonal,
-    });
+    const { map } = this;
+    const { diagonal, maxStep } = this.options;
+    const path = map
+      ? map.findPath(
+          this.cell,
+          { column, row },
+          { diagonal, maxStep, blocked: (c, r) => this.isBlockedOn(map, c, r) },
+        )
+      : findPath(this.cell, { column, row }, (c, r) => this.isBlocked(c, r), { diagonal });
     if (!path) return false;
     this.path = path;
     return true;
   }
 
+  /** Puts the object on a cell now, at its height, and forgets the path. */
+  place(column: number, row: number): void {
+    const { map, object } = this;
+    this.path = [];
+    this.target = this.from = undefined;
+    if (map) {
+      const { x, y, elevation } = map.cellToScene(column, row);
+      object.elevation = elevation;
+      object.teleport(x, y);
+    } else {
+      const { width, height } = this.size;
+      object.teleport((column + 0.5) * width, (row + 0.5) * height);
+    }
+  }
+
+  /** Turns towards a neighbor cell without moving. */
+  private face(next: Cell): void {
+    const { map } = this;
+    const here = this.cell;
+    if (map) {
+      const a = map.grid.center(here.column, here.row);
+      const b = map.grid.center(next.column, next.row);
+      if (a.x !== b.x || a.y !== b.y) this.facing = facingOf(b.x - a.x, b.y - a.y);
+    } else if (next.column !== here.column || next.row !== here.row) {
+      this.facing = facingOf(next.column - here.column, next.row - here.row);
+    }
+  }
+
   override update(object: GameObject, dt: number): void {
-    const size = this.options.cellSize;
+    const { map } = this;
     if (!this.target) {
       let next = this.path.shift();
       if (!next && this.options.controlled !== false) {
@@ -192,11 +199,14 @@ export class GridMovement extends Behavior<GridOptions> {
           dx !== 0 ? 0 : input.held(a.up ?? 'up') ? -1 : input.held(a.down ?? 'down') ? 1 : 0;
         if (dx !== 0 || dy !== 0) {
           const c = this.cell;
-          next = { column: c.column + dx, row: c.row + dy };
+          next = map ? map.grid.step(c, dx, dy) : { column: c.column + dx, row: c.row + dy };
         }
       }
-      if (next && !this.isBlocked(next.column, next.row)) {
-        this.target = { x: (next.column + 0.5) * size, y: (next.row + 0.5) * size };
+      if (next) this.face(next);
+      if (next && map) this.startOn(map, next);
+      else if (next && !this.isBlocked(next.column, next.row)) {
+        const { width, height } = this.size;
+        this.target = { x: (next.column + 0.5) * width, y: (next.row + 0.5) * height };
       } else if (next) {
         this.path = [];
       }
@@ -205,22 +215,60 @@ export class GridMovement extends Behavior<GridOptions> {
       object.velocity.set(0, 0);
       return;
     }
-    const speed = (this.options.speed ?? 6) * size;
     const dx = this.target.x - object.x;
     const dy = this.target.y - object.y;
     const distance = DMath.hypot(dx, dy);
+    const speed = (this.options.speed ?? 6) * this.stepLength(dx, dy);
     const step = speed * dt;
-    if (distance <= step) {
-      object.x = this.target.x;
-      object.y = this.target.y;
-      this.target = undefined;
+    const { from, target } = this;
+    // On a map, rounding must not add a step of a millionth of a pixel at the end of a cell.
+    if (distance <= step + (from ? 1e-6 : 0)) {
+      object.x = target.x;
+      object.y = target.y;
+      if (target.elevation !== undefined) object.elevation = target.elevation;
+      this.target = this.from = undefined;
     } else {
       object.x += (dx / distance) * step;
       object.y += (dy / distance) * step;
+      if (from && target.elevation !== undefined) {
+        const total = DMath.hypot(target.x - from.x, target.y - from.y);
+        object.elevation =
+          target.elevation + ((from.elevation - target.elevation) * (distance - step)) / total;
+      }
     }
     object.velocity.set(
       distance > 0 ? (dx / distance) * speed : 0,
       distance > 0 ? (dy / distance) * speed : 0,
     );
+  }
+
+  private startOn(map: TilemapLayer, next: Cell): void {
+    const { object } = this;
+    if (
+      this.isBlockedOn(map, next.column, next.row) ||
+      !map.canStep(this.cell, next, this.options.maxStep)
+    ) {
+      this.path = [];
+      return;
+    }
+    this.from = {
+      x: object.x,
+      y: object.y,
+      elevation: object.elevation,
+      diagonal: map.grid.distance(this.cell, next) > 1,
+    };
+    this.target = map.cellToScene(next.column, next.row);
+  }
+
+  /** Length in px of the step being walked, so every step along an axis takes the same time. */
+  private stepLength(dx: number, dy: number): number {
+    const { from, target } = this;
+    if (from && target) {
+      const length = DMath.hypot(target.x - from.x, target.y - from.y);
+      return from.diagonal ? length / Math.SQRT2 : length;
+    }
+    const { width, height } = this.size;
+    if (width === height) return width;
+    return Math.abs(dx) >= Math.abs(dy) ? width : height;
   }
 }

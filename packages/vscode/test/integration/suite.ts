@@ -1,13 +1,26 @@
 // Integration tests of the VS Code extension (TL-03), run inside VS Code by
 // scripts/integration.mjs against a copy of e2e/fixtures/tooling. One test per feature of TL-03.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { AnimationController } from '../../src/editors/animation';
+import { layersOf } from '../../src/core/tilemap';
 import type { SceneEditorController } from '../../src/editors/scene';
 import type { SlicerController } from '../../src/editors/slicer';
+import type { TilemapEditorController } from '../../src/editors/tilemap';
 import type { TimelineController } from '../../src/editors/timeline';
 import type { LiveNode } from '../../src/live';
+import type { TranslationsController } from '../../src/localization';
 import type { PluginNode } from '../../src/modules-view';
 import type { AssetsController, ConfigController, UiPreviewController } from '../../src/panels';
 import {
@@ -41,6 +54,8 @@ async function completions(path: string, content: string, marker = '|'): Promise
     document.uri,
     document.positionAt(offset),
   );
+  // A scene file not named after its folder stops the game of the tests that run one.
+  rmSync(file(path));
   return list.items.map((item) => (typeof item.label === 'string' ? item.label : item.label.label));
 }
 
@@ -84,6 +99,8 @@ test('New Scene and New Object create files from the conventions', async () => {
     .then(undefined, (e: Error) => (failed = e.message));
   assert(/already exists/.test(failed), `duplicate scene refused: ${failed}`);
   await closeAll();
+  // It has no sprite sheet yet, which stops the game: the previews of the later tests run it.
+  rmSync(file('objects/big-enemy'), { recursive: true });
 });
 
 test('Snippets are contributed for TypeScript', async () => {
@@ -943,11 +960,556 @@ test('Plugins view: modules with their source, config and live status; enable, r
   }
 });
 
+test('Translations: diagnostics, completion, hover and the side-by-side table', async () => {
+  const locales = file('locales');
+  mkdirSync(locales, { recursive: true });
+  writeFileSync(
+    file('locales/en.json'),
+    '{\n  "sign": { "inn": "Inn" },\n  "coins": { "one": "{count} coin", "other": "{count} coins" }\n}\n',
+  );
+  writeFileSync(file('locales/ja.json'), '{\n  "coins": { "other": "コイン{count}枚" }\n}\n');
+  const source = `import { t } from '@blacklight/ui';\nexport const texts = [t('sign.inn'), t('sign.ni'), t('coins')];\n`;
+  writeFileSync(file('ui/texts.ts'), source);
+  const at = (path: string) => vscode.Uri.file(file(path));
+  const codes = (path: string) =>
+    vscode.languages
+      .getDiagnostics(at(path))
+      .filter((d) => d.source === 'Blacklight')
+      .map((d) => `${d.range.start.line}:${d.range.start.character} ${String(d.code)}`);
+  const document = await vscode.workspace.openTextDocument(at('ui/texts.ts'));
+  await waitFor(() => codes('ui/texts.ts').length > 0, 'the unknown key underlined');
+  equal(codes('ui/texts.ts'), ['1:40 unknown-key'], 'diagnostics in code');
+  equal(codes('locales/ja.json'), ['0:0 missing-key'], 'diagnostics in the language file');
+
+  const labels = await completions(
+    'ui/probe.ts',
+    `import { t } from '@blacklight/ui';\nt('sign.|');\n`,
+  );
+  assert(labels.includes('sign.inn'), `keys offered (got ${labels.join(', ')})`);
+  const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+    'vscode.executeHoverProvider',
+    document.uri,
+    document.positionAt(source.indexOf('sign.inn') + 2),
+  );
+  const hover = hovers
+    .flatMap((h) => h.contents)
+    .map((c) => (typeof c === 'string' ? c : c.value))
+    .join('\n');
+  assert(/\*\*en\*\* Inn/.test(hover) && /\*\*ja\*\* \*missing\*/.test(hover), `hover: ${hover}`);
+
+  // The link of the hover gives the file and the key.
+  const table = await vscode.commands.executeCommand<TranslationsController>(
+    'blacklight.openTranslations',
+    document.uri,
+    'sign.inn',
+  );
+  equal(table.state().filter?.key, 'sign.inn', 'the table looks for the key');
+  equal(
+    table.state().languages.map((l) => [l.tag, l.missing]),
+    [
+      ['en', 0],
+      ['ja', 1],
+    ],
+    'languages',
+  );
+  await table.receive({ type: 'set', key: 'sign.inn', language: 'ja', value: '宿屋' });
+  equal(
+    read('locales/ja.json'),
+    '{\n  "coins": { "other": "コイン{count}枚" },\n  "sign": {\n    "inn": "宿屋"\n  }\n}\n',
+    'the file keeps its formatting',
+  );
+  await waitFor(() => codes('locales/ja.json').length === 0, 'the missing key gone');
+  await table.receive({ type: 'add', key: 'sign.shop' });
+  assert(/"inn": "Inn", "shop": ""/.test(read('locales/en.json')), read('locales/en.json'));
+  let refused = '';
+  await table
+    .receive({ type: 'add', key: 'sign.shop' })
+    .then(undefined, (e: Error) => (refused = e.message));
+  assert(/exists already/.test(refused), `existing key refused: ${refused}`);
+
+  await closeAll();
+  rmSync(locales, { recursive: true });
+  rmSync(file('ui/texts.ts'));
+});
+
+/** A tileset image for the maps of the tests: the hero's 16 × 16 sheet. */
+function tilesetImage(): void {
+  mkdirSync(file('assets'), { recursive: true });
+  copyFileSync(file('objects/hero/hero@16x16.png'), file('assets/town@16x16.png'));
+}
+
+async function openMap(path: string): Promise<TilemapEditorController> {
+  const { controllers } = await api();
+  await vscode.commands.executeCommand(
+    'vscode.openWith',
+    vscode.Uri.file(file(path)),
+    'blacklight.tilemapEditor',
+  );
+  return waitFor(() => {
+    const editor = controllers.latest<TilemapEditorController>('tilemap');
+    return editor?.document.uri.fsPath.endsWith(path.split('/').at(-1)!) ? editor : undefined;
+  }, `the tile map editor of ${path}`);
+}
+
+/** The message of what `run` is refused with. */
+async function refusal(run: Promise<unknown>): Promise<string> {
+  return run.then(
+    () => '',
+    (error: Error) => error.message,
+  );
+}
+
+test('Tile map editor: new map, painting, one undo a gesture, sync with the text (TIL-01, TIL-05)', async () => {
+  tilesetImage();
+  const path = await vscode.commands.executeCommand<string>('blacklight.newTilemap', {
+    folder: 'scenes/arena',
+    name: 'Old Town',
+    image: 'assets/town@16x16.png',
+    columns: 6,
+    rows: 4,
+  });
+  equal(path, 'scenes/arena/old-town.tilemap.json', 'path of the new map');
+  const editor = await openMap(path);
+  const { map, images, scene, choices } = editor.state();
+  equal(scene, 'arena', 'scene of the map');
+  equal(
+    [map!.columns, map!.rows, map!.cellWidth, map!.layers!.map((l) => l.type)],
+    [6, 4, 16, ['tiles', 'objects']],
+    'new map',
+  );
+  assert(
+    images['town@16x16']?.includes('town%4016x16.png'),
+    `tileset image found: ${JSON.stringify(images)}`,
+  );
+  assert(
+    choices.some((c) => c.ref === 'town@16x16'),
+    'images to choose from',
+  );
+  const document = editor.document;
+  equal(
+    vscode.languages.getDiagnostics(document.uri).map((d) => d.message),
+    [],
+    'a new map follows the schema',
+  );
+
+  const before = document.getText();
+  const first = editor.state().rev;
+  const second = await editor.receive({
+    type: 'edits',
+    base: first,
+    edits: [{ op: 'cells', layer: 0, cells: [0, 2, 1, 2, 7, 3] }],
+  });
+  const lines = (text: string) => text.split('\n');
+  const changed = lines(document.getText()).filter((l, i) => l !== lines(before)[i]);
+  equal(
+    changed.map((l) => l.trim()),
+    ['2, 2, 0, 0, 0, 0,', '0, 3, 0, 0, 0, 0,'],
+    'only the painted rows change',
+  );
+  await editor.receive({
+    type: 'edits',
+    base: second,
+    edits: [{ op: 'cells', layer: 0, cells: [0, 5] }],
+  });
+  await editor.receive({ type: 'undo' });
+  await waitFor(
+    () => editor.state().map!.layers![0]!.type === 'tiles' && tiles(editor)[0] === 2,
+    'undo',
+  );
+  await editor.receive({ type: 'undo' });
+  await waitFor(() => document.getText() === before, 'one undo for each gesture');
+  await editor.receive({ type: 'redo' });
+  await waitFor(() => tiles(editor)[7] === 3, 'redo');
+
+  // An edit made on a version that is gone is refused, and the page gets the real map.
+  const stale = await refusal(
+    editor.receive({
+      type: 'edits',
+      base: first,
+      edits: [{ op: 'cells', layer: 0, cells: [0, 9] }],
+    }),
+  );
+  assert(/changed outside/.test(stale), `stale edit refused: ${stale}`);
+  equal(tiles(editor)[0], 2, 'the map is untouched');
+
+  // The text is edited elsewhere: the editor follows, and unknown fields stay.
+  const edit = new vscode.WorkspaceEdit();
+  const at = document.getText().indexOf('"columns"');
+  edit.insert(document.uri, document.positionAt(at), '"author": { "name": "me" }, ');
+  await vscode.workspace.applyEdit(edit);
+  await waitFor(() => editor.state().map?.author, 'the edit of the text');
+  await editor.receive({
+    type: 'edits',
+    edits: [
+      {
+        op: 'layer.add',
+        at: 1,
+        layer: { type: 'tiles', name: 'roofs', tiles: new Array(24).fill(0) },
+      },
+      { op: 'map', patch: { projection: 'staggered' } },
+    ],
+  });
+  await editor.receive({ type: 'save' });
+  const saved = read(path);
+  assert(saved.includes('"author": { "name": "me" }'), 'unknown field kept');
+  const json = JSON.parse(saved) as { projection: string; layers: { name: string }[] };
+  equal(
+    [json.projection, json.layers.map((l) => l.name)],
+    ['staggered', ['ground', 'roofs', 'objects']],
+    'layers and projection saved',
+  );
+
+  // What is not an edit is refused.
+  for (const edits of [
+    [{ op: 'cells', layer: 0, cells: [0, -1] }],
+    [{ op: 'cells', layer: 9, cells: [0, 1] }],
+    [{ op: 'map', patch: { __proto__x: 1 } }],
+    'nothing',
+  ])
+    assert(
+      await refusal(editor.receive({ type: 'edits', edits })),
+      `refused: ${JSON.stringify(edits)}`,
+    );
+  equal(read(path), document.getText(), 'a refused edit changes nothing');
+
+  // A broken text says so, and the editor comes back with the text.
+  const good = document.getText();
+  const broken = new vscode.WorkspaceEdit();
+  broken.insert(document.uri, new vscode.Position(0, 0), 'x');
+  await vscode.workspace.applyEdit(broken);
+  await waitFor(() => editor.state().error, 'the error of the text');
+  await editor.receive({ type: 'undo' });
+  await waitFor(() => !editor.state().error && document.getText() === good, 'the map is back');
+  await closeAll();
+  rmSync(file(path));
+});
+
+const tiles = (editor: TilemapEditorController): number[] => {
+  const layer = layersOf(editor.state().map!)[0]!;
+  return layer.type === 'tiles' ? layer.tiles : [];
+};
+
+test('Tile map editor: terrains, tile rules, objects with their types; old files (TIL-02 to TIL-04)', async () => {
+  tilesetImage();
+  const path = 'scenes/arena/cave.tilemap.json';
+  // A file of one layer, written by hand.
+  const old = `{
+  "columns": 3, "rows": 2,
+  "tileset": { "image": "town@16x16", "tileWidth": 16, "tileHeight": 16, "note": "by hand" },
+  "solid": true,
+  "tiles": [1, 0, 0,
+            0, 0, 2]
+}
+`;
+  writeFileSync(file(path), old);
+  const editor = await openMap(path);
+  equal(tiles(editor), [1, 0, 0, 0, 0, 2], 'the single layer');
+  await editor.receive({ type: 'edits', edits: [{ op: 'cells', layer: 0, cells: [1, 4] }] });
+  equal(
+    editor.document.getText(),
+    old.replace('[1, 0, 0,', '[1, 4, 0,'),
+    'an old file keeps its shape and its formatting',
+  );
+  const needs = await refusal(
+    editor.receive({
+      type: 'edits',
+      edits: [{ op: 'layer.add', at: 1, layer: { type: 'objects', name: 'objects', objects: [] } }],
+    }),
+  );
+  assert(/convert it/.test(needs), `an old file has no list of layers: ${needs}`);
+  await editor.receive({
+    type: 'edits',
+    edits: [
+      { op: 'convert' },
+      { op: 'layer.add', at: 1, layer: { type: 'objects', name: 'objects', objects: [] } },
+      {
+        op: 'tileset.update',
+        tileset: 0,
+        patch: {
+          terrains: [
+            {
+              name: 'rock',
+              mode: 'edge',
+              tiles: [
+                { tile: 1, mask: 0 },
+                { tile: 2, mask: 4 },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        op: 'tiles.update',
+        tileset: 0,
+        tiles: [3],
+        count: 8,
+        patch: {
+          collision: 'solid',
+          shape: [
+            [0, 16],
+            [16, 0],
+            [16, 16],
+          ],
+        },
+      },
+      { op: 'tiles.update', tileset: 0, tiles: [4], count: 8, patch: { collision: 'jumpThru' } },
+      {
+        op: 'tiles.update',
+        tileset: 0,
+        tiles: [5],
+        count: 8,
+        patch: { animation: { frames: [5, 6], fps: 4 } },
+      },
+    ],
+  });
+
+  // Types: the game's own objects with their fields, then the engine's.
+  const { types, names } = editor.state();
+  const coin = types.find((t) => t.name === 'Coin');
+  assert(coin?.from === 'game', `the objects of the game: ${types.map((t) => t.name).join()}`);
+  assert(
+    types.some((t) => t.name === 'TriggerZone') && types.some((t) => t.name === 'WaterZone'),
+    'zones',
+  );
+  assert(!types.some((t) => t.name === 'Npc'), 'no RPG types without the package');
+  assert(names.scene.includes('arena') && names.object.includes('Hero'), 'names to refer to');
+  const manifest = read('package.json');
+  writeFileSync(file('package.json'), manifest.replace('"vue":', '"@blacklight/rpg": "*", "vue":'));
+  writeFileSync(file('assets/refresh.json'), '{}');
+  await waitFor(
+    () => editor.state().types.some((t) => t.name === 'Npc'),
+    'the types of the RPG kit',
+  );
+  writeFileSync(file('package.json'), manifest);
+  rmSync(file('assets/refresh.json'));
+
+  await editor.receive({
+    type: 'edits',
+    edits: [
+      {
+        op: 'objects.add',
+        layer: 1,
+        objects: [
+          { id: 1, type: 'Coin', name: 'bonus', x: 8, y: 8, properties: { value: 5 } },
+          {
+            id: 2,
+            type: 'TriggerZone',
+            shape: 'polygon',
+            x: 16,
+            y: 0,
+            points: [
+              [0, 0],
+              [16, 0],
+              [16, 16],
+            ],
+          },
+          { id: 3, type: 'WaterZone', shape: 'rectangle', x: 0, y: 16, width: 32, height: 16 },
+        ],
+      },
+    ],
+  });
+  await editor.receive({ type: 'save' });
+  const saved = read(path);
+  assert(
+    saved.includes(
+      '{ "id": 1, "name": "bonus", "type": "Coin", "x": 8, "y": 8, "properties": { "value": 5 } }',
+    ),
+    `an object on its line: ${saved}`,
+  );
+  const tileset = (JSON.parse(saved) as { tilesets: Record<string, unknown>[] }).tilesets[0]!;
+  equal(
+    [tileset.note, tileset.jumpThru, tileset.animated, Object.keys(tileset.shapes as object)],
+    ['by hand', [4], { '5': { frames: [5, 6], fps: 4 } }, ['3']],
+    'rules of the tiles',
+  );
+  // Only the field the test added is unknown to the schema.
+  const problems = await waitFor(() => {
+    const found = vscode.languages.getDiagnostics(editor.document.uri);
+    return found.length ? found : undefined;
+  }, 'the schema');
+  equal(
+    problems.map((d) => d.message),
+    ['Property note is not allowed.'],
+    'the saved map follows the schema',
+  );
+  await closeAll();
+  rmSync(file(path));
+});
+
+test('Tile map editor: the running game gets each edit before it is saved (TIL-05)', async () => {
+  tilesetImage();
+  const path = 'scenes/arena/live.tilemap.json';
+  const map = {
+    columns: 2,
+    rows: 1,
+    cellWidth: 16,
+    cellHeight: 16,
+    tilesets: [{ image: 'town@16x16', tileWidth: 16, tileHeight: 16 }],
+    layers: [{ type: 'tiles', name: 'ground', tiles: [1, 1] }],
+  };
+  writeFileSync(file(path), JSON.stringify(map));
+  const game = await fakeGame('game-map', {
+    hello: () => ({}),
+    'editor.tilemap': () => ({ layers: 1, maps: 1 }),
+  });
+  const editor = await openMap(path);
+  type Call = { file: string; saved: typeof map; map: typeof map };
+  const last = () =>
+    game.calls.filter((c) => c.method === 'editor.tilemap').at(-1)?.params as unknown as Call;
+  // The game ran before the editor was opened.
+  await waitFor(() => editor.state().live.maps === 1, 'the running game found');
+  await editor.receive({ type: 'edits', edits: [{ op: 'cells', layer: 0, cells: [1, 3] }] });
+  await waitFor(() => last()?.map.layers[0]!.tiles[1] === 3, 'the edit in the game');
+  equal([last().file, last().saved.layers[0]!.tiles], [path, [1, 1]], 'path and saved map');
+  await editor.receive({ type: 'undo' });
+  await waitFor(() => last().map.layers[0]!.tiles[1] === 1, 'the undo in the game');
+  await editor.receive({ type: 'edits', edits: [{ op: 'cells', layer: 0, cells: [0, 2] }] });
+  await editor.receive({ type: 'save' });
+  await editor.receive({ type: 'edits', edits: [{ op: 'cells', layer: 0, cells: [1, 2] }] });
+  await waitFor(() => last().map.layers[0]!.tiles[1] === 2, 'an edit after saving');
+  equal(last().saved.layers[0]!.tiles, [2, 1], 'what is on disk is told with it');
+  game.close();
+  await closeAll();
+  rmSync(file(path));
+});
+
+test('Tile map editor: a real game in a headless browser follows (TIL-05, needs BLACKLIGHT_TEST_BROWSER)', async () => {
+  const browser = process.env.BLACKLIGHT_TEST_BROWSER;
+  if (!browser) return console.log('        not run: BLACKLIGHT_TEST_BROWSER is not set');
+  tilesetImage();
+  const path = 'scenes/meadow/meadow.tilemap.json';
+  const map = {
+    columns: 6,
+    rows: 4,
+    cellWidth: 16,
+    cellHeight: 16,
+    tilesets: [{ image: 'town@16x16', tileWidth: 16, tileHeight: 16 }],
+    layers: [
+      { type: 'tiles', name: 'ground', tiles: new Array(24).fill(1) },
+      { type: 'objects', name: 'objects', objects: [] },
+    ],
+  };
+  mkdirSync(file('scenes/meadow'), { recursive: true });
+  writeFileSync(file(path), JSON.stringify(map, null, 2));
+  writeFileSync(
+    file('scenes/meadow/meadow.scene.ts'),
+    `import { loadTilemap, Scene } from '@blacklight/core';
+import map from './meadow.tilemap.json';
+
+export default class Meadow extends Scene {
+  static override assets = ['@assets/town@16x16.png'];
+  override create() {
+    loadTilemap(this, map);
+  }
+}
+`,
+  );
+  const info = await devServer();
+  const profile = mkdtempSync(join(tmpdir(), 'blacklight-browser-'));
+  const tab = spawn(
+    browser,
+    [
+      '--headless=new',
+      '--enable-logging=stderr',
+      '--no-sandbox',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      `--user-data-dir=${profile}`,
+      `${info.url.replace(/\/$/, '')}/?blacklight-client=browser`,
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  let output = '';
+  tab.stderr.on('data', (chunk: Buffer) => {
+    const lines = chunk.toString().split('\n');
+    output = (output + lines.filter((l) => !/dbus|DBus/.test(l)).join('\n')).slice(-4000);
+  });
+  tab.on('error', (error) => (output += error.message));
+  tab.on('exit', (code) => (output += `\n(exited with code ${code})`));
+  try {
+    const { live } = await api();
+    const client = await live.connect(vscode.Uri.file(file(path)));
+    const ask = <T>(method: string, params: Record<string, unknown> = {}) =>
+      client.request<T>(method, params, { target: 'browser', timeout: 10_000 });
+    await waitFor(
+      () =>
+        ask('hello').then(
+          () => true,
+          () => false,
+        ),
+      'the game',
+      60_000,
+    ).catch((error: Error) => {
+      throw new Error(`${error.message}. The browser said: ${output}`);
+    });
+    await waitFor(
+      () =>
+        ask('goto', { scene: 'meadow' }).then(
+          () => true,
+          () => false,
+        ),
+      'the scene',
+      30_000,
+    );
+    const picture = async () => JSON.stringify(await ask('editor.snapshot', { scene: 'meadow' }));
+    const coins = async () =>
+      (await ask<{ objects: { type: string; x: number; y: number }[] }>('objects')).objects
+        .filter((o) => o.type === 'Coin')
+        .map(({ x, y }) => [x, y]);
+    const editor = await openMap(path);
+    await waitFor(
+      () => editor.state().live.maps === 1,
+      `the map on screen: ${JSON.stringify(editor.state().live)}`,
+    );
+    const before = await picture();
+    await editor.receive({
+      type: 'edits',
+      edits: [{ op: 'cells', layer: 0, cells: [7, 3, 8, 3] }],
+    });
+    await waitFor(async () => (await picture()) !== before, 'the painted tiles on screen');
+    const painted = await picture();
+    await editor.receive({
+      type: 'edits',
+      edits: [{ op: 'objects.add', layer: 1, objects: [{ id: 1, type: 'Coin', x: 40, y: 24 }] }],
+    });
+    await waitFor(async () => (await coins()).length === 1, 'the coin in the game');
+    equal(await coins(), [[40, 24]], 'where the coin is');
+    await editor.receive({
+      type: 'edits',
+      edits: [{ op: 'objects.update', layer: 1, objects: [{ id: 1, patch: { x: 56 } }] }],
+    });
+    await waitFor(async () => (await coins())[0]?.[0] === 56, 'the coin moved');
+    await editor.receive({ type: 'undo' });
+    await editor.receive({ type: 'undo' });
+    await waitFor(async () => (await coins()).length === 0, 'the coin undone');
+    equal((await picture()) === painted, true, 'the tiles stay painted');
+    // Saving reloads the module in the game: the scene goes on, with the same tiles.
+    await editor.receive({ type: 'save' });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    equal((await picture()) === painted, true, 'the same picture after saving');
+    await editor.receive({
+      type: 'edits',
+      edits: [{ op: 'cells', layer: 0, cells: [7, 1, 8, 1] }],
+    });
+    await waitFor(async () => (await picture()) === before, 'an edit after saving');
+    equal(editor.state().live, { status: 'connected', maps: 1 }, 'still live');
+  } finally {
+    tab.kill();
+    await closeAll();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    rmSync(file('scenes/meadow'), { recursive: true });
+  }
+});
+
 export async function run(): Promise<void> {
   const failures: string[] = [];
+  // BLACKLIGHT_TEST_ONLY=tile runs the tests whose name holds that text.
+  const only = process.env.BLACKLIGHT_TEST_ONLY?.toLowerCase() ?? '';
+  const chosen = tests.filter(([name]) => name.toLowerCase().includes(only));
   await api();
   try {
-    for (const [name, body] of tests) {
+    for (const [name, body] of chosen) {
       const start = Date.now();
       try {
         await body();
@@ -962,6 +1524,6 @@ export async function run(): Promise<void> {
   } finally {
     stopDevServer();
   }
-  console.log(`\n${tests.length - failures.length}/${tests.length} passed`);
+  console.log(`\n${chosen.length - failures.length}/${chosen.length} passed`);
   if (failures.length) throw new Error(`${failures.length} failed: ${failures.join('; ')}`);
 }

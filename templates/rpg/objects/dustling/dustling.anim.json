@@ -1,0 +1,21 @@
+{
+  "source": "./dustling@52x48.png",
+  "default": "idle",
+  "pivot": {
+    "x": 26,
+    "y": 40
+  },
+  "hitbox": {
+    "type": "box",
+    "x": -10,
+    "y": -10,
+    "width": 20,
+    "height": 20
+  },
+  "animations": {
+    "idle": {
+      "frames": [0, 1],
+      "fps": 2.5
+    }
+  }
+}

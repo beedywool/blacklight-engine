@@ -1,0 +1,117 @@
+{
+  "$schema": "../../node_modules/@blacklight/core/schema/tilemap.schema.json",
+  "projection": "isometric",
+  "columns": 9,
+  "rows": 8,
+  "cellWidth": 64,
+  "cellHeight": 32,
+  "properties": {
+    "title": "maps.throat"
+  },
+  "tilesets": [
+    {
+      "name": "floor",
+      "image": "floor",
+      "firstTile": 1,
+      "tileWidth": 64,
+      "tileHeight": 48,
+      "offsetY": 16
+    },
+    {
+      "name": "pillars",
+      "image": "pillars",
+      "firstTile": 11,
+      "tileWidth": 64,
+      "tileHeight": 88,
+      "solid": [1, 2, 3]
+    }
+  ],
+  "heights": [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 16, 16, 16, 0, 0, 0, 0, 0, 16,
+    0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  ],
+  "layers": [
+    {
+      "type": "tiles",
+      "name": "ground",
+      "sort": false,
+      "tiles": [
+        2, 2, 3, 2, 1, 1, 5, 1, 1, 1, 6, 1, 2, 1, 6, 1, 1, 2, 1, 2, 1, 1, 1, 1, 2, 3, 1, 5, 1, 1, 1,
+        2, 1, 1, 1, 4, 1, 1, 1, 1, 2, 1, 1, 2, 2, 1, 6, 4, 1, 1, 1, 1, 1, 5, 2, 1, 2, 2, 3, 1, 1, 6,
+        1, 1, 3, 2, 1, 2, 1, 5, 1, 2
+      ]
+    },
+    {
+      "type": "tiles",
+      "name": "pillars",
+      "layer": "actors",
+      "tiles": [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ]
+    },
+    {
+      "type": "objects",
+      "name": "units",
+      "layer": "actors",
+      "objects": [
+        {
+          "id": 1,
+          "type": "Ally",
+          "x": 96,
+          "y": 160
+        },
+        {
+          "id": 2,
+          "type": "Ally",
+          "x": 64,
+          "y": 112
+        },
+        {
+          "id": 3,
+          "type": "Ally",
+          "x": 160,
+          "y": 160
+        },
+        {
+          "id": 4,
+          "type": "Foe",
+          "x": 416,
+          "y": 128,
+          "properties": {
+            "enemy": "hush"
+          }
+        },
+        {
+          "id": 5,
+          "type": "Foe",
+          "x": 320,
+          "y": 112,
+          "properties": {
+            "enemy": "dustling"
+          }
+        },
+        {
+          "id": 6,
+          "type": "Foe",
+          "x": 352,
+          "y": 192,
+          "properties": {
+            "enemy": "dustling"
+          }
+        },
+        {
+          "id": 7,
+          "type": "Foe",
+          "x": 288,
+          "y": 96,
+          "properties": {
+            "enemy": "pebbleback"
+          }
+        }
+      ]
+    }
+  ]
+}

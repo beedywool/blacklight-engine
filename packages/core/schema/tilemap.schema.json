@@ -1,0 +1,518 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blacklight tilemap",
+  "description": "A tile map: several layers shown with loadTilemap(scene, map), or a single tile layer shown with spawn(TilemapLayer, { map }).",
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/map"
+    },
+    {
+      "$ref": "#/$defs/layer"
+    }
+  ],
+  "$defs": {
+    "map": {
+      "type": "object",
+      "required": ["columns", "rows", "cellWidth", "cellHeight", "tilesets", "layers"],
+      "additionalProperties": false,
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "projection": {
+          "description": "How cells are laid out; orthogonal when omitted.",
+          "enum": ["orthogonal", "isometric", "staggered"]
+        },
+        "staggerAxis": {
+          "description": "Staggered maps: y shifts every other row, x every other column.",
+          "enum": ["x", "y"]
+        },
+        "staggerIndex": {
+          "description": "Staggered maps: which rows or columns are shifted.",
+          "enum": ["odd", "even"]
+        },
+        "columns": {
+          "type": "integer",
+          "description": "Width in cells.",
+          "minimum": 1
+        },
+        "rows": {
+          "type": "integer",
+          "description": "Height in cells.",
+          "minimum": 1
+        },
+        "cellWidth": {
+          "type": "number",
+          "description": "Width of a cell in pixels.",
+          "exclusiveMinimum": 0
+        },
+        "cellHeight": {
+          "type": "number",
+          "description": "Height of a cell in pixels.",
+          "exclusiveMinimum": 0
+        },
+        "tilesets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/tileset"
+          }
+        },
+        "heights": {
+          "type": "array",
+          "description": "Height of the ground of each cell in pixels, row by row.",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "layers": {
+          "type": "array",
+          "description": "Back to front.",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/tileLayer"
+              },
+              {
+                "$ref": "#/$defs/objectLayer"
+              }
+            ]
+          }
+        },
+        "properties": {
+          "type": "object",
+          "description": "Custom properties by name: JSON values."
+        }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "required": ["tileset", "columns", "rows", "tiles"],
+      "not": {
+        "required": ["layers"]
+      },
+      "additionalProperties": false,
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "tileset": {
+          "$ref": "#/$defs/tileset"
+        },
+        "tilesets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tileset"
+          }
+        },
+        "columns": {
+          "type": "integer",
+          "description": "Width in cells.",
+          "minimum": 1
+        },
+        "rows": {
+          "type": "integer",
+          "description": "Height in cells.",
+          "minimum": 1
+        },
+        "tiles": {
+          "type": "array",
+          "description": "Row-major tile values, columns × rows long. 0 is empty; flips are added as 2147483648 (x), 1073741824 (y) and 536870912 (diagonal).",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "solid": {
+          "type": "boolean",
+          "description": "Every tile blocks, unless its tileset lists the solid ones."
+        },
+        "projection": {
+          "description": "How cells are laid out; orthogonal when omitted.",
+          "enum": ["orthogonal", "isometric", "staggered"]
+        },
+        "staggerAxis": {
+          "description": "Staggered maps: y shifts every other row, x every other column.",
+          "enum": ["x", "y"]
+        },
+        "staggerIndex": {
+          "description": "Staggered maps: which rows or columns are shifted.",
+          "enum": ["odd", "even"]
+        },
+        "cellWidth": {
+          "type": "number",
+          "description": "Width of a cell; the tile width when omitted.",
+          "exclusiveMinimum": 0
+        },
+        "cellHeight": {
+          "type": "number",
+          "description": "Height of a cell; the tile height when omitted.",
+          "exclusiveMinimum": 0
+        },
+        "heights": {
+          "type": "array",
+          "description": "Height of the ground of each cell in pixels, row by row.",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "sort": {
+          "type": "boolean",
+          "description": "In a depth-sorted scene layer: sort every tile (true) or none (false)."
+        },
+        "offsetX": {
+          "type": "number"
+        },
+        "offsetY": {
+          "type": "number"
+        }
+      }
+    },
+    "tileLayer": {
+      "type": "object",
+      "required": ["type", "name", "tiles"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "tiles"
+        },
+        "name": {
+          "type": "string",
+          "description": "Unique in the map."
+        },
+        "tiles": {
+          "type": "array",
+          "description": "Row-major tile values, columns × rows long. 0 is empty; flips are added as 2147483648 (x), 1073741824 (y) and 536870912 (diagonal).",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "solid": {
+          "type": "boolean",
+          "description": "Every tile blocks, unless its tileset lists the solid ones."
+        },
+        "sort": {
+          "type": "boolean",
+          "description": "In a depth-sorted scene layer: sort every tile (true) or none (false)."
+        },
+        "layer": {
+          "type": "string",
+          "description": "Scene layer it is drawn in."
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "offsetX": {
+          "type": "number"
+        },
+        "offsetY": {
+          "type": "number"
+        },
+        "properties": {
+          "type": "object",
+          "description": "Custom properties by name: JSON values."
+        }
+      }
+    },
+    "objectLayer": {
+      "type": "object",
+      "required": ["type", "name", "objects"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "objects"
+        },
+        "name": {
+          "type": "string",
+          "description": "Unique in the map."
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/object"
+          }
+        },
+        "layer": {
+          "type": "string",
+          "description": "Scene layer its objects are spawned in."
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "properties": {
+          "type": "object",
+          "description": "Custom properties by name: JSON values."
+        }
+      }
+    },
+    "object": {
+      "type": "object",
+      "description": "Positions are pixels from the top left corner of the map, on the ground, in every projection.",
+      "required": ["id", "x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Unique in the map."
+        },
+        "name": {
+          "type": "string",
+          "description": "Becomes a tag of the spawned object."
+        },
+        "type": {
+          "type": "string",
+          "description": "Object of the game to spawn, TriggerZone, WaterZone, or a word of the game."
+        },
+        "x": {
+          "type": "number",
+          "description": "Left edge of a rectangle, an ellipse or a tile; position of other shapes."
+        },
+        "y": {
+          "type": "number",
+          "description": "Top edge of a rectangle, an ellipse or a tile; position of other shapes."
+        },
+        "shape": {
+          "description": "point when omitted.",
+          "enum": ["point", "rectangle", "ellipse", "polygon", "polyline", "tile"]
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "Corners of a polygon or a polyline, relative to x and y."
+        },
+        "angle": {
+          "type": "number",
+          "description": "Degrees around the center."
+        },
+        "tile": {
+          "type": "integer",
+          "description": "Tile value of a tile object.",
+          "minimum": 1
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "description": "Custom properties by name: JSON values."
+        }
+      }
+    },
+    "tileset": {
+      "type": "object",
+      "description": "Tile numbers in a tileset are its own, from 1.",
+      "required": ["image", "tileWidth", "tileHeight"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string",
+          "description": "Asset key or path."
+        },
+        "tileWidth": {
+          "type": "number",
+          "description": "Width of a tile image.",
+          "exclusiveMinimum": 0
+        },
+        "tileHeight": {
+          "type": "number",
+          "description": "Height of a tile image.",
+          "exclusiveMinimum": 0
+        },
+        "firstTile": {
+          "type": "integer",
+          "description": "Number of its first tile in the map; 1 when omitted.",
+          "minimum": 1
+        },
+        "margin": {
+          "type": "number",
+          "minimum": 0
+        },
+        "spacing": {
+          "type": "number",
+          "minimum": 0
+        },
+        "offsetX": {
+          "type": "number"
+        },
+        "offsetY": {
+          "type": "number"
+        },
+        "solid": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "Solid tiles."
+        },
+        "jumpThru": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "Solid from above only."
+        },
+        "shapes": {
+          "type": "object",
+          "description": "Solid tiles that are not rectangles: convex corners in tile pixels.",
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minItems": 3
+          }
+        },
+        "animated": {
+          "type": "object",
+          "description": "Animated tiles.",
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["frames", "fps"],
+            "additionalProperties": false,
+            "properties": {
+              "frames": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "minItems": 1
+              },
+              "fps": {
+                "type": "number",
+                "description": "Frames per second.",
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        },
+        "heights": {
+          "type": "object",
+          "description": "Blocks: height in pixels of what stands on the tile.",
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "sortOffsets": {
+          "type": "object",
+          "description": "Depth sorting: pixels below the default foot of the tile.",
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "properties": {
+          "type": "object",
+          "description": "Custom properties by tile.",
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "terrains": {
+          "type": "array",
+          "description": "Auto-tiling rules for editors; the engine ignores them.",
+          "items": {
+            "$ref": "#/$defs/terrain"
+          }
+        }
+      }
+    },
+    "terrain": {
+      "type": "object",
+      "required": ["name", "mode", "tiles"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "description": "CSS color in the editor."
+        },
+        "mode": {
+          "description": "blob: edges and corners between two set edges; edge: 4 edges; corner: 4 corners.",
+          "enum": ["blob", "edge", "corner"]
+        },
+        "tiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tile", "mask"],
+            "additionalProperties": false,
+            "properties": {
+              "tile": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "mask": {
+                "type": "integer",
+                "description": "Neighbors of the same terrain: 1 top, 2 top right, 4 right, 8 bottom right, 16 bottom, 32 bottom left, 64 left, 128 top left.",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "weight": {
+                "type": "number",
+                "description": "How often a variant is picked; 1 when omitted.",
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

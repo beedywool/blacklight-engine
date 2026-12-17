@@ -1,0 +1,78 @@
+{
+  "name": "@blacklight/rpg",
+  "version": "1.8.0",
+  "description": "RPG kit for Blacklight Engine: map events, items, party, quests and turn-based battles.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./battle": {
+      "types": "./dist/types/battle/index.d.ts",
+      "import": "./dist/battle.js",
+      "default": "./dist/battle.js"
+    },
+    "./ui": {
+      "types": "./dist/types/ui/index.d.ts",
+      "import": "./dist/ui.js",
+      "default": "./dist/ui.js"
+    },
+    "./online": {
+      "types": "./dist/types/online/index.d.ts",
+      "import": "./dist/online.js",
+      "default": "./dist/online.js"
+    },
+    "./style.css": {
+      "types@>=5.0": "./style.d.ts",
+      "default": "./dist/rpg.css"
+    }
+  },
+  "files": [
+    "dist",
+    "style.d.ts"
+  ],
+  "scripts": {
+    "build": "vite build && vue-tsc -p tsconfig.build.json",
+    "typecheck": "vue-tsc --noEmit && tsc -p test/types"
+  },
+  "peerDependencies": {
+    "@blacklight/core": "workspace:*",
+    "@blacklight/net": "workspace:*",
+    "@blacklight/ui": "workspace:*",
+    "vue": "^3.5.0",
+    "pixi.js": "8.22.0"
+  },
+  "peerDependenciesMeta": {
+    "@blacklight/net": {
+      "optional": true
+    },
+    "@blacklight/ui": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "pixi.js": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@blacklight/core": "workspace:*",
+    "@blacklight/net": "workspace:*",
+    "@blacklight/ui": "workspace:*",
+    "@vitejs/plugin-vue": "6.0.10",
+    "@vue/test-utils": "2.5.1",
+    "happy-dom": "21.0.4",
+    "pixi.js": "8.22.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.5",
+    "vue": "3.5.44",
+    "vue-tsc": "3.3.14"
+  }
+}

@@ -1,10 +1,13 @@
 // Runs the extension's integration tests inside VS Code (@vscode/test-electron) against a copy of
-// the tooling fixture game. On Linux without a display it re-runs itself under `xvfb-run`.
+// the tooling fixture game. On Linux it re-runs itself under `xvfb-run`.
 //
 //   pnpm --filter blacklight-vscode test:integration
 //
 // VSCODE_EXECUTABLE=/path/to/code uses an installed VS Code instead of downloading one into
 // .vscode-test/ (about 150 MB).
+// BLACKLIGHT_TEST_ONLY=tile runs only the tests whose name holds that text.
+// BLACKLIGHT_TEST_BROWSER=/path/to/chrome also runs the tile map editor against a real game, in a
+// headless browser; without it that test says it did not run.
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -25,12 +28,33 @@ import { runTests } from '@vscode/test-electron';
 const here = resolve(import.meta.dirname, '..');
 const repo = resolve(here, '..', '..');
 
-if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+// Linux: always on a virtual display, so no VS Code window opens on the desktop of the person
+// running the tests. Setting DISPLAY alone is not enough: in a Wayland session Electron finds the
+// compositor's socket through XDG_RUNTIME_DIR and ignores it, so both are replaced.
+// BLACKLIGHT_SHOW_WINDOWS=1 runs the tests on the real screen.
+if (
+  process.platform === 'linux' &&
+  !process.env.BLACKLIGHT_VIRTUAL_DISPLAY &&
+  !process.env.BLACKLIGHT_SHOW_WINDOWS
+) {
+  const runtime = mkdtempSync('/tmp/blvsc-run-');
+  const env = {
+    ...process.env,
+    BLACKLIGHT_VIRTUAL_DISPLAY: '1',
+    XDG_RUNTIME_DIR: runtime,
+    XDG_SESSION_TYPE: 'x11',
+  };
+  delete env.WAYLAND_DISPLAY;
+  delete env.DISPLAY;
   const result = spawnSync('xvfb-run', ['-a', process.execPath, ...process.argv.slice(1)], {
     stdio: 'inherit',
+    env,
   });
+  rmSync(runtime, { recursive: true, force: true });
   if (result.error) {
-    console.error('No display: install Xvfb (xvfb-run) to run the VS Code tests headless.');
+    console.error(
+      'xvfb-run is missing: install Xvfb to run the VS Code tests on a virtual display, or set BLACKLIGHT_SHOW_WINDOWS=1 to run them on your screen.',
+    );
     process.exit(1);
   }
   process.exit(result.status ?? 1);
@@ -101,6 +125,7 @@ try {
       '--skip-release-notes',
       '--disable-gpu',
       '--no-sandbox',
+      ...(process.env.BLACKLIGHT_VIRTUAL_DISPLAY ? ['--ozone-platform=x11'] : []),
       '--user-data-dir',
       userData,
     ],

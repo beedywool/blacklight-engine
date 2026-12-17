@@ -43,7 +43,21 @@ Scripts come only from the game's own files: no inline script, no `eval`, no `ne
 
 WebAssembly libraries built with Emscripten's embind and dynamic execution compile small invoker functions with `new Function`; three's Basis transcoder (KTX2 textures) is one. Release builds replace those invokers with the equivalent closures Emscripten itself generates with `DYNAMIC_EXECUTION=0`, so KTX2 textures load under the policy without `'unsafe-eval'`.
 
-A game that talks to its own servers lists them: `csp: { connect: ['https://api.example.com'] }`. `img`, `media` and `font` add sources the same way. A source with spaces, semicolons or `'unsafe-…'` is refused at startup.
+A game that talks to its own servers lists them: `csp: { connect: ['https://api.example.com'] }`. `img`, `media` and `font` add sources the same way, and `frame` lists the sites the game shows in an `<iframe>`. A source with spaces, semicolons or `'unsafe-…'` is refused at startup.
+
+### Showing a website inside the game
+
+A release build shows a website in an `<iframe>` only when its address is listed; a dev build has no policy, so an unlisted site works with `blacklight dev` and stays blank in the release:
+
+```ts
+security: {
+  csp: { frame: ['https://shop.example.com'] },
+},
+```
+
+Only HTTPS addresses with a host are accepted, plus `http://localhost` for a copy of the site on your machine. The website has to agree as well: when it sends `Content-Security-Policy: frame-ancestors …` or `X-Frame-Options`, the address the game is served from must be allowed there, and the game cannot change that. On the web this is your site's address, in the desktop app `app://game`, on Android `https://localhost` and on iOS `capacitor://localhost`; a site that names its parents has to list each one it accepts.
+
+The embedded page is a separate website: it cannot reach the game's data, the save or the desktop bridge. Exchange messages with `postMessage`, and check `event.origin` against the address you embedded before using one. Cookies of an embedded site count as third-party cookies, which browsers may block, so a sign-in inside it can fail.
 
 ## Obfuscation
 

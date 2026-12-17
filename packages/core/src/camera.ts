@@ -21,6 +21,7 @@ export interface FollowOptions {
 interface Followable {
   x: number;
   y: number;
+  elevation?: number;
   alive?: boolean;
 }
 
@@ -159,7 +160,8 @@ export class Camera {
     if (target && target.alive !== false) {
       const { lerp = 0.15, deadzone, offset } = this.followOptions;
       const tx = target.x + (offset?.x ?? 0);
-      const ty = target.y + (offset?.y ?? 0);
+      // Where the target is drawn: a hero on a raised cell of an isometric map stays in view.
+      const ty = target.y - (target.elevation ?? 0) + (offset?.y ?? 0);
       let goalX = tx;
       let goalY = ty;
       if (deadzone) {

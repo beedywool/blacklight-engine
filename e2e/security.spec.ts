@@ -1,6 +1,7 @@
 // SPEC §11.1 "Security": each hardening measure checked in a release build of the desktop fixture,
 // served as a web build (the desktop-only measures are in desktop.spec.ts).
 import { readFileSync, readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { run, serve } from './server';
@@ -57,6 +58,37 @@ test('SEC-08: strict CSP, no eval, no inline script', async ({ page }) => {
   expect(result.inline).toBe(false);
   expect(result.blocked).toEqual(expect.arrayContaining(['inline', 'eval']));
   expect(violations.length).toBeGreaterThan(0);
+});
+
+test('SEC-08: a website shows in an iframe only when `csp.frame` lists it', async ({ page }) => {
+  const site = createServer((_, response) => {
+    response.setHeader('content-type', 'text/html');
+    response.end('<script>parent.postMessage(location.origin, "*")</script>');
+  });
+  await new Promise<void>((done) => site.listen(5337, '127.0.0.1', done));
+  try {
+    await open(page);
+    const embed = (origin: string) =>
+      page.evaluate(
+        (src) =>
+          new Promise<string>((done) => {
+            const frame = document.createElement('iframe');
+            addEventListener('message', (e) => e.origin === src && done(`shown ${String(e.data)}`));
+            document.addEventListener('securitypolicyviolation', (e) =>
+              done(`blocked by ${e.effectiveDirective}`),
+            );
+            frame.src = src;
+            document.body.append(frame);
+          }),
+        origin,
+      );
+    expect(await embed('http://127.0.0.1:5337')).toBe('shown http://127.0.0.1:5337');
+    // The same server under another name is another website.
+    expect(await embed('http://localhost:5337')).toBe('blocked by frame-src');
+  } finally {
+    site.closeAllConnections();
+    site.close();
+  }
 });
 
 test('SEC-01: devtools shortcuts and the context menu are blocked', async ({ page }) => {

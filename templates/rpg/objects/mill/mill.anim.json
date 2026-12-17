@@ -1,0 +1,24 @@
+{
+  "source": "./mill@128x144.png",
+  "default": "still",
+  "pivot": {
+    "x": 64,
+    "y": 126
+  },
+  "hitbox": {
+    "type": "box",
+    "x": -40,
+    "y": -12,
+    "width": 80,
+    "height": 24
+  },
+  "animations": {
+    "still": {
+      "frames": [0]
+    },
+    "turn": {
+      "frames": [0, 1, 2, 3],
+      "fps": 8
+    }
+  }
+}

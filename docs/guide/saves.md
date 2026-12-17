@@ -41,6 +41,8 @@ declare module '@blacklight/core' {
 
 <LiveExample src="concepts/saves" hint="Click to add points. Enter saves to slot 1, Backspace loads it back (also after Run again)." />
 
+Facts with a name each (switches, counters, quests) are easier to keep in [`game.state`](./game-state), which is stored in this data and tells the interface when a value changes.
+
 ## Configuration
 
 ```ts

@@ -1,7 +1,7 @@
 {
   "name": "blacklight-vscode",
   "displayName": "Blacklight Engine",
-  "description": "Blacklight Engine tools: scene, object, animation, sprite-sheet, UI timeline and config editors, completion, asset browser and live game debugging.",
+  "description": "Blacklight Engine tools: scene, tile map, object, animation, sprite-sheet, UI timeline and config editors, completion, asset browser and live game debugging.",
   "version": "1.8.0",
   "private": true,
   "type": "module",
@@ -68,6 +68,11 @@
         "category": "Blacklight"
       },
       {
+        "command": "blacklight.newTilemap",
+        "title": "New Tile Map",
+        "category": "Blacklight"
+      },
+      {
         "command": "blacklight.newTimeline",
         "title": "New UI Timeline",
         "category": "Blacklight"
@@ -100,6 +105,12 @@
         "command": "blacklight.openAssets",
         "title": "Open Asset Browser",
         "category": "Blacklight"
+      },
+      {
+        "command": "blacklight.openTranslations",
+        "title": "Open Translation Table",
+        "category": "Blacklight",
+        "icon": "$(globe)"
       },
       {
         "command": "blacklight.debugGame",
@@ -243,6 +254,11 @@
           "group": "1_blacklight"
         },
         {
+          "command": "blacklight.newTilemap",
+          "when": "explorerResourceIsFolder && resourcePath =~ /[\\\\/](assets|scenes)([\\\\/]|$)/",
+          "group": "1_blacklight"
+        },
+        {
           "command": "blacklight.sliceSheet",
           "when": "resourceExtname == .png",
           "group": "1_blacklight"
@@ -287,6 +303,11 @@
         {
           "command": "blacklight.openConfig",
           "when": "resourceFilename =~ /^game\\.config\\.[jt]s$/",
+          "group": "navigation"
+        },
+        {
+          "command": "blacklight.openTranslations",
+          "when": "resourceExtname == .json && resourceDirname =~ /[\\\\/]locales$/",
           "group": "navigation"
         }
       ],
@@ -506,6 +527,16 @@
         "priority": "default"
       },
       {
+        "viewType": "blacklight.tilemapEditor",
+        "displayName": "Blacklight Tile Map Editor",
+        "selector": [
+          {
+            "filenamePattern": "*.tilemap.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
         "viewType": "blacklight.sheetSlicer",
         "displayName": "Blacklight Sprite-Sheet Slicer",
         "selector": [
@@ -563,6 +594,10 @@
       {
         "fileMatch": "*.layout.json",
         "url": "./schema/layout.schema.json"
+      },
+      {
+        "fileMatch": "*.tilemap.json",
+        "url": "./schema/tilemap.schema.json"
       },
       {
         "fileMatch": "*.timeline.json",

@@ -1,0 +1,90 @@
+{
+  "projection": "orthogonal",
+  "columns": 10,
+  "rows": 8,
+  "cellWidth": 32,
+  "cellHeight": 32,
+  "properties": {
+    "title": "The old cellar"
+  },
+  "tilesets": [
+    {
+      "image": "@assets/tiles.png",
+      "firstTile": 1,
+      "tileWidth": 32,
+      "tileHeight": 32,
+      "solid": [3, 4, 5, 10]
+    }
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "type": "tiles",
+      "tiles": [
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 6, 6, 6, 6, 6, 6, 6, 6, 4, 4, 6, 6, 6, 6, 6, 6, 6, 6, 4, 4,
+        6, 6, 4, 4, 6, 6, 6, 6, 4, 4, 6, 6, 6, 6, 6, 6, 6, 6, 4, 4, 6, 6, 6, 6, 6, 6, 6, 6, 4, 4, 4,
+        4, 4, 11, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4
+      ]
+    },
+    {
+      "name": "actors",
+      "type": "objects",
+      "objects": [
+        {
+          "id": 1,
+          "type": "Spawn",
+          "name": "stairs",
+          "x": 144,
+          "y": 176,
+          "properties": {
+            "facing": "up"
+          }
+        },
+        {
+          "id": 2,
+          "type": "Door",
+          "name": "stairs-up",
+          "shape": "rectangle",
+          "x": 128,
+          "y": 192,
+          "width": 32,
+          "height": 32,
+          "properties": {
+            "to": "village",
+            "spawn": "cellar-door"
+          }
+        },
+        {
+          "id": 3,
+          "type": "Event",
+          "name": "moth",
+          "shape": "rectangle",
+          "x": 160,
+          "y": 64,
+          "width": 128,
+          "height": 32,
+          "properties": {
+            "script": "moth",
+            "trigger": "touch",
+            "once": true
+          }
+        },
+        {
+          "id": 4,
+          "type": "Chest",
+          "name": "bell",
+          "shape": "tile",
+          "tile": 7,
+          "x": 256,
+          "y": 32,
+          "width": 32,
+          "height": 32,
+          "properties": {
+            "item": "bell",
+            "openTile": 8
+          }
+        }
+      ]
+    }
+  ]
+}

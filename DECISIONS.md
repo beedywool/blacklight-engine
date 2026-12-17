@@ -414,3 +414,88 @@ Every choice `SPEC.md` left open, one line each: `date · topic · choice · why
 - 2026-12-15 · market templates for authors · `create-module --kind template` scaffolds the bundled `empty` template into `content/` with release tarball URLs and `_gitignore`; `scaffold` with `templateDir` points `workspace:` and release tarball engine dependencies at the chosen release · the template runs in place and npm drops `.gitignore` files.
 - 2026-12-15 · search table · `blacklight search` shows KIND and TIER columns instead of the "(official)" suffix; "No module found." became "Nothing found." · the market lists more than modules.
 - 2026-12-15 · hub community templates · New project sends `confirmed` when the chosen market template is Community, and the Rust side then passes `--yes` to create-blacklight · the dialog's warning is the question create-blacklight would ask; without it the scaffolder would wait for an answer nobody can type.
+- 2026-12-16 · VS Code integration tests on Linux · always re-run under `xvfb-run` with their own empty `XDG_RUNTIME_DIR` and `--ozone-platform=x11`, unless BLACKLIGHT_SHOW_WINDOWS=1 · with a Wayland session Electron ignored DISPLAY and opened VS Code on the developer's screen.
+- 2026-12-16 · translated text in scenes · a `LocalizedText` class (key + values) in `@blacklight/ui`, not a behavior on core's `Text` · one `spawn` with typed properties, and core needs no hook; snapshots keep the key, not the text, so online players in different languages agree.
+- 2026-12-16 · fonts per language · folder convention `locales/fonts/<lang>/` (`ja+zh`, `default`), not a config field · same idea as `assets/`: the file is found by its place and its name is the family; the config accepts only strings in `locales`.
+- 2026-12-16 · overlapping language switches · the latest `setLocale` wins, whichever files load first; text and fonts change together after both are loaded · a slow font must not bring back a language the player left.
+- 2026-12-16 · font subsets per language · a `locales/fonts/` font keeps its languages' text, the fallback language's, the code's, plus their digits and every language's name; other fonts keep all the project's text · missing translations show the fallback text, and the language list shows every name.
+- 2026-12-16 · unused translation keys · a warning when every `t()` key is readable, "possibly unused" (info) when some call takes a key only known at run time; a string equal to a key counts as a use · a dynamic key must never be reported as certainly unused.
+- 2026-12-16 · `i18n check` in VS Code · the extension bundles the CLI's check from its sources, as it does with core's · the Problems view and CI cannot disagree.
+- 2026-12-16 · translation table edits · each field writes one message and saves the file; an emptied field removes the key · the running game reads files from disk, and an empty string would hide the fallback text.
+- 2026-12-16 · 2D lights, rendering · a light map per camera drawn with WebGL 2 inside Pixi's context, multiplied onto each lit layer by a filter that reads the view from Pixi's own matrices · zoom, rotation, shake and split screen work without a hook in core.
+- 2026-12-16 · 2D lights, starting them · `lighting(this)` in `create()` with options in `static lighting` · the package plugs in without core knowing it, and a scene without the call costs nothing.
+- 2026-12-16 · shadow start · behind the object by default, so the object itself is lit; `shadowStart: 'front'` for side views · most games with lights are seen from above, and a black character is the first thing one would report.
+- 2026-12-16 · flicker · a hash of the light's id and the scene's time, no random stream · nothing to save, and replays and online players see the same flame.
+- 2026-12-16 · light quality · picked from the GPU's name, no automatic drop by frame rate · a level that changes during play is visible; games offer it in their settings.
+- 2026-12-16 · day/night classes · `DayNight` with the four default moments, `DayCycle<Names>` for others · one generic class lost the moment names to `string` when spawned.
+- 2026-12-16 · depth sorting · a separate `static layerSort = { layer: 'y' | 'iso' | fn }`, `static layers` unchanged; order is zIndex, depth, elevation, spawn id, worked out every frame · existing scenes and tools that read `layers` keep working, and equals never swap.
+- 2026-12-16 · object height · `elevation` lifts the drawing only; position, hitbox and depth stay on the ground · collisions and sorting on isometric maps need no third axis.
+- 2026-12-16 · game.state · stored in `game.save.data.$state`, values replaced and never mutated; packages use `scope(prefix)` and never augment `StateValues` · one store and one file; a package that declared names would turn strict names on in every game.
+- 2026-12-16 · room snapshots · `scene.restore(snapshot, { state: false })` leaves `game.state` alone · bringing back a room must not undo what happened elsewhere.
+- 2026-12-16 · interact action · `interactor` uses `interact` when the game declares it, else the default `action` · a new default action would change the bindings screen of every game.
+- 2026-12-16 · trigger zones · `onExit`, not `onLeave` · `GameObject.onLeave(side)` already means leaving the scene bounds.
+- 2026-12-16 · map format · `.tilemap.json` gains `tilesets` and `layers`; single-layer files stay valid; per-tile data is numbered inside its tileset · a tileset can move to another map unchanged; the editor and the engine share one schema.
+- 2026-12-16 · map objects · positions in pixels on the ground in every projection, areas of isometric maps as polygons · a reader needs no projection to place an object.
+- 2026-12-16 · map loader · functions (`loadTilemap`, `importTiled`), not `Scene` methods; `TilemapLayer.fromTiled` unchanged · new methods could clash with those of existing scene classes.
+- 2026-12-16 · isometric walls · only tiles that rise above their cell are drawn one by one in a sorted layer; the flat ones stay in cached chunks · a large map keeps its draw calls.
+- 2026-12-16 · gridMovement on maps · a step takes the same time in every direction and a cell that another solid walker is entering is taken · diamonds are not square, and two walkers must not end on one cell.
+- 2026-12-16 · findPath · binary heap with ties in first-opened order, checked against the 1.8 code on 600 random grids · netcode relies on identical paths.
+- 2026-12-16 · core water · behaviors read the water themselves; `WaterZone` only pushes objects moved by `velocity`; Rapier bodies are left to `@blacklight/physics` · no object is pushed twice.
+- 2026-12-16 · `scene.events` · typed with the engine's `water-enter` and `water-leave`; other names stay `unknown` · listeners get `{ object, water }` without a cast.
+- 2026-12-16 · water surface · `WaterSurface` extends core's `WaterZone`, and Rapier bodies float in any `WaterZone` · a game declares its water once for swimmers, bodies and drawing.
+- 2026-12-16 · water density · a zone's `buoyancy` is also the water's density for bodies, in the unit of `density` · one number; with the default 0.85 a body of density 1 sinks slowly, like a character.
+- 2026-12-16 · `@blacklight/physics/water` · surface and fluid have their own entry point · they do not need Rapier's WebAssembly, so a game that only draws water does not load it.
+- 2026-12-16 · buoyancy · a force computed at the pose predicted for the end of the step, not an impulse · impulses left a permanent speed and the current pose gained energy; both kept bodies awake.
+- 2026-12-16 · `ballast` body option · off by default · a half-dense square really rests on a corner; a crate or a boat that must stay upright asks for it.
+- 2026-12-16 · waves of floating bodies · a bobbing body makes none, only entering, leaving and moving along the line do · otherwise the bodies feed the waves that lift them and never settle.
+- 2026-12-16 · fluid fallback · a slow device changes the drawing only, never the particles or the step · players of an online game must simulate the same fluid.
+- 2026-12-16 · fluid cap · 600 particles by default, 2000 at most (more throws); `pour()` skips occupied spots and returns what it added · the cost per step is bounded and a stream cannot burst.
+- 2026-12-16 · physics bodies in snapshots · `RigidBody` saves pose, speeds and sleep and rebuilds its collider · restoring used to move objects without their bodies; Rapier's contact cache is still not saved, so no rollback.
+- 2026-12-16 · Pixi pipes · water adds the mesh and particle pipes to a renderer already running (packages/physics/src/pipes.ts) · in a release build they arrive with the scene's chunk, after the renderer, and the first frame crashed.
+- 2026-12-16 · water benchmark · opt-in with `BLACKLIGHT_WATER_BENCH=1`, no baseline, not in `pnpm bench` · same convention as the lights benchmark.
+- 2026-12-16 · online duels · lockstep exchange of decisions with commit then reveal (SHA-256), not rollback · a turn-based battle has nothing to predict, and rollback would send each command to the other machine before its own player chose.
+- 2026-12-16 · duel rolls · both players mix random text into the seed at every exchange · with a seed known from the start, a modified client could try every command and pick the best roll.
+- 2026-12-16 · rpg entries · `@blacklight/rpg/online` is its own entry · `@blacklight/net` stays optional for games without duels.
+- 2026-12-16 · turn order · a fourth order, `rounds` (everyone chooses, then the round plays), besides speed, gauge and phases · duels with hidden choices need it.
+- 2026-12-16 · battle numbers · whole numbers only, percentages rounded down · the same state on every JavaScript engine.
+- 2026-12-16 · tactics walk · a walk is shown at once but sent to the battle together with the command · it can be taken back, and an online opponent does not see a hesitation.
+- 2026-12-16 · battle screens · `useScreenFrame` lays them out again under a minimum text size instead of scaling with the design resolution · at 360 px wide the usual scaling makes text 7 px high.
+- 2026-12-16 · tilemap chunks · drawn in textures of their own size, not with Pixi's `cacheAsTexture` · its pooled power-of-two textures let empty pixels bleed into the edge of a chunk, a line between chunks on scaled maps; pixel-art maps are now also scaled with nearest filtering, like their sprites.
+- 2026-12-16 · saved map files · hot reload runs the new `create()` on the old file, restores the state, then applies what changed in the file; a cell changed by both the game and the file takes the file's value · objects keep their ids, so the hero and the callbacks of zones survive an inserted object.
+- 2026-12-16 · `editor.tilemap` · spawns again only the map objects that changed · moving a door must not reset the enemies.
+- 2026-12-16 · RPG screens · message window, shop, menus, save screen and journal live in `@blacklight/rpg/ui`, not `@blacklight/ui` · they read the party, the bag and the quests; a game without an RPG does not load them.
+- 2026-12-16 · RPG save and dialogue windows · the kit has its own save slots and sizes of the dialogue box · those of `@blacklight/ui` scale with a 1920 px stage and cannot be read at 360 px.
+- 2026-12-16 · stopped scripts · a script whose scene ends or goes back to a snapshot never settles; nothing after its `await` runs · it must not act on another map; an error would need a `catch` in every script.
+- 2026-12-16 · snapshot and hot reload of scripts · scripts stop, interrupted `auto` and `parallel` events start over · a JavaScript function cannot go back to its middle.
+- 2026-12-16 · paused scripts · helpers settle only in steps of the scene · a pause then holds `wait`, `move` and `fade` without more code.
+- 2026-12-16 · `goto` in a script · ends the script, unless the map is the current one · the objects it spoke of are gone.
+- 2026-12-16 · one script at a time · `interact`, `touch` and `auto` scripts hold the hero and queue; `parallel` ones do not · two conversations cannot share a window.
+- 2026-12-16 · `touch` trigger · fires when the hero walks in, not when it arrives there · a door would send it back at once.
+- 2026-12-16 · full bag · a chest stays closed; rewards of battles and quests over a pile are lost · a chest can be opened later, a battle cannot.
+- 2026-12-16 · experience · each standing active member gets the full amount; a level adds its points to the current ones · a larger party is not slower to grow, and nobody looks hurt by a level.
+- 2026-12-16 · lost battle · scene `gameOver`, else the party gets up with 1 hit point · a game runs before it has a game over scene.
+- 2026-12-16 · quests · completed once, a failed one can start again, steps never go back · the reward is given once, without a flag in the game.
+- 2026-12-16 · RPG definitions · new game values are defaults of `game.state`, members hold progress only · a save follows the balance of the game after an update.
+- 2026-12-16 · place of the hero · saved as map and cell, and resumed when a save is loaded · a title screen needs no code to continue.
+- 2026-12-16 · tap to walk · a tap walks to the cell, then uses what is there · a phone needs no on-screen stick for an RPG.
+- 2026-12-16 · tile map editor, writing · only the text of what changed is rewritten, one line for each row of the map · a stroke is a readable diff, and fields the editor does not know stay.
+- 2026-12-16 · tile map editor, messages · the page sends edits with the version they apply to, and the extension applies the same pure function; the whole map is sent again only when the two differ · a 1 MB map must not travel for each stroke.
+- 2026-12-16 · terrains · the outside of the map counts as more of the terrain for blob and edge sets; corner sets are made of the points between cells · a lawn goes on past the edge, and Wang corner sheets are drawn that way.
+- 2026-12-16 · terrain variants · chosen by a hash of the cell · painting again does not shuffle the map or its diff.
+- 2026-12-16 · map files with one layer · keep their format until **Convert to layers** · converting changes how the scene shows the map, so it is asked for.
+- 2026-12-16 · RPG types in the tile map editor · a JSON copy of `RPG_MAP_OBJECTS` in the extension, offered when the game depends on `@blacklight/rpg`; a unit test compares the two · the extension neither depends on the kit nor runs code of the game.
+- 2026-12-16 · tile map editor, drawing · layers cached in 256 px blocks at power-of-two scales, 8 ms of drawing a frame · a 512 × 512 map with six layers stays fluid on a 2D canvas.
+- 2026-12-16 · templates/rpg, resolution · a 270 × 270 square in `extend` mode · a phone held upright and one held sideways show the same height of map, with 32 px cells at a whole scale.
+- 2026-12-16 · templates/rpg, texts · definitions hold numbers, every name and line is in `locales/` · the kit reads names there first, and `blacklight i18n check` then covers the whole game.
+- 2026-12-16 · RPG definitions, `name` · optional: the locale file's, else the id · a translated game writes each name once.
+- 2026-12-16 · templates/rpg, lost battles · the party wakes up healed at the mouth of the cave or at the last lamp · a short game to learn from has no game over screen.
+- 2026-12-16 · packed images · a release build keeps the file of each packed PNG beside the atlas · portraits, icons and battlers are `<img>` elements, and had no URL in a release.
+- 2026-12-16 · `window.size` · also sets the ratio the desktop window keeps · a game with a square design opens in 16:9 and was brought back to a square at the first resize.
+- 2026-12-16 · `blacklight i18n check` and font subsetting · read `data/` too · it is where the RPG guide puts scripts and definitions.
+- 2026-12-16 · map events by touch · the hero turns to what is tapped before the script starts · a tap can bring it beside someone while it looks elsewhere.
+- 2026-12-16 · message window · portrait and answers stand on the measured height of the box · a long question on a narrow phone covered the first answer.
+- 2026-12-16 · unknown object, suggestions · only names of the game's own objects · a release minifies engine class names, and "Foe" was answered with "Fo".
+- 2026-12-16 · additions after 1.9 · PRO, AI, AUD, SEQ, ACT, GEN, MM, SKL, PE, CB, REP, MAP in ROADMAP.md, started before any new reference game · owner's choice; the sequencer gets a visual timeline in VS Code that edits data only.
+- 2026-12-16 · optimisations after 1.9 · OPT-01…10 in ROADMAP.md, right after the profiler · owner's choice; each is measured by stress tests and dropped without a gain, and results stay identical for rollback.
+- 2026-12-17 · embedded websites (`security.csp.frame`) · HTTPS sites listed one by one, `http://localhost` for development · found in NumX's copy of 1.8.0, which embeds the Mii maker; a whole scheme would let any page pass for the game.
+- 2026-12-17 · Pixi's mesh, tiling, nine-slice, particle and HTML text renderers · registered before the renderer is made · a release build loads scenes later, and the first mesh of such a scene stopped all drawing (found in NumX).

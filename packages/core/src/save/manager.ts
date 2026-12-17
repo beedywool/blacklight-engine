@@ -163,6 +163,9 @@ export class SaveManager {
   /** The `save` configuration with its defaults for this build. */
   readonly config: ResolvedSaveConfig;
 
+  /** @internal Called when `data` was replaced by another game's (`reset`, `load`). */
+  onReplaced: (() => void) | undefined;
+
   private queue: Promise<unknown> = Promise.resolve();
   private sinceAutosave = 0;
   private cloud: CloudSaveProvider | undefined;
@@ -196,6 +199,7 @@ export class SaveManager {
     this.data = data;
     this.slot = undefined;
     this.playTime = 0;
+    this.onReplaced?.();
   }
 
   /**
@@ -257,6 +261,7 @@ export class SaveManager {
       this.data = payload.data;
       this.slot = key;
       this.playTime = payload.meta.playTime ?? 0;
+      this.onReplaced?.();
       this.events.emit('loaded', {
         slot: key,
         meta: payload.meta,

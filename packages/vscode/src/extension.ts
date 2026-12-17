@@ -4,10 +4,12 @@ import { completionData, registerCompletion } from './completion-provider';
 import { AnimationEditorProvider } from './editors/animation';
 import { openSceneEditor, SceneEditorProvider } from './editors/scene';
 import { SlicerEditorProvider } from './editors/slicer';
+import { registerTilemapCommands, TilemapEditorProvider } from './editors/tilemap';
 import { TimelineEditorProvider } from './editors/timeline';
 import { listScenes, sceneFile, sceneOfPath } from './core/project';
 import { gameRoot, guarded } from './game';
 import { LiveGame, registerLive, type LaunchProvider, type ObjectsTree } from './live';
+import { registerLocalization } from './localization';
 import { registerPlugins, type PluginsTree } from './modules-view';
 import { LOCAL_FRAMES, openPanel, registry, type ControllerRegistry } from './panel';
 import {
@@ -33,7 +35,9 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
   const extension = context.extensionUri;
   const live = new LiveGame();
   registerFileCommands(context);
+  registerTilemapCommands(context);
   registerCompletion(context);
+  registerLocalization(context);
   const { tree: objects, launch } = registerLive(context, live);
   const plugins = registerPlugins(context, live);
   const editor = { webviewOptions: { retainContextWhenHidden: true } };
@@ -52,6 +56,11 @@ export function activate(context: vscode.ExtensionContext): BlacklightApi {
     vscode.window.registerCustomEditorProvider(
       'blacklight.timelineEditor',
       new TimelineEditorProvider(extension, live),
+      editor,
+    ),
+    vscode.window.registerCustomEditorProvider(
+      'blacklight.tilemapEditor',
+      new TilemapEditorProvider(extension, live),
       editor,
     ),
     vscode.window.registerCustomEditorProvider(

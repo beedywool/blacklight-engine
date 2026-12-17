@@ -1,0 +1,405 @@
+{
+  "Spawn": {
+    "description": "Where the hero can arrive. The one named \"start\" is the default.",
+    "shapes": ["point"],
+    "properties": {
+      "facing": {
+        "type": "string",
+        "default": "",
+        "description": "Way the hero looks on arrival; empty keeps the way it walked.",
+        "values": ["", "up", "down", "left", "right", "upleft", "upright", "downleft", "downright"]
+      }
+    }
+  },
+  "Event": {
+    "description": "Runs a script of the game.",
+    "shapes": ["rectangle", "point", "tile", "ellipse", "polygon"],
+    "properties": {
+      "script": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the script to run.",
+        "refers": "script",
+        "required": true
+      },
+      "trigger": {
+        "type": "string",
+        "default": "interact",
+        "values": ["interact", "touch", "auto", "parallel"],
+        "description": "interact: the action in front of it. touch: the hero walks in. auto: as soon as it is there, the hero waits. parallel: the same, the hero stays free."
+      },
+      "once": {
+        "type": "boolean",
+        "default": false,
+        "description": "Runs once in the whole game."
+      },
+      "solid": {
+        "type": "boolean",
+        "default": false,
+        "description": "Blocks the way."
+      },
+      "object": {
+        "type": "string",
+        "default": "",
+        "description": "Game object drawn there. A tile object shows its tile instead.",
+        "refers": "object"
+      },
+      "if": {
+        "type": "string",
+        "default": "",
+        "description": "Only there while this value of game.state is set and not false, 0 or empty.",
+        "refers": "state"
+      },
+      "unless": {
+        "type": "string",
+        "default": "",
+        "description": "Not there while this value of game.state is set.",
+        "refers": "state"
+      },
+      "range": {
+        "type": "number",
+        "default": 24,
+        "description": "Longest gap in px from which the interact action reaches it."
+      }
+    }
+  },
+  "Sign": {
+    "description": "Shows a text.",
+    "shapes": ["tile", "rectangle", "point"],
+    "properties": {
+      "text": {
+        "type": "string",
+        "default": "",
+        "description": "The text, or its translation key.",
+        "required": true
+      },
+      "speaker": {
+        "type": "string",
+        "default": "",
+        "description": "Name plate over the text, or its translation key."
+      },
+      "solid": {
+        "type": "boolean",
+        "default": true,
+        "description": "Blocks the way."
+      },
+      "object": {
+        "type": "string",
+        "default": "",
+        "description": "Game object drawn there. A tile object shows its tile instead.",
+        "refers": "object"
+      },
+      "if": {
+        "type": "string",
+        "default": "",
+        "description": "Only there while this value of game.state is set and not false, 0 or empty.",
+        "refers": "state"
+      },
+      "unless": {
+        "type": "string",
+        "default": "",
+        "description": "Not there while this value of game.state is set.",
+        "refers": "state"
+      },
+      "range": {
+        "type": "number",
+        "default": 24,
+        "description": "Longest gap in px from which the interact action reaches it."
+      }
+    }
+  },
+  "Chest": {
+    "description": "Gives what it holds once, and stays open.",
+    "shapes": ["tile", "rectangle", "point"],
+    "properties": {
+      "item": {
+        "type": "string",
+        "default": "",
+        "description": "Item it holds.",
+        "refers": "item"
+      },
+      "count": {
+        "type": "number",
+        "default": 1,
+        "description": "How many of the item."
+      },
+      "money": {
+        "type": "number",
+        "default": 0,
+        "description": "Money it holds."
+      },
+      "openTile": {
+        "type": "number",
+        "default": 0,
+        "description": "Tile shown once open, for a tile object, numbered as in the layers."
+      },
+      "openAnimation": {
+        "type": "string",
+        "default": "",
+        "description": "Animation its object plays once open (\"open\" by default)."
+      },
+      "solid": {
+        "type": "boolean",
+        "default": true,
+        "description": "Blocks the way."
+      },
+      "object": {
+        "type": "string",
+        "default": "",
+        "description": "Game object drawn there. A tile object shows its tile instead.",
+        "refers": "object"
+      },
+      "if": {
+        "type": "string",
+        "default": "",
+        "description": "Only there while this value of game.state is set and not false, 0 or empty.",
+        "refers": "state"
+      },
+      "unless": {
+        "type": "string",
+        "default": "",
+        "description": "Not there while this value of game.state is set.",
+        "refers": "state"
+      },
+      "range": {
+        "type": "number",
+        "default": 24,
+        "description": "Longest gap in px from which the interact action reaches it."
+      }
+    }
+  },
+  "Door": {
+    "description": "Takes the hero to another map, or elsewhere in this one.",
+    "shapes": ["rectangle", "point", "tile", "polygon"],
+    "properties": {
+      "to": {
+        "type": "string",
+        "default": "",
+        "description": "Scene of the other map; empty stays in this one.",
+        "refers": "scene"
+      },
+      "spawn": {
+        "type": "string",
+        "default": "",
+        "description": "Spawn it arrives at; empty for the default one.",
+        "refers": "spawn"
+      },
+      "trigger": {
+        "type": "string",
+        "default": "touch",
+        "values": ["touch", "interact"],
+        "description": "touch: the hero walks in. interact: the action in front of it."
+      },
+      "key": {
+        "type": "string",
+        "default": "",
+        "description": "Item that unlocks it. Locked, it blocks the way and answers the action.",
+        "refers": "item"
+      },
+      "takeKey": {
+        "type": "boolean",
+        "default": false,
+        "description": "The key is used up."
+      },
+      "text": {
+        "type": "string",
+        "default": "",
+        "description": "Said when it is locked, or its translation key."
+      },
+      "transition": {
+        "type": "string",
+        "default": "",
+        "description": "Scene transition (\"fade\" by default, \"none\" for none)."
+      },
+      "sound": {
+        "type": "string",
+        "default": "",
+        "description": "Sound played when going through.",
+        "refers": "sound"
+      },
+      "object": {
+        "type": "string",
+        "default": "",
+        "description": "Game object drawn there. A tile object shows its tile instead.",
+        "refers": "object"
+      },
+      "if": {
+        "type": "string",
+        "default": "",
+        "description": "Only there while this value of game.state is set and not false, 0 or empty.",
+        "refers": "state"
+      },
+      "unless": {
+        "type": "string",
+        "default": "",
+        "description": "Not there while this value of game.state is set.",
+        "refers": "state"
+      },
+      "range": {
+        "type": "number",
+        "default": 24,
+        "description": "Longest gap in px from which the interact action reaches it."
+      }
+    }
+  },
+  "Npc": {
+    "description": "Someone to talk to, who can walk.",
+    "shapes": ["point", "tile", "rectangle"],
+    "properties": {
+      "script": {
+        "type": "string",
+        "default": "",
+        "description": "Script run when spoken to; wins over `shop` and `text`.",
+        "refers": "script"
+      },
+      "shop": {
+        "type": "string",
+        "default": "",
+        "description": "Shop opened when spoken to, after `text`.",
+        "refers": "shop"
+      },
+      "text": {
+        "type": "string",
+        "default": "",
+        "description": "What it says, or its translation key."
+      },
+      "speaker": {
+        "type": "string",
+        "default": "",
+        "description": "Its name, or its translation key."
+      },
+      "portrait": {
+        "type": "string",
+        "default": "",
+        "description": "Portrait shown with its lines: \"<character> <expression>\"."
+      },
+      "facing": {
+        "type": "string",
+        "default": "down",
+        "values": ["up", "down", "left", "right", "upleft", "upright", "downleft", "downright"],
+        "description": "Way it looks at first."
+      },
+      "movement": {
+        "type": "string",
+        "default": "none",
+        "values": ["none", "wander", "route"],
+        "description": "Stays there, walks around, or follows a route."
+      },
+      "area": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the Area it wanders in; empty for `radius`.",
+        "refers": "area"
+      },
+      "radius": {
+        "type": "number",
+        "default": 3,
+        "description": "Cells it wanders away from its place."
+      },
+      "route": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the Route it follows.",
+        "refers": "route"
+      },
+      "loop": {
+        "type": "string",
+        "default": "loop",
+        "values": ["loop", "back-and-forth", "once"],
+        "description": "What it does at the end of the route."
+      },
+      "speed": {
+        "type": "number",
+        "default": 2,
+        "description": "Cells per second."
+      },
+      "pause": {
+        "type": "number",
+        "default": 1000,
+        "description": "Longest rest between two walks, in ms."
+      },
+      "facePlayer": {
+        "type": "boolean",
+        "default": true,
+        "description": "Turns to the hero when spoken to."
+      },
+      "solid": {
+        "type": "boolean",
+        "default": true,
+        "description": "Blocks the way."
+      },
+      "object": {
+        "type": "string",
+        "default": "",
+        "description": "Game object drawn there. A tile object shows its tile instead.",
+        "refers": "object"
+      },
+      "if": {
+        "type": "string",
+        "default": "",
+        "description": "Only there while this value of game.state is set and not false, 0 or empty.",
+        "refers": "state"
+      },
+      "unless": {
+        "type": "string",
+        "default": "",
+        "description": "Not there while this value of game.state is set.",
+        "refers": "state"
+      },
+      "range": {
+        "type": "number",
+        "default": 24,
+        "description": "Longest gap in px from which the interact action reaches it."
+      }
+    }
+  },
+  "SavePoint": {
+    "description": "Opens the save screen.",
+    "shapes": ["tile", "rectangle", "point"],
+    "properties": {
+      "heal": {
+        "type": "boolean",
+        "default": false,
+        "description": "Restores the party first."
+      },
+      "solid": {
+        "type": "boolean",
+        "default": true,
+        "description": "Blocks the way."
+      },
+      "object": {
+        "type": "string",
+        "default": "",
+        "description": "Game object drawn there. A tile object shows its tile instead.",
+        "refers": "object"
+      },
+      "if": {
+        "type": "string",
+        "default": "",
+        "description": "Only there while this value of game.state is set and not false, 0 or empty.",
+        "refers": "state"
+      },
+      "unless": {
+        "type": "string",
+        "default": "",
+        "description": "Not there while this value of game.state is set.",
+        "refers": "state"
+      },
+      "range": {
+        "type": "number",
+        "default": 24,
+        "description": "Longest gap in px from which the interact action reaches it."
+      }
+    }
+  },
+  "Area": {
+    "description": "An area an Npc wanders in.",
+    "shapes": ["rectangle", "polygon", "ellipse"],
+    "properties": {}
+  },
+  "Route": {
+    "description": "The way an Npc walks, corner by corner.",
+    "shapes": ["polyline", "polygon"],
+    "properties": {}
+  }
+}

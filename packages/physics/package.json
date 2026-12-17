@@ -1,7 +1,7 @@
 {
   "name": "@blacklight/physics",
   "version": "1.8.0",
-  "description": "Rigid-body physics for Blacklight Engine (Rapier 2D).",
+  "description": "Rigid-body physics (Rapier 2D), buoyancy, animated water and particle fluid for Blacklight Engine.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -10,6 +10,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./water": {
+      "types": "./dist/water.d.ts",
+      "import": "./dist/water.js",
+      "default": "./dist/water.js"
     }
   },
   "files": [
@@ -20,13 +25,15 @@
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@blacklight/core": "workspace:*"
+    "@blacklight/core": "workspace:*",
+    "pixi.js": "8.22.0"
   },
   "dependencies": {
     "@dimforge/rapier2d-compat": "0.21.0"
   },
   "devDependencies": {
     "@blacklight/core": "workspace:*",
+    "pixi.js": "8.22.0",
     "tsup": "9.0.0",
     "typescript": "6.0.3"
   }

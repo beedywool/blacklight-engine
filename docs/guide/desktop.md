@@ -56,7 +56,7 @@ window: { fullscreen: false, resizable: true, minSize: { width: 960, height: 540
 | `size`       | design resolution, fit to 80 % of the screen | First windowed content size.                                   |
 | `minSize`    | half the design resolution                   | Smallest content size.                                         |
 
-In windowed mode the content keeps the aspect ratio of `resolution`, also on window managers that ignore Electron's aspect-ratio hint (the app corrects the height after a resize). F11 and Alt+Enter (Cmd+Ctrl+F on macOS) toggle fullscreen; `setFullscreen(game, on)` and `isFullscreen(game)` from `@blacklight/native` do it from a menu, and `game.platform.quit()` closes the app. Closing the window quits on every OS, macOS included.
+In windowed mode the content keeps the aspect ratio of `window.size`, else of `resolution`, also on window managers that ignore Electron's aspect-ratio hint (the app corrects the height after a resize). F11 and Alt+Enter (Cmd+Ctrl+F on macOS) toggle fullscreen; `setFullscreen(game, on)` and `isFullscreen(game)` from `@blacklight/native` do it from a menu, and `game.platform.quit()` closes the app. Closing the window quits on every OS, macOS included.
 
 ## Gamepads (SDL)
 

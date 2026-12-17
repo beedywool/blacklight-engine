@@ -1,10 +1,11 @@
 # Command line tools
 
-Besides `create`, `dev`, `build` and `preview`, the `blacklight` command checks the machine (`doctor`), checks a game (`lint`), starts it on a target (`run`) and moves it to another engine release (`upgrade`). Run them from the game's folder, or pass the folder as the first argument.
+Besides `create`, `dev`, `build` and `preview`, the `blacklight` command checks the machine (`doctor`), checks a game (`lint`) and its translations (`i18n check`), starts it on a target (`run`) and moves it to another engine release (`upgrade`). Run them from the game's folder, or pass the folder as the first argument.
 
 ```sh
 pnpm blacklight doctor
 pnpm blacklight lint
+pnpm blacklight i18n check
 pnpm blacklight run --target web
 ```
 
@@ -62,6 +63,31 @@ When the game has `eslint` and `eslint-plugin-blacklight` installed, `lint` also
 | `--no-eslint` | ESLint on | Skip ESLint even when the plugin is installed. |
 | `--json`      | off       | Print `{ issues, notes }` as JSON.             |
 
+## i18n check
+
+`blacklight i18n check` compares the files of `locales/` with each other and with the code, and the Ink stories of each language. It exits with code 1 when it finds an error. Every language is compared with the fallback language (`locales.fallback`).
+
+| Rule                                                                | Severity       | What it checks                                                                                                                                              |
+| ------------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `json-syntax`, `duplicate-key`, `invalid-message`                   | error          | The file parses, no key is written twice, every message is a string or an object of plural forms with `other`                                               |
+| `missing-key`                                                       | error          | Every key exists in every language                                                                                                                          |
+| `empty-message`                                                     | warning        | No message is an empty string                                                                                                                               |
+| `plural-forms`                                                      | error, warning | A plural message has the forms its language uses for whole numbers (Arabic six, Japanese one); a form the language never uses is a warning                  |
+| `parameters`                                                        | error          | A translation uses the same `{name}` placeholders                                                                                                           |
+| `unknown-key`                                                       | error          | A key written in the code (`t`, `$t`, `i18n.t`, `i18n.has`, the `key` of a `LocalizedText`) exists                                                          |
+| `unused-key`                                                        | warning        | A key that no code asks for                                                                                                                                 |
+| `possibly-unused-key`                                               | info           | The same, in a project where some call has a key only known at run time (`t(item.name)`)                                                                    |
+| `font-folder`                                                       | error, warning | A font of `locales/fonts/` is in the folder of a language (error) that has a file (warning), see [Fonts per language](./ui-localization#fonts-per-language) |
+| `font-family`                                                       | error          | A language font does not have the name of a font that every language loads                                                                                  |
+| `ink-story`, `ink-syntax`                                           | error          | Each story exists in every language and compiles; compiler warnings are warnings                                                                            |
+| `ink-knot`, `ink-stitch`, `ink-choice`, `ink-variable`, `ink-label` | error          | Knots, stitches, number of choices, variables and labels are the same in every language, so a save or a language switch lands at the same place             |
+
+A key built in a template is a pattern: ``t(`item.${id}.name`)`` uses every key that starts with `item.` and ends with `.name`. A string elsewhere in the code that equals a key (`const labels = ['menu.start']`) also counts as a use. `bl.*` keys belong to the engine's screens and are never reported as unused, and neither are the `rpg.*` keys that `@blacklight/rpg` reads by itself. Every source folder of the game is read, `data/` included.
+
+| Option   | Default | Effect                                                                                               |
+| -------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `--json` | off     | Print the report as JSON: `languages`, `keys`, `stories` and `issues` with file, line, rule and key. |
+
 ## run
 
 `blacklight run --target <target>` starts the game where it will be played.
@@ -114,3 +140,4 @@ It refuses a game whose engine is linked to a checkout (`create-blacklight --lin
 - `lint` reads code with patterns, not a type checker: names built at runtime (`this.play(\`walk-${dir}\`)`) are not checked.
 - `upgrade` changes which engine the game installs; it does not change the game's code for an API that moved.
 - Only the web target has a runner in this package; desktop and mobile runners come with their platform packages.
+- `i18n check` reads code with patterns, not a type checker. A key that reaches `t` through a variable is only found when the string is written somewhere in the game's files, so look at an `unused-key` before deleting it.

@@ -3,38 +3,10 @@ import type { GameObject } from '../objects/game-object';
 import { shapeBounds } from '../collision/shapes';
 import { angleDelta, approach, DEG, Vector2, type Point, type Rect } from '../math';
 import type { ActionName } from '../register';
+import { waterOf } from '../objects/zones';
 import { Behavior } from './behavior';
+import { facingOf, type Facing } from './facing';
 import { TIME_EPSILON_MS } from '../time-epsilon';
-
-/** Facing names used for directional animations (`walk-upleft`). */
-export type Facing =
-  'right' | 'downright' | 'down' | 'downleft' | 'left' | 'upleft' | 'up' | 'upright';
-const FACINGS: Facing[] = [
-  'right',
-  'downright',
-  'down',
-  'downleft',
-  'left',
-  'upleft',
-  'up',
-  'upright',
-];
-
-/**
- * Closest of the 8 facings for a direction, to pick a directional animation.
- *
- * @example
- * ```ts
- * import { facingOf } from '@blacklight/core';
- *
- * // In update(): `walk-upleft`, `walk-down`…
- * if (this.velocity.length > 0) this.play(`walk-${facingOf(this.velocity.x, this.velocity.y)}`);
- * ```
- */
-export function facingOf(x: number, y: number): Facing {
-  const index = Math.round(DMath.atan2(y, x) / (Math.PI / 4));
-  return FACINGS[(index + 8) % 8]!;
-}
 
 /** Actions that move in each direction; the defaults are the actions of the same name. */
 export interface DirectionActions {
@@ -58,6 +30,21 @@ export interface DirectionsOptions {
   deceleration?: number;
   /** Actions read from the object's player. @defaultValue left/right/up/down */
   actions?: DirectionActions;
+  /**
+   * Share of `speed` used up and down the screen: `0.5` walks along the edges of 2:1 isometric
+   * tiles when two directions are held. @defaultValue `1`
+   */
+  verticalSpeed?: number;
+  /**
+   * Follows slanted walls instead of stopping, up to this many px sideways per px moved: `1` for
+   * isometric maps. @defaultValue `0`
+   */
+  slide?: number;
+  /** In a {@link WaterZone}. */
+  swim?: {
+    /** Top speed in px/s. @defaultValue half of `speed` */
+    speed?: number;
+  };
 }
 
 /**
@@ -81,6 +68,8 @@ export class EightDirections extends Behavior<DirectionsOptions> {
   override readonly ownsMovement = true;
   /** Last direction moved. */
   facing: Facing = 'down';
+  /** `true` while the middle of the object is in a {@link WaterZone}. */
+  swimming = false;
   /** Moves along one axis at a time ({@link FourDirections}). */
   protected readonly fourWay: boolean = false;
 
@@ -97,16 +86,25 @@ export class EightDirections extends Behavior<DirectionsOptions> {
         Math.abs(dir.x) >= Math.abs(dir.y)
           ? new Vector2(Math.sign(dir.x), 0)
           : new Vector2(0, Math.sign(dir.y));
-    const { speed, acceleration, deceleration } = this.options;
+    const { acceleration, deceleration, verticalSpeed = 1, slide, swim } = this.options;
+    const water = waterOf(object);
+    this.swimming = !!water?.covers;
+    const speed = this.swimming ? (swim?.speed ?? this.options.speed / 2) : this.options.speed;
     const v = object.velocity;
     const moving = dir.x !== 0 || dir.y !== 0;
     const rate = moving ? acceleration : deceleration;
     const tx = dir.x * speed;
-    const ty = dir.y * speed;
+    const ty = dir.y * speed * verticalSpeed;
     if (rate === undefined) v.set(tx, ty);
     else v.set(approach(v.x, tx, rate * dt), approach(v.y, ty, rate * dt));
     if (moving) this.facing = facingOf(dir.x, dir.y);
-    const result = object.move(v.x * dt, v.y * dt);
+    const current = water?.covers ? water.zone.current : undefined;
+    const result = object.move(
+      (v.x + (current?.x ?? 0)) * dt,
+      (v.y + (current?.y ?? 0)) * dt,
+      0,
+      slide,
+    );
     if (result.blockedX) v.x = 0;
     if (result.blockedY) v.y = 0;
   }

@@ -113,6 +113,8 @@ export class FocusManager {
 
   private eligible(element: HTMLElement): boolean {
     if (!this.scope || !this.scope.contains(element)) return false;
+    // A remembered element can stop being focusable while it stays on screen.
+    if (!element.hasAttribute(FOCUS_ATTR)) return false;
     if (element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true')
       return false;
     return !element.closest('[inert]');

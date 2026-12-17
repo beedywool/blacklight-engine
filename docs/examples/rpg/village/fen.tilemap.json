@@ -1,0 +1,188 @@
+{
+  "projection": "orthogonal",
+  "columns": 32,
+  "rows": 9,
+  "cellWidth": 32,
+  "cellHeight": 32,
+  "properties": {
+    "title": "Low Fen"
+  },
+  "tilesets": [
+    {
+      "image": "@assets/fen-tiles.png",
+      "firstTile": 1,
+      "tileWidth": 32,
+      "tileHeight": 32,
+      "solid": [3, 4, 5, 10]
+    }
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "type": "tiles",
+      "tiles": [
+        5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 5, 1, 1, 10, 10, 10, 1, 1, 1, 12, 1, 1, 1, 1, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4,
+        4, 4, 4, 4, 5, 1, 1, 10, 10, 10, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 4, 6,
+        6, 6, 6, 6, 6, 4, 5, 1, 1, 4, 11, 4, 1, 1, 1, 2, 2, 2, 2, 2, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0,
+        4, 6, 6, 6, 6, 6, 6, 4, 5, 1, 1, 1, 2, 1, 1, 1, 1, 2, 1, 1, 1, 2, 1, 5, 0, 0, 0, 0, 0, 0, 0,
+        0, 4, 6, 6, 6, 6, 6, 6, 4, 5, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 5, 0, 0, 0, 0, 0, 0,
+        0, 0, 4, 4, 4, 4, 11, 4, 4, 4, 5, 3, 3, 1, 1, 1, 2, 1, 1, 1, 1, 1, 12, 1, 1, 5, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 3, 3, 3, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 5, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ]
+    },
+    {
+      "name": "actors",
+      "type": "objects",
+      "objects": [
+        {
+          "id": 1,
+          "type": "Spawn",
+          "name": "start",
+          "x": 208,
+          "y": 208,
+          "properties": {
+            "facing": "up"
+          }
+        },
+        {
+          "id": 2,
+          "type": "Spawn",
+          "name": "doorstep",
+          "x": 144,
+          "y": 144,
+          "properties": {
+            "facing": "down"
+          }
+        },
+        {
+          "id": 3,
+          "type": "Door",
+          "name": "house",
+          "shape": "rectangle",
+          "x": 128,
+          "y": 96,
+          "width": 32,
+          "height": 32,
+          "properties": {
+            "key": "key",
+            "text": "Locked. Orla may know more.",
+            "spawn": "inside"
+          }
+        },
+        {
+          "id": 4,
+          "type": "Spawn",
+          "name": "inside",
+          "x": 912,
+          "y": 144,
+          "properties": {
+            "facing": "up"
+          }
+        },
+        {
+          "id": 5,
+          "type": "Door",
+          "name": "way-out",
+          "shape": "rectangle",
+          "x": 896,
+          "y": 160,
+          "width": 32,
+          "height": 32,
+          "properties": {
+            "spawn": "doorstep"
+          }
+        },
+        {
+          "id": 6,
+          "type": "Chest",
+          "name": "inside-chest",
+          "shape": "tile",
+          "tile": 7,
+          "x": 960,
+          "y": 64,
+          "width": 32,
+          "height": 32,
+          "properties": {
+            "money": 30,
+            "openTile": 8
+          }
+        },
+        {
+          "id": 7,
+          "type": "Sign",
+          "name": "sign",
+          "shape": "tile",
+          "tile": 9,
+          "x": 256,
+          "y": 128,
+          "width": 32,
+          "height": 32,
+          "properties": {
+            "text": "Low Fen. Mind the water after dark."
+          }
+        },
+        {
+          "id": 8,
+          "type": "Chest",
+          "name": "chest",
+          "shape": "tile",
+          "tile": 7,
+          "x": 416,
+          "y": 192,
+          "width": 32,
+          "height": 32,
+          "properties": {
+            "item": "tonic",
+            "count": 2,
+            "openTile": 8
+          }
+        },
+        {
+          "id": 9,
+          "type": "Npc",
+          "name": "orla",
+          "x": 208,
+          "y": 112,
+          "properties": {
+            "object": "Orla",
+            "script": "orla",
+            "speaker": "Orla",
+            "portrait": "orla"
+          }
+        },
+        {
+          "id": 10,
+          "type": "Npc",
+          "name": "pip",
+          "x": 304,
+          "y": 112,
+          "properties": {
+            "object": "Pip",
+            "speaker": "Pip",
+            "text": "Round and round!",
+            "movement": "route",
+            "route": "lane",
+            "speed": 3
+          }
+        },
+        {
+          "id": 11,
+          "type": "Route",
+          "name": "lane",
+          "shape": "polygon",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [304, 112],
+            [432, 112],
+            [432, 176],
+            [304, 176]
+          ]
+        }
+      ]
+    }
+  ]
+}

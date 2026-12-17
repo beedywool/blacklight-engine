@@ -12,18 +12,19 @@ this.restore(before);
 
 ## What is saved
 
-| Part         | Content                                                                                                                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scene        | Name, `steps`, the next object id.                                                                                                                                                                |
-| Random       | The state of `scene.random`, so the same numbers come out after a restore.                                                                                                                        |
-| Cameras      | Number of cameras; `x`, `y`, `zoom`, `rotation`, `viewport`, `bounds` and follow target (by object id) of each.                                                                                   |
-| Each object  | `id`, registry name, parent object or draw layer.                                                                                                                                                 |
-| Core fields  | `x`, `y`, `rotation`, `scale`, `alpha`, `visible`, `zIndex`, `velocity`, `player`, `tags`, `hitbox`, `collision`.                                                                                 |
-| Engine state | `Text`: `text`. `Sprite`: `flipX`, `flipY`. `TilemapLayer`: the map, with tiles changed by `setTile`. `Particles`: options and `emitting`. `Video`: `source`, `loop`, `muted`, playback position. |
-| Data fields  | Every field the game's class declares (`hp = 3`, `coins = 0`, `target = null`), or only those listed in `static serialize`.                                                                       |
-| Behaviors    | `enabled` and every data field of each behavior (`facing`, `onGround`, `direction`, timers in ms…).                                                                                               |
-| Animation    | For sprites: animation name, frame index, time in the frame, `finished`, mirrored fallback, speed.                                                                                                |
-| Timers       | Scene and object timers, and current collision contacts, in memory only (see below).                                                                                                              |
+| Part         | Content                                                                                                                                                                                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scene        | Name, `steps`, the next object id.                                                                                                                                                                                                                                      |
+| Random       | The state of `scene.random`, so the same numbers come out after a restore.                                                                                                                                                                                              |
+| Cameras      | Number of cameras; `x`, `y`, `zoom`, `rotation`, `viewport`, `bounds` and follow target (by object id) of each.                                                                                                                                                         |
+| Each object  | `id`, registry name, parent object or draw layer.                                                                                                                                                                                                                       |
+| Core fields  | `x`, `y`, `rotation`, `scale`, `alpha`, `visible`, `zIndex`, `elevation`, `sortOffset`, `velocity`, `player`, `tags`, `hitbox`, `collision`.                                                                                                                            |
+| Engine state | `Text`: `text`. `Sprite`: `flipX`, `flipY`. `TilemapLayer`: the map, with tiles changed by `setTile`. `TriggerZone`: who is inside, its outline; `WaterZone`: its settings. `Particles`: options and `emitting`. `Video`: `source`, `loop`, `muted`, playback position. |
+| Data fields  | Every field the game's class declares (`hp = 3`, `coins = 0`, `target = null`), or only those listed in `static serialize`.                                                                                                                                             |
+| Behaviors    | `enabled` and every data field of each behavior (`facing`, `onGround`, `direction`, timers in ms…).                                                                                                                                                                     |
+| Animation    | For sprites: animation name, frame index, time in the frame, `finished`, mirrored fallback, speed.                                                                                                                                                                      |
+| Game state   | Every value of [`game.state`](./game-state). `restore(snapshot, { state: false })` leaves them as they are.                                                                                                                                                             |
+| Timers       | Scene and object timers, and current collision contacts, in memory only (see below).                                                                                                                                                                                    |
 
 Data fields are the fields a class adds on top of the engine's: the engine records which fields exist after its own constructor, and the rest belong to the game. To save only some of them:
 
@@ -114,4 +115,4 @@ A snapshot restored without `memory` leaves the scene's current timers as they a
 - A re-created `Graphics` is empty; draw again in `onRestore` (a subclass of `Graphics` can do it).
 - A re-created `Video` starts at the beginning, paused.
 - Timers are kept in memory only, never in JSON.
-- Rapier bodies from `@blacklight/physics` are not saved; restoring moves the objects, not their bodies.
+- Rapier bodies from `@blacklight/physics` come back with their position, rotation, speeds and sleep state, but Rapier's contact cache is not saved: a stack of bodies can settle slightly differently after a restore.

@@ -40,7 +40,7 @@ The official modules are known to the CLI: when the registry cannot be reached, 
 
 Some modules need configuration fields that have no default; the type check of `game.config.ts` fails until they are set. `add` names them as its last line, e.g. for `accounts-oidc`: ``add `issuer: 'https://your-provider', clientId: 'your-client-id'` to modules['accounts-oidc'] in game.config.ts`` ([OpenID Connect provider](/publishing/oidc)).
 
-`blacklight add @blacklight/<package>` installs an engine package instead of a module (`ui`, `three`, `physics`, `net`, `native`, `mobile`, `relay`): from the same release as the game's `@blacklight/core`, or from the same checkout with `--link`. It does not touch `game.config.ts`.
+`blacklight add @blacklight/<package>` installs an engine package instead of a module (`ui`, `three`, `physics`, `lights`, `rpg`, `net`, `native`, `mobile`, `relay`): from the same release as the game's `@blacklight/core`, or from the same checkout with `--link`. It does not touch `game.config.ts`.
 
 When `game.config.ts` is written in an unusual way (no `defineConfig({ ... })` or `export default { ... }`), the file is left untouched and the command prints the line to add.
 

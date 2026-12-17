@@ -66,7 +66,7 @@ impl HubOptions {
     }
 }
 
-const TEMPLATE_TEXT: [(&str, &str, &str); 6] = [
+const TEMPLATE_TEXT: [(&str, &str, &str); 7] = [
     ("empty", "Empty", "One scene and nothing else."),
     (
         "platformer",
@@ -82,6 +82,11 @@ const TEMPLATE_TEXT: [(&str, &str, &str); 6] = [
         "visual-novel",
         "Visual novel",
         "Ink dialogue with choices and portraits.",
+    ),
+    (
+        "rpg",
+        "Role-playing game",
+        "Towns, a quest, a party and turn-based battles.",
     ),
     ("2d-with-3d", "2D with 3D", "glTF models between 2D layers."),
     (

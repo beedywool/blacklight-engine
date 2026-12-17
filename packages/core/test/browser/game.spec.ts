@@ -290,6 +290,10 @@ describe('objects registry', () => {
     expect(() => game.objectClass('Con')).toThrow(
       /Unknown object "Con". Did you mean "Coin"\?.*objects\/<name>\/<name>\.object\.ts/,
     );
+    // A class spawned directly is no suggestion: in a release its name is minified.
+    class Fo extends GameObject {}
+    game.scene!.spawn(Fo);
+    expect(() => game.objectClass('Foe')).toThrow(/Unknown object "Foe"\. Objects live/);
   });
 
   it('explains what an object module must export', async () => {

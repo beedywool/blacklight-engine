@@ -24,7 +24,7 @@ The [camera tutorial](../tutorials/camera) has exercises to do in the page: foll
 
 ## Following
 
-`follow(target, options)` moves the camera towards `target` every step until `unfollow()`. The target is any object with `x` and `y`; a destroyed object stops being followed.
+`follow(target, options)` moves the camera towards `target` every step until `unfollow()`. The target is any object with `x` and `y`; a destroyed object stops being followed. An object with an `elevation` is followed where it is drawn.
 
 | Option     | Default | Meaning                                                                                                 |
 | ---------- | ------- | ------------------------------------------------------------------------------------------------------- |

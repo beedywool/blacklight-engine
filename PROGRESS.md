@@ -141,6 +141,44 @@ One line per `SPEC.md` requirement: `- [x] ID · where · test`. A requirement i
 
 - [x] Blacklight Hub (beyond the spec, owner request 2026-12-15) · packages/hub: Tauri 2 desktop app to create, add and run projects, build per target, add/remove plugins from the registry, change the engine version per project, doctor, open in VS Code, engine releases, update notice + link; installers on each release · test: hub-core cargo tests (project reading, store, releases/registry with offline cache, task runner with process-group Stop, argument checks, CLI commands), e2e/hub.spec.ts (every page and flow against the pretend Rust side), CI `hub` job (cargo tests + Tauri bundle on 3 OS); the real Tauri window started locally on Linux under Xvfb and listed real projects; the other flows in the real window in MANUAL_TESTS.md "Blacklight Hub"
 
+## Localisation (LOC, ROADMAP.md)
+
+- [x] LOC-01 Translated text in scenes · packages/ui/src/localized-text.ts (`LocalizedText`: key, values, follows the language, snapshots keep the key) · test: ui localized-text.spec.ts; live example concepts/localization
+- [x] LOC-02 `blacklight i18n check` · packages/cli/src/i18n (positioned JSON, key usage, Ink structure, rules), packages/cli/src/commands/i18n.ts · test: cli i18n.spec.ts
+- [x] LOC-03 Translations in VS Code · packages/vscode/src/localization.ts, src/core/i18n.ts, webview/translations.ts (diagnostics, completion, hover, side-by-side table) · test: vscode unit i18n.spec.ts, integration suite.ts "Translations: …"
+- [x] LOC-04 Fonts per language · packages/ui/src/locale-fonts.ts + locale-font-set.ts (`locales/fonts/<lang>/`), packages/cli/src/fonts.ts (subset per language) · test: ui localized-text.spec.ts, cli i18n.spec.ts
+
+## 2D lights (LGT, ROADMAP.md)
+
+- [x] LGT-01 Point, spot and ambient lights as scene objects · color, radius, falloff, repeatable flicker, attachable; smooth or pixel look per scene; zoom, rotation, shake, split screen, resize · packages/lights/src/{light,lighting,gl,filter}.ts · test: lighting.spec.ts, e2e lights.spec.ts
+- [x] LGT-02 Shadows from hitboxes and solid tiles · merged tile edges in cached 16×16 blocks, opt out per class, object or light · packages/lights/src/{geometry,tiles,casters}.ts · test: geometry.spec.ts, lighting.spec.ts, e2e lights.spec.ts
+- [x] LGT-03 Day/night · `DayNight` and `DayCycle`: tint over game time, named moments with an event, saved in snapshots · packages/lights/src/day-night.ts · test: day-night.spec.ts, e2e lights.spec.ts
+- [x] LGT-04 Normal-mapped sprites · behavior `normalMap`, mirrored and turned sprites, 8 lights per sprite · packages/lights/src/normal-map.ts · test: e2e lights.spec.ts
+- [x] LGT-05 Lit layers, light budget per device class, culling, fallbacks without shadows and to a tint · docs/guide/lights.md, docs/benchmarks.md · test: quality.spec.ts, e2e lights.spec.ts. Phones: MANUAL_TESTS.md
+
+## Core additions: maps, state, interactions (ROADMAP.md)
+
+- [x] Depth sorting per layer · packages/core/src/depth.ts, `static layerSort`, `elevation`, `sortOffset` · test: packages/core/test/depth.spec.ts, e2e/core-maps.spec.ts (pixels)
+- [x] `game.state` · packages/core/src/state.ts · test: packages/core/test/state.spec.ts (types, events, saves, old saves, snapshots, scopes)
+- [x] Interactions and trigger zones · packages/core/src/behaviors/interaction.ts, objects/zones.ts · test: packages/core/test/interaction.spec.ts, zones.spec.ts
+- [x] Map format, several tilesets, object layers, Tiled import · packages/core/src/objects/{map-file,tiled,tilemap}.ts, schema/tilemap.schema.json · test: packages/core/test/map-file.spec.ts, tilemap-iso.spec.ts, browser/tilemaps.spec.ts (flips in pixels)
+- [x] Map edits in a running game: saved files (hot reload) and `editor.tilemap` · packages/core/src/debug/tilemaps.ts · test: packages/core/test/tilemap-live.spec.ts
+- [x] No line between tile chunks on a scaled map · packages/core/src/objects/tilemap.ts · test: packages/core/test/browser/tilemaps.spec.ts
+- [x] ISO-01 Isometric and staggered `TilemapLayer`, heights per cell and per tile · packages/core/src/objects/tile-grid.ts, tilemap.ts · test: packages/core/test/tile-grid.spec.ts, tilemap-iso.spec.ts
+- [x] ISO-02 `screenToCell`, `cellToScreen`, `pickCell` with heights · test: packages/core/test/tilemap-iso.spec.ts, e2e/core-maps.spec.ts
+- [x] ISO-03 Objects and tall tiles sorted together · test: packages/core/test/tilemap-iso.spec.ts, e2e/core-maps.spec.ts (objects behind walls)
+- [x] ISO-04 `gridMovement({ map })` and A* on every projection · packages/core/src/behaviors/grid.ts, pathfinding.ts · test: packages/core/test/grid-map.spec.ts, pathfinding.spec.ts
+- [x] ISO-05 Tiled isometric and staggered maps · packages/core/src/objects/tiled.ts · test: packages/core/test/map-file.spec.ts (a map written in Tiled's format; not a file saved by Tiled itself)
+- [x] ISO-06 Isometric example scene and template scene · docs/examples/concepts/isometric; templates/rpg/scenes/throat (a tactics battle on an isometric map with heights, pillars and lights) · test: e2e/docs.spec.ts, e2e/rpg-template.spec.ts
+- [x] WTR-01 Core water zones, swimming in `platformer` and `eightDirections` · packages/core/src/objects/zones.ts, behaviors/{platformer,movement}.ts · test: packages/core/test/zones.spec.ts
+
+## Water and physics (WTR, ROADMAP.md)
+
+- [x] WTR-02 Rapier bodies float by their submerged area in every `WaterZone` · packages/physics/src/{index,buoyancy,submerged,waters}.ts · test: packages/physics/test/buoyancy.spec.ts, e2e/water.spec.ts
+- [x] WTR-03 `WaterSurface`: springs, waves, drops; entry `@blacklight/physics/water` without Rapier · packages/physics/src/{surface,springs}.ts · test: packages/physics/test/surface.spec.ts, e2e/water.spec.ts (screenshots)
+- [x] WTR-04 `ParticleFluid`, opt-in, 2000 particles at most, drawing fallback only · packages/physics/src/{fluid,fluid-simulation}.ts · test: packages/physics/test/fluid.spec.ts, e2e/water.spec.ts (same particles in both drawings)
+- [ ] WTR-05 — partial · docs/guide/water.md with three live examples, benchmark e2e/bench-water.spec.ts measured on a laptop (docs/benchmarks.md) · the reference phones are not measured (MANUAL_TESTS.md)
+
 ## Documentation and templates (DOC)
 
 - [x] DOC-01 VitePress site · install the tools (docs/guide/installation.md) and getting started with pictures and terminal output captured from a real run (docs/guide/captures/, `pnpm docs:screenshots`), concepts, one guide per subsystem, 19 behavior pages, recipes (docs/recipes/), nine tutorials with exercises (docs/tutorials/), FAQ, migration guide, API reference generated by TypeDoc for 20 package entries (docs/scripts/api.mjs, part of `pnpm docs:build`) · test: `pnpm docs:build` (fails on dead links), e2e docs.spec.ts "the docs load nothing from other origins", e2e guide-captures.spec.ts (each captured step of the installation and getting-started guides, VS Code with the packaged extension)
@@ -161,3 +199,38 @@ One line per `SPEC.md` requirement: `- [x] ID · where · test`. A requirement i
 - [ ] NF-05 Support — partial · browsers: the release build of every template starts, draws and takes keys and pointer in Chromium, Firefox and WebKit (Safari's engine) · test: e2e browsers.spec.ts (CI on Linux every push and on macOS in the full tier; WebKit skipped where Playwright cannot install its libraries). Systems in CI: Linux (`ubuntu-latest`: unit, e2e, installers), macOS (`macos-latest`: unit, e2e, installers, universal Steam app with the x86_64 slice under Rosetta), Windows (`windows-latest`: unit tests, VS Code tests, installers), Android 15 (API 35 emulator, `android` job), iOS (Simulator on `macos-26`, `ios` job); all green in full-tier run 41520055541. Still to check, by hand (MANUAL_TESTS.md): the oldest supported versions (Windows 10, macOS 12, Ubuntu 22.04, Android 8 on a real phone, iOS 15), Windows e2e on a real PC, and the previous version of each browser (one Playwright build per engine, DECISIONS.md 2026-10-30)
 - [x] NF-06 Fully typed, documented public API; semver from 1.0 · all 29 typed entry points of the published packages (scripts/api-entries.mjs): 3567 public symbols with TSDoc, an `@example` on every top-level class and function, no `any`, no default export, no `typeof` of a private declaration; `api-report.txt` records the surface and CONTRIBUTING.md says which changes of it are breaking · test: `pnpm api:check` (CI, and the start of `pnpm docs:build`), scripts/api-check.test.mjs (fixtures that must fail and pass)
 - [x] NF-07 Tests · unit coverage enforced by `pnpm test:coverage` (CI, Linux): core 90.3 % statements, 92.9 % lines, 88.7 % functions, 81.2 % branches; net 93.0 % statements, 94.6 % lines, 87.9 % functions, 82.8 % branches (thresholds 80 / 80 / 80 / 80 per package in vitest.config.ts; Node runs merged with the `core-browser` project, which runs WebGL, Web Audio, IndexedDB and DOM code in headless Chromium); screenshot tests of rendering (runtime, platformer, three, visual-novel transitions, party-game) and UI (pause menu at 1920×1080 and a phone viewport); one end-to-end run per target in CI: web (Chromium, plus Firefox and WebKit in browsers.spec.ts) and desktop Electron on Linux in the fast tier and on macOS in the nightly full tier (desktop.spec.ts), Android emulator (mobile-android.spec.ts, android job) and iOS Simulator (mobile-ios.spec.ts, ios job) in the full tier. Windows is the exception: GitHub's Windows runners have no GPU and the e2e suite failed there at random, so CI covers the Windows target with the unit tests (including the relay's Node test of two headless party-game instances playing online), the VS Code extension tests and the Windows installer build (desktop-packages), and its e2e run is a local one on a real Windows machine (`pnpm e2e`, CONTRIBUTING.md and MANUAL_TESTS.md "Windows PC"; owner decision 2026-11-02) · test: `packages/core/test/browser/*.spec.ts`, `packages/core/test/*.spec.ts`, `packages/net/test/*.spec.ts`, `servers/relay/test/relay.spec.ts`; `e2e/*.spec.ts` with `toHaveScreenshot`
+
+## Turn-based battles (BTL)
+
+- [x] BTL-01 Data-driven core · packages/rpg/src/model, src/battle (plain JSON state, seeded, replayable log) · test: packages/rpg/test/battle.spec.ts, recorded.spec.ts; e2e/rpg-battle.spec.ts "engines" (Chromium; WebKit and Bun where installed)
+- [x] BTL-02 Turn order · `speed`, `gauge`, `rounds`, `phases` · test: packages/rpg/test/battle.spec.ts
+- [x] BTL-03 Actions · attack, skills, items, guard, flee, refused with a code and a sentence · test: packages/rpg/test/battle.spec.ts
+- [x] BTL-04 Statuses and elements · `oneMore` option · test: packages/rpg/test/battle.spec.ts
+- [x] BTL-05 Enemy AI · src/battle/ai.ts, action tables or a function · test: packages/rpg/test/battle.spec.ts, battle-board.spec.ts
+- [x] BTL-06 Face-to-face view · `playBattle`, party on screen or first person · test: packages/rpg/test/battle-ui.spec.ts, e2e/rpg-battle.spec.ts (gamepad, mouse, touch, 360 px to 1920×1080)
+- [x] BTL-07 Grid tactics view · `TacticsView` on orthogonal and isometric maps · test: packages/rpg/test/battle-board.spec.ts, e2e/rpg-battle.spec.ts
+- [x] BTL-08 Both views on one core · docs/guide/rpg-battle.md, rpg-battle-tactics.md, one live example each · test: packages/rpg/test/battle-board.spec.ts, e2e/docs.spec.ts
+- [x] BTL-09 Online duels · `Duel` in `@blacklight/rpg/online` · test: packages/rpg/test/duel.spec.ts (150 ms, 2 % loss, cheating, disconnects), e2e/rpg-battle.spec.ts (two pages through the relay)
+
+## RPG kit and quests (RPG, QST)
+
+- [x] RPG-01 Map events · packages/rpg/src/events (async scripts; triggers interact, touch, auto, parallel; signs, chests, people and save points as map data) · test: packages/rpg/test/kit-events.spec.ts, test/types/kit-names.ts, e2e/rpg-kit.spec.ts
+- [x] RPG-02 Doors and map changes · `Door`, `Spawn`, `goto`; the state of events in `game.state` · test: packages/rpg/test/kit-events.spec.ts, e2e/rpg-kit.spec.ts
+- [x] RPG-03 Items, bag, equipment · packages/rpg/src/inventory, src/party · test: packages/rpg/test/kit-state.spec.ts, e2e/rpg-kit.spec.ts
+- [x] RPG-04 Party, levels, stats · packages/rpg/src/party; `rpg.applyBattle` · test: packages/rpg/test/kit-state.spec.ts, e2e/rpg-kit.spec.ts
+- [x] RPG-05 Message window · packages/rpg/src/ui/kit (portrait, name plate, typewriter, choices, Ink stories) · test: packages/rpg/test/kit-ui.spec.ts, e2e/rpg-kit.spec.ts (gamepad, touch, 360 px)
+- [x] RPG-06 Shop, party menu, save screen · packages/rpg/src/ui/kit · test: packages/rpg/test/kit-ui.spec.ts, e2e/rpg-kit.spec.ts (gamepad, touch, 360 px)
+- [x] RPG-07 People who walk · packages/rpg/src/npc (`wander`, `route`, facing the hero) · test: packages/rpg/test/kit-events.spec.ts, e2e/docs.spec.ts "rpg/npcs"
+- [x] RPG-08 Playable template · templates/rpg (two towns, a lit cave, a quest, shops, three members, both battle types, save points, English and French) · test: e2e/rpg-template.spec.ts (from the title to the end of the quest with a gamepad, saved and loaded; touch on a phone held both ways; dev server and release build), e2e/templates.spec.ts, e2e/release.spec.ts (installed from release tarballs). Real phones: MANUAL_TESTS.md
+- [x] QST-01 Typed quests, conditions, rewards · packages/rpg/src/quests · test: packages/rpg/test/kit-state.spec.ts, test/types/kit-names.ts, e2e/rpg-kit.spec.ts
+- [x] QST-02 Quest helpers and events · `startQuest`, `advance`, `complete`, `fail`; `rpg.events` · test: packages/rpg/test/kit-state.spec.ts, kit-events.spec.ts
+- [x] QST-03 Journal · `JournalScreen` and a page of `PartyMenu`, in `@blacklight/rpg/ui` · test: packages/rpg/test/kit-ui.spec.ts, e2e/rpg-kit.spec.ts
+- [x] QST-04 Saved quests, events for achievements · `game.state` under `quest:` · test: packages/rpg/test/kit-state.spec.ts, e2e/rpg-kit.spec.ts
+
+## Tile editor in VS Code (TIL)
+
+- [x] TIL-01 Brush, eraser, fill, rectangle, line and pick on several layers, from a tileset picker; one undo step a gesture, in sync with the text · packages/vscode/src/editors/tilemap.ts, src/core/tilemap*.ts, webview/tilemap*.ts · test: packages/vscode/test/unit/tilemap.spec.ts, webviews.spec.ts, test/integration/suite.ts "Tile map editor: new map…"
+- [x] TIL-02 Terrains: 47-tile blob, Wang edges and corners, set up in the editor · packages/vscode/src/core/terrain.ts, webview/tilemap-tiles.ts · test: tilemap.spec.ts, webviews.spec.ts, suite.ts "Tile map editor: terrains…"
+- [x] TIL-03 Solid, one-way and shaped tiles, animated tiles · packages/vscode/src/core/tilemap.ts · test: tilemap.spec.ts, suite.ts "Tile map editor: terrains…"
+- [x] TIL-04 Object layers with typed properties: objects of the game, engine zones, RPG kit events · packages/vscode/src/core/map-objects.ts, map-geometry.ts, webview/tilemap-objects.ts · test: tilemap.spec.ts, webviews.spec.ts, suite.ts "Tile map editor: terrains…"
+- [x] TIL-05 Orthogonal, isometric and staggered maps; running games follow each edit · packages/vscode/src/editors/tilemap.ts, packages/core/src/debug/tilemaps.ts · test: suite.ts "the running game gets each edit", "a real game in a headless browser follows" (needs BLACKLIGHT_TEST_BROWSER)

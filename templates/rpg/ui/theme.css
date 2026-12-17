@@ -1,0 +1,25 @@
+/* Colors of the game's windows. The windows of @blacklight/rpg read the variables of the theme:
+   setting them here changes the message window, the menus and the battles together. */
+.title,
+.rpgk,
+.rpg-battle,
+.rpg-tactics {
+  --bl-color-background: #1d1a2e;
+  --bl-color-surface: #2d2845;
+  --bl-color-accent: #443c66;
+  --bl-color-text: #f6eedb;
+  --bl-color-muted: #b9aecb;
+  --bl-color-primary: #f2b95c;
+  --bl-color-on-primary: #2a2038;
+  --bl-color-focus: #f2b95c;
+  --bl-radius: 10px;
+}
+.rpgk-talk .bl-dialogue__box {
+  border: 3px solid #f6eedb;
+  box-shadow: 0 0 0 3px #1d1a2e;
+}
+/* Pixel art stays sharp when a window enlarges it. */
+.rpg-figure,
+.bl-dialogue__portrait {
+  image-rendering: pixelated;
+}

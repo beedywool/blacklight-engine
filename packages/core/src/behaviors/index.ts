@@ -19,6 +19,12 @@ import {
   type SineOptions,
   type TankOptions,
 } from './movement';
+import {
+  Interactable,
+  Interactor,
+  type InteractableOptions,
+  type InteractorOptions,
+} from './interaction';
 import { Platformer, type PlatformerOptions } from './platformer';
 import {
   DragAndDrop,
@@ -56,6 +62,13 @@ export const behaviors = {
       new Platformer(options),
   /** Cell-by-cell movement with A* paths ({@link GridMovement}). */
   gridMovement: (options: GridOptions) => () => new GridMovement(options),
+  /** Can be used by an object with `interactor`: a door, a chest, a sign ({@link Interactable}). */
+  interactable: (options: InteractableOptions) => () => new Interactable(options),
+  /** Uses the nearest `interactable` in front when the action is pressed ({@link Interactor}). */
+  interactor:
+    (options: InteractorOptions = {}) =>
+    () =>
+      new Interactor(options),
   /** Hover, press and click callbacks from the mouse or touch ({@link PointerBehavior}). */
   pointer:
     (options: PointerOptions = {}) =>
@@ -121,6 +134,8 @@ export {
   FollowTarget,
   FourDirections,
   GridMovement,
+  Interactable,
+  Interactor,
   PathFollow,
   Patrol,
   Platformer,
@@ -140,6 +155,8 @@ export type {
   FlashOptions,
   FollowTargetOptions,
   GridOptions,
+  InteractableOptions,
+  InteractorOptions,
   JoystickOptions,
   PathOptions,
   PatrolOptions,
@@ -149,7 +166,8 @@ export type {
   TankOptions,
 };
 export { Behavior, type AnyBehavior, type BehaviorSpec } from './behavior';
-export { findPath, type Cell } from './grid';
-export { facingOf, turnTowards, boundsOf, type Facing } from './movement';
+export { findPath, findReachable, type Cell, type PathSearchOptions } from '../pathfinding';
+export { facingOf, type Facing } from './facing';
+export { turnTowards, boundsOf } from './movement';
 export { hitTest, pointerFor } from './pointer';
 export type { PlatformerState } from './platformer';

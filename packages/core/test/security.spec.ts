@@ -6,6 +6,7 @@ import {
   contentSecurityPolicy,
   protect,
   resolveSecurity,
+  validateSecurityConfig,
   type TamperEvent,
 } from '../src/security/index';
 
@@ -124,6 +125,23 @@ describe('security settings', () => {
     expect(csp).toContain("worker-src 'self' blob:");
     expect(csp).toContain('connect-src');
     expect(csp).toContain('wss://relay.example.com');
+  });
+
+  it('embeds only the listed HTTPS sites', () => {
+    expect(contentSecurityPolicy({})).not.toContain('frame-src');
+    expect(contentSecurityPolicy({ frame: ['https://shop.example.com'] })).toContain(
+      "; frame-src 'self' https://shop.example.com; ",
+    );
+    const check = (...frame: string[]) => validateSecurityConfig({ csp: { frame } });
+    expect(
+      check(
+        'https://shop.example.com',
+        'https://*.example.com:8443/embed',
+        'http://localhost:5174',
+      ),
+    ).toEqual([]);
+    for (const site of ['*', 'https:', 'https://*', 'http://shop.example.com', 'data:', '//a.com'])
+      expect(check(site), site).toEqual([expect.stringContaining('`security.csp.frame`')]);
   });
 });
 

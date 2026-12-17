@@ -46,7 +46,8 @@
   outline: none;
   cursor: pointer;
 }
-.bl-ui button {
+/* Not .bl-button: this selector is the more specific one and would undo its background and padding. */
+.bl-ui button:where(:not(.bl-button)) {
   font: inherit;
   color: inherit;
   background: none;
@@ -131,6 +132,8 @@
 
 /* Widgets */
 .bl-button {
+  font: inherit;
+  border: 0;
   font-family: var(--bl-font-display);
   font-size: 32px;
   letter-spacing: 0.02em;

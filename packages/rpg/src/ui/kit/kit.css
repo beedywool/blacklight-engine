@@ -1,0 +1,506 @@
+/* Menus and the message window of the kit. Colors and fonts are the theme's; lengths are px inside
+   useScreenFrame(). */
+.rpgk {
+  --rpgk-hp: #3fd07f;
+  --rpgk-mp: #5aa9ff;
+  --rpgk-bad: #ff8d8d;
+  color: var(--bl-color-text);
+  font-size: calc(18px * var(--bl-text-scale, 1));
+  line-height: 1.35;
+}
+.rpgk :is(p, h2, h3, h4, dl, dd, ul, ol) {
+  margin: 0;
+  padding: 0;
+}
+.rpgk :is(ul, ol) {
+  list-style: none;
+}
+/* Two classes and more below: the reset of @blacklight/ui is `.bl-ui button`. */
+.rpgk button {
+  cursor: pointer;
+  text-align: start;
+}
+.rpgk,
+.rpgk * {
+  -webkit-tap-highlight-color: transparent;
+}
+.rpgk small {
+  font-size: 0.86em;
+}
+
+/* Over the map */
+.rpgk-hud {
+  pointer-events: none;
+}
+.rpgk .rpgk-hud__menu {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(12px + var(--rpg-safe-top));
+  inset-inline-end: calc(12px + var(--rpg-safe-right));
+  min-height: 44px;
+  padding: 8px 18px;
+  background: color-mix(in srgb, var(--bl-color-surface) 88%, transparent);
+  color: var(--bl-color-text);
+  border-radius: var(--bl-radius);
+  font-weight: 700;
+}
+.rpgk-hud__cover {
+  position: absolute;
+  inset: 0;
+  transition: opacity linear;
+}
+
+/* The message window: the box of @blacklight/ui at sizes a phone can show. */
+.rpgk-talk .bl-dialogue {
+  font-size: calc(21px * var(--bl-text-scale, 1));
+}
+.rpgk-talk .bl-dialogue__box {
+  left: max(16px, 50% - 460px);
+  right: max(16px, 50% - 460px);
+  bottom: calc(20px + var(--rpg-safe-bottom));
+  min-height: 148px;
+  padding: 30px 30px 30px;
+  box-sizing: border-box;
+}
+.rpgk-talk .bl-dialogue__box[data-bl-focused] {
+  box-shadow: none;
+}
+.rpgk-talk .bl-dialogue__name {
+  top: -18px;
+  inset-inline-start: 22px;
+  padding: 3px 16px;
+  font-size: calc(20px * var(--bl-text-scale, 1));
+  transform: skewX(var(--bl-skew));
+  border-radius: calc(var(--bl-radius) / 2);
+}
+.rpgk-talk .bl-dialogue__next {
+  inset-inline-end: 22px;
+  bottom: 10px;
+  border-width: 8px;
+  border-top-width: 11px;
+}
+.rpgk-talk .bl-dialogue__portrait {
+  height: auto;
+  max-height: 46%;
+  max-width: 46%;
+  bottom: calc(20px + var(--rpgk-box, 148px) + var(--rpg-safe-bottom));
+}
+/* On the side the choices are not. */
+.rpgk-talk .bl-dialogue__portrait--left {
+  left: max(24%, 50% - 330px);
+}
+.rpgk-talk .bl-dialogue__choices ~ .bl-dialogue__box .bl-dialogue__next {
+  display: none;
+}
+.rpgk-talk .bl-dialogue__choices {
+  top: auto;
+  left: auto;
+  inset-inline-end: max(16px, 50% - 460px);
+  bottom: calc(36px + var(--rpgk-box, 148px) + var(--rpg-safe-bottom));
+  transform: none;
+  gap: 8px;
+  min-width: min(280px, 100% - 32px);
+  max-width: min(560px, 100% - 32px);
+  max-height: calc(100% - var(--rpgk-box, 148px) - 62px);
+  overflow-y: auto;
+}
+.rpgk.rpgk-talk .bl-dialogue__choice {
+  min-height: 46px;
+  padding: 9px 20px;
+  background: var(--bl-color-surface);
+  border-radius: calc(var(--bl-radius) / 2);
+}
+.rpgk.rpgk-talk .bl-dialogue__choice[data-bl-focused] {
+  transform: skewX(var(--bl-skew));
+  color: var(--bl-color-on-primary);
+  background: var(--bl-color-primary);
+}
+
+/* Panels */
+.rpgk-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: calc(20px + var(--rpg-safe-top)) calc(28px + var(--rpg-safe-right))
+    calc(16px + var(--rpg-safe-bottom)) calc(28px + var(--rpg-safe-left));
+  background: var(--bl-color-background);
+}
+.rpgk-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.rpgk-panel__head h2 {
+  flex: 1;
+  font: 700 26px/1.2 var(--bl-font-display);
+}
+.rpgk-panel__head .bl-tabs {
+  flex: 1;
+}
+.rpgk .bl-tabs {
+  min-width: 0;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: calc(18px * var(--bl-text-scale, 1));
+}
+.rpgk .bl-tabs__tab {
+  flex: none;
+  min-height: 44px;
+  padding: 6px 16px;
+  border-radius: calc(var(--bl-radius) / 2);
+  opacity: 0.8;
+}
+.rpgk .bl-tabs__tab--active {
+  background: var(--bl-color-primary);
+  color: var(--bl-color-on-primary);
+  opacity: 1;
+}
+.rpgk-panel__money {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.rpgk .rpgk-panel__close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  font-size: 28px;
+  line-height: 1;
+  text-align: center;
+  border-radius: calc(var(--bl-radius) / 2);
+  background: var(--bl-color-surface);
+}
+.rpgk-panel__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.rpgk-panel__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 20px;
+  color: var(--bl-color-muted);
+  font-size: 16px;
+}
+.rpgk-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.rpgk-column {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* A list and what is said about the focused line */
+.rpgk-split {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 20px;
+}
+.rpgk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+.rpgk .rpgk-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 16px;
+  box-sizing: border-box;
+  background: var(--bl-color-surface);
+  border-radius: calc(var(--bl-radius) / 2);
+}
+.rpgk-row > :first-child {
+  min-width: 0;
+}
+.rpgk .rpgk-row--off {
+  color: var(--bl-color-muted);
+}
+.rpgk .rpgk-row--on {
+  box-shadow: inset 4px 0 0 var(--bl-color-primary);
+}
+.rpgk .rpgk-row--back {
+  min-height: 44px;
+  background: none;
+}
+.rpgk :is(.rpgk-row, .rpgk-chip, .rpgk-button, .rpgk-member)[data-bl-focused] {
+  background: var(--bl-color-primary);
+  color: var(--bl-color-on-primary);
+  outline: none;
+}
+.rpgk-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 18px 20px;
+  box-sizing: border-box;
+  background: var(--bl-color-surface);
+  border-radius: var(--bl-radius);
+}
+.rpgk-detail h3 {
+  font: 700 22px/1.2 var(--bl-font-display);
+}
+.rpgk-detail h4 {
+  font-size: 16px;
+  color: var(--bl-color-muted);
+}
+.rpgk-muted {
+  color: var(--bl-color-muted);
+}
+.rpgk-empty {
+  grid-column: 1 / -1;
+  place-self: center;
+  margin: auto;
+  color: var(--bl-color-muted);
+}
+.rpgk-note {
+  font-weight: 700;
+}
+.rpgk-note:empty {
+  display: none;
+}
+
+.rpgk .rpgk-button {
+  min-height: 44px;
+  padding: 8px 18px;
+  background: var(--bl-color-accent);
+  border-radius: calc(var(--bl-radius) / 2);
+}
+.rpgk-deal {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.rpgk .rpgk-deal .rpgk-button {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  align-items: center;
+}
+.rpgk .rpgk-deal__step {
+  width: 48px;
+  text-align: center;
+  font-size: 22px;
+  background: var(--bl-color-surface);
+  border-radius: calc(var(--bl-radius) / 2);
+}
+.rpgk-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rpgk-changes li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.rpgk-up {
+  color: var(--rpgk-hp);
+}
+.rpgk-down {
+  color: var(--rpgk-bad);
+}
+
+/* Members */
+.rpgk-members {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rpgk .rpgk-member {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+  background: var(--bl-color-surface);
+  border-radius: calc(var(--bl-radius) / 2);
+}
+.rpgk .rpgk-detail .rpgk-member {
+  background: var(--bl-color-accent);
+}
+.rpgk .rpgk-member--down {
+  opacity: 0.65;
+}
+.rpgk .rpgk-member--on {
+  box-shadow: inset 4px 0 0 var(--bl-color-primary);
+}
+.rpgk-member__name {
+  display: flex;
+  justify-content: space-between;
+}
+.rpgk-member__bar {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.rpgk .bl-gauge {
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 25%, transparent);
+}
+.rpgk-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rpgk-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 24px;
+}
+.rpgk-stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rpgk-stats dt {
+  color: var(--bl-color-muted);
+}
+.rpgk-skills {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rpgk-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.rpgk .rpgk-chip {
+  flex: none;
+  min-height: 44px;
+  padding: 6px 18px;
+  background: var(--bl-color-surface);
+  border-radius: calc(var(--bl-radius) / 2);
+}
+.rpgk .rpgk-chip--on {
+  box-shadow: inset 0 -3px 0 var(--bl-color-primary);
+}
+
+/* Journal */
+.rpgk-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rpgk-steps li {
+  display: flex;
+  gap: 10px;
+}
+.rpgk-steps li::before {
+  content: '○';
+}
+.rpgk-steps .rpgk-steps__done {
+  color: var(--bl-color-muted);
+}
+.rpgk-steps .rpgk-steps__done::before {
+  content: '●';
+}
+
+/* Save slots */
+.rpgk-slots {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  align-content: start;
+  gap: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+.rpgk-slots > .rpgk-note,
+.rpgk-slots > .rpgk-empty {
+  grid-column: 1 / -1;
+}
+.rpgk-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rpgk .rpgk-slot__row {
+  justify-content: flex-start;
+}
+.rpgk-slot__picture {
+  flex: none;
+  width: 96px;
+  height: 54px;
+  object-fit: cover;
+  background: var(--bl-color-accent);
+  border-radius: 6px;
+}
+.rpgk-slot__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rpgk-slot__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@container rpg-frame (width < 700px) {
+  .rpgk-panel {
+    gap: 10px;
+    padding: calc(12px + var(--rpg-safe-top)) calc(14px + var(--rpg-safe-right))
+      calc(12px + var(--rpg-safe-bottom)) calc(14px + var(--rpg-safe-left));
+  }
+  .rpgk-panel__head {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .rpgk-panel__head .bl-tabs {
+    order: 3;
+    flex: 1 0 100%;
+  }
+  .rpgk-panel__money {
+    margin-inline-end: auto;
+  }
+  .rpgk-panel__head h2 {
+    flex: none;
+    margin-inline-end: auto;
+  }
+  .rpgk-panel__head h2 ~ .rpgk-panel__money {
+    margin: 0;
+  }
+  .rpgk-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, auto);
+    gap: 10px;
+  }
+  .rpgk-detail {
+    max-height: 46cqh;
+    padding: 14px 16px;
+  }
+  .rpgk-panel__foot {
+    display: none;
+  }
+}

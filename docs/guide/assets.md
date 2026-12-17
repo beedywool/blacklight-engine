@@ -71,7 +71,7 @@ Files can also be loaded by hand: `await this.game.assets.load(['assets/levels/l
 | `game.assets.texture(path)`                                           | The Pixi `Texture` of a loaded image.                                |
 | `game.assets.getJson(path)`                                           | The parsed content of a loaded `.json` file.                         |
 | `game.assets.getText(path)`                                           | The content of a loaded `.txt`, `.ink` or `.csv` file.               |
-| `game.assets.url(path)`                                               | The URL of a file (`undefined` for images packed in an atlas).       |
+| `game.assets.url(path)`                                               | The URL of a file, for an `<img>` or a `fetch`.                      |
 | `game.assets.has(path)`, `isLoaded(path)`, `paths`                    | Manifest queries.                                                    |
 
 These read the cache synchronously. Reading a file that is not loaded throws an error that says to list it in `static assets` or to call `game.assets.load` first.
@@ -83,7 +83,7 @@ const waves = this.game.assets.getJson<Wave[]>(path!);
 
 ## Atlases in release builds
 
-`blacklight build` packs every PNG of the project up to 1024 × 1024 pixels into atlas pages of up to 4096 × 4096, with 2 pixels of extruded padding around each image so filtering never bleeds a neighbour in. The dev server serves files one by one. Game code does not change: keys, paths and `texture()` work the same, and grid sheets and Aseprite frames are cut from the atlas region. Larger PNGs and other image formats stay separate files.
+`blacklight build` packs every PNG of the project up to 1024 × 1024 pixels into atlas pages of up to 4096 × 4096, with 2 pixels of extruded padding around each image so filtering never bleeds a neighbour in. The dev server serves files one by one. Game code does not change: keys, paths and `texture()` work the same, and grid sheets and Aseprite frames are cut from the atlas region. Larger PNGs and other image formats stay separate files. A packed image also keeps a file of its own, which is downloaded only when a screen shows it in an `<img>`: a portrait, an icon.
 
 Other files get hashed names in `dist/assets/`, so a web server can cache them forever. URLs are relative, so the build runs from any path.
 

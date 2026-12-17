@@ -61,6 +61,21 @@ describe('scaffold', () => {
     expect(existsSync(join(dir, 'node_modules'))).toBe(false);
   });
 
+  it('installs what the rpg template needs from the release', () => {
+    const dir = scaffold({
+      dir: join(work, 'rpg'),
+      template: 'rpg',
+      templatesDir: resolve(import.meta.dirname, '../../../templates'),
+      engineVersion: '1.2.3',
+    });
+    const base = 'https://github.com/beedywool/blacklight-engine/releases/download/v1.2.3';
+    expect(manifest(dir).dependencies).toMatchObject({
+      '@blacklight/rpg': `${base}/blacklight-rpg-1.2.3.tgz`,
+      '@blacklight/lights': `${base}/blacklight-lights-1.2.3.tgz`,
+    });
+    expect(JSON.stringify(manifest(dir))).not.toContain('workspace:');
+  });
+
   it('takes the release folder from releaseUrl', () => {
     const dir = scaffold({
       dir: join(work, 'local'),

@@ -60,7 +60,7 @@ GitHub's Windows runners have no GPU, and their software rendering made the Wind
 
 ### e2e tests and benchmarks on Windows
 
-Prerequisites: Windows 10 or 11 with a GPU and its vendor driver, Node.js 24+, pnpm 12+, Git for Windows, and about 15 GB free on the system drive (the template tests install and package six games in `%TEMP%`). The tests start dev servers on ports 5190 to 5500; let Node.js through the firewall on private networks when Windows asks, and leave the machine alone while the benchmarks run.
+Prerequisites: Windows 10 or 11 with a GPU and its vendor driver, Node.js 24+, pnpm 12+, Git for Windows, and about 15 GB free on the system drive (the template tests install and package seven games in `%TEMP%`). The tests start dev servers on ports 5190 to 5500; let Node.js through the firewall on private networks when Windows asks, and leave the machine alone while the benchmarks run.
 
 ```sh
 pnpm install

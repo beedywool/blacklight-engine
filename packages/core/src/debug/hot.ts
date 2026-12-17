@@ -6,6 +6,7 @@ import { GameObject } from '../objects/game-object';
 import { stamp } from '../registry';
 import { Scene } from '../scene';
 import { applyFields, encodeFields } from '../serialize';
+import { adoptMaps, replayMaps } from './tilemaps';
 
 /** What the generated HMR code sends when a scene or object module changes. */
 export interface HotUpdate {
@@ -90,8 +91,11 @@ function addNewFields(instance: object, fresh: object, skip: ReadonlySet<string>
   }
 }
 
-/** Every scene that runs: the current one, overlays, and the scenes they host. */
-function liveScenes(game: Game): Scene<never>[] {
+/**
+ * Every scene that runs: the current one, overlays, and the scenes they host.
+ * @internal
+ */
+export function liveScenes(game: Game): Scene<never>[] {
   const out: Scene<never>[] = [];
   const visit = (scene: Scene<never> | undefined) => {
     if (!scene) return;
@@ -118,7 +122,7 @@ function sceneFields(scene: Scene<never>): string[] {
  * Applies a new version of a scene class. The running scene of that name is rebuilt: a new
  * instance runs `create()` with the same parameters, then gets the old scene's snapshot (objects,
  * cameras, random state) and its own fields (`score`, `this.player`), so the game continues where
- * it was with the new code. Overlays and hosted scenes of that class are patched in place.
+ * it was with the new code. Cells and objects edited in a map file are then applied. Overlays and hosted scenes of that class are patched in place.
  * When the new `create()` throws, the running scene keeps going with the new methods.
  *
  * @example
@@ -151,11 +155,15 @@ export async function hotReplaceScene(
   scene.stage.visible = false;
   game.world.addChildAt(scene.stage, Math.max(0, game.world.getChildIndex(old.stage)));
   try {
+    replayMaps(scene, old);
     await scene.start(old.params);
+    const adopt = adoptMaps(scene, old);
     const snapshot = old.snapshot();
     // Timers hold closures of the old instance; the new create() has scheduled its own.
     scene.restore({ ...snapshot, memory: undefined });
     applyFields(scene, encodeFields(old, sceneFields(old)), (id) => scene.byId(id));
+    // A saved .tilemap.json also lands here: the snapshot brought the old tiles back.
+    adopt();
   } catch (error) {
     scene.dispose();
     console.error(

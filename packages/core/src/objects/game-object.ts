@@ -8,6 +8,7 @@ import type { AnyBehavior, Behavior, BehaviorSpec } from '../behaviors/behavior'
 import type { CollisionSpec, Contact, MoveResult, Side } from '../collision/world';
 import {
   collide,
+  shapeBounds,
   toWorld,
   type HitboxSpec,
   type Transform,
@@ -66,7 +67,7 @@ export type SpawnProps<T> = {
 export type GameObjectClass<T extends GameObject = GameObject> = (new () => T) & typeof GameObject;
 
 const ENGINE_KEYS = Symbol('blacklight.engineKeys');
-const POSITION_KEYS = ['_lx', '_ly', 'prevX', 'prevY'];
+const POSITION_KEYS = ['_lx', '_ly', 'prevX', 'prevY', 'prevElevation'];
 // Symbol key: not a field of the game's data, so snapshots and Object.keys never see it.
 const LOGICAL_POSITION = Symbol('blacklight.position');
 
@@ -94,6 +95,8 @@ export class GameObject extends PixiContainer {
   static hitbox: HitboxSpec = 'none';
   /** Collision layer, mask and solidity. */
   static collision: CollisionSpec | undefined;
+  /** Feet of the class for depth sorting: initial {@link GameObject.sortOffset | sortOffset}. */
+  static sortOffset: number | undefined;
   /** Tags tested by `is()`. */
   static tags: string[] | undefined;
   /** Extra files to preload with the object, relative to its folder. */
@@ -119,6 +122,8 @@ export class GameObject extends PixiContainer {
   declare prevX: number;
   /** Position at the start of the current step, for display interpolation. */
   declare prevY: number;
+  /** Elevation at the start of the current step, for display interpolation. */
+  declare prevElevation: number;
 
   /** Unique id within the scene, stable across snapshots. */
   id = 0;
@@ -128,6 +133,18 @@ export class GameObject extends PixiContainer {
   readonly velocity = new Vector2();
   /** Local player number (1–8) whose input `this.input` reads. */
   player = 1;
+  /**
+   * Height above the ground in pixels: the object is drawn this much higher, while `x` / `y` stay
+   * the point of the ground under it (collisions, depth sorting and shadows use that point). Jumps
+   * in top-down games and raised cells of isometric maps use it.
+   */
+  elevation = 0;
+  /**
+   * Where the object's feet are for depth sorting (`static layerSort` of the scene), in pixels
+   * below its position, before scale. `undefined` uses the lowest edge of the hitbox in a `'y'`
+   * layer and the position itself in an `'iso'` layer. Starts from `static sortOffset`.
+   */
+  sortOffset: number | undefined;
   /** Tags tested by `is()`, starting from `static tags`; add or remove them at run time. */
   readonly tags = new Set<string>();
   /** Attached behaviors, in update order. Use `addBehavior` / `removeBehavior` to change them. */
@@ -150,6 +167,7 @@ export class GameObject extends PixiContainer {
     const type = this.constructor as typeof GameObject;
     this.hitbox = type.hitbox;
     this.collision = { ...type.collision };
+    this.sortOffset = type.sortOffset;
     for (const tag of type.tags ?? []) this.tags.add(tag);
     this.label = nameOf(type);
     this.markEngineKeys();
@@ -223,6 +241,7 @@ export class GameObject extends PixiContainer {
   teleport(x: number, y: number): void {
     this.x = this.prevX = x;
     this.y = this.prevY = y;
+    this.prevElevation = this.elevation;
   }
 
   /** Registry name of the object's class. */
@@ -338,10 +357,11 @@ export class GameObject extends PixiContainer {
 
   /**
    * Moves by (dx, dy) and stops at solid objects and tiles. `climb` lets the object walk up slopes
-   * (pixels up per pixel sideways).
+   * (pixels up per pixel sideways); `slide` lets it follow slanted walls both ways (pixels
+   * sideways per pixel moved), for top-down and isometric movement.
    */
-  move(dx: number, dy: number, climb = 0): MoveResult {
-    return this.scene.collisions.move(this, dx, dy, climb);
+  move(dx: number, dy: number, climb = 0, slide = 0): MoveResult {
+    return this.scene.collisions.move(this, dx, dy, climb, slide);
   }
 
   /** Objects this object currently overlaps. */
@@ -401,6 +421,16 @@ export class GameObject extends PixiContainer {
     return local && toWorld(local, this.sceneTransform());
   }
 
+  /** @internal Scene y this object is ordered by in a sorted layer. */
+  sortDepth(sort: 'y' | 'iso'): number {
+    if (this.sortOffset !== undefined) return this.y + this.sortOffset * Math.abs(this.scale.y);
+    if (sort === 'iso') return this.y;
+    const shape = this.worldShape();
+    if (!shape) return this.y;
+    const bounds = shapeBounds(shape);
+    return bounds.y + bounds.height;
+  }
+
   /** Hitbox in effect now; sprites override it with per-frame hitboxes. */
   protected currentHitbox(): HitboxSpec {
     return this.hitbox;
@@ -424,6 +454,9 @@ export class GameObject extends PixiContainer {
     this.timers.advance(dt * 1000);
   }
 
+  /** @internal Called after collision detection, with this step's contacts. */
+  afterContacts(): void {}
+
   /** @internal Engine subclasses advance their own state here (animations). */
   protected stepInternal(_dt: number): void {}
 
@@ -433,6 +466,8 @@ export class GameObject extends PixiContainer {
     const py = this.prevY ?? this.y;
     let x = px + (this.x - px) * alpha;
     let y = py + (this.y - py) * alpha;
+    const from = this.prevElevation ?? this.elevation;
+    if (from !== 0 || this.elevation !== 0) y -= from + (this.elevation - from) * alpha;
     if (round) {
       x = Math.round(x);
       y = Math.round(y);

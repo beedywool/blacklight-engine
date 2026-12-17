@@ -159,7 +159,7 @@ export default class Level extends Scene {
 }
 ```
 
-`spawn(Type, { layer: 'effects' })` picks the layer; without `layer` the object goes to `'main'` when the list contains it, else to the first layer of the list (`scene.defaultLayer`). `'hud'` is always available: objects in it are drawn in screen space, above the world, and ignore the camera. Inside a layer, `zIndex` orders objects. An unknown layer name throws with the closest names.
+`spawn(Type, { layer: 'effects' })` picks the layer; without `layer` the object goes to `'main'` when the list contains it, else to the first layer of the list (`scene.defaultLayer`). `'hud'` is always available: objects in it are drawn in screen space, above the world, and ignore the camera. Inside a layer, `zIndex` orders objects; a layer can also be drawn [by depth](./scenes#depth-sorting). An unknown layer name throws with the closest names.
 
 ## Built-in objects
 
@@ -271,7 +271,7 @@ Particles are children of the emitter: moving the emitter moves the particles al
 
 ### TilemapLayer
 
-A grid of tiles from one tileset image. Tiles are drawn in cached 16×16 chunks; solid tiles block `move()`, behaviors and raycasts.
+A grid of tiles from one or several tileset images: one tile layer of a map. [Tilemaps](./tilemaps) covers whole maps, with several layers and objects, and [Isometric maps](./isometric) the other projections. Tiles are drawn in cached 16×16 chunks; solid tiles block `move()`, behaviors and raycasts.
 
 ```ts
 import level from './level-1.tilemap.json';
@@ -326,6 +326,6 @@ this.spawn(TilemapLayer, { map: data });
 
 - Only `x` and `y` are interpolated between steps; rotation, scale and alpha change once per step.
 - Particles move with their emitter.
-- `TilemapLayer` uses one tileset per layer. `fromTiled` reads the first tileset of the map, ignores flipped and rotated tile flags, and does not import object layers.
+- `fromTiled` reads one tile layer and the first tileset of the map, ignores flipped and rotated tile flags, and does not import object layers; [`importTiled`](./tilemaps#tiled) does.
 - Without any `solid` property in Tiled, `fromTiled` marks no tile solid: set `solid: true` on the returned data to make every tile solid.
-- `cellAt` ignores the layer's rotation.
+- The cell methods of `TilemapLayer` ignore its rotation.

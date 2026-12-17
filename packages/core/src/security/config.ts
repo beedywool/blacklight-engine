@@ -28,6 +28,12 @@ export interface CspSources {
   media?: string[];
   /** `font-src`. */
   font?: string[];
+  /**
+   * `frame-src`: sites shown inside the game in an `<iframe>`, e.g. `['https://shop.example.com']`.
+   * HTTPS only, except `http://localhost` for a copy on your machine. The site must also allow it: its own `frame-ancestors` (or `X-Frame-Options`)
+   * decides who may embed it.
+   */
+  frame?: string[];
 }
 
 /**
@@ -98,6 +104,11 @@ export const DEFAULT_OBFUSCATION: ObfuscationLevel = 'low';
 
 const MEASURES = ['devtools', 'fuses', 'bytecode', 'debugger', 'webview'] as const;
 
+// HTTPS, or a server on this machine during development. A whole scheme (`https:`) or `*` would let
+// any page be shown as a part of the game.
+const FRAME_SOURCE =
+  /^(https:\/\/(\*\.)?[\w-]+(\.[\w-]+)+|https?:\/\/(localhost|127\.0\.0\.1))(:\d+)?(\/\S*)?$/;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -153,17 +164,23 @@ export function validateSecurityConfig(security: unknown): string[] {
   }
   if (csp !== undefined && typeof csp !== 'boolean') {
     if (!isRecord(csp)) {
-      issues.push('`security.csp` must be a boolean or `{ connect?, img?, media?, font? }`');
+      issues.push(
+        '`security.csp` must be a boolean or `{ connect?, img?, media?, font?, frame? }`',
+      );
     } else {
       for (const [key, list] of Object.entries(csp)) {
-        if (!['connect', 'img', 'media', 'font'].includes(key)) {
-          issues.push(`\`security.csp.${key}\` is unknown; use connect, img, media or font`);
+        if (!['connect', 'img', 'media', 'font', 'frame'].includes(key)) {
+          issues.push(`\`security.csp.${key}\` is unknown; use connect, img, media, font or frame`);
         } else if (
           !Array.isArray(list) ||
           list.some((s) => typeof s !== 'string' || /[;,\s]/.test(s) || s.includes("'unsafe"))
         ) {
           issues.push(
             `\`security.csp.${key}\` must list sources such as "https://api.example.com" (no spaces, semicolons or 'unsafe-…')`,
+          );
+        } else if (key === 'frame' && list.some((s: string) => !FRAME_SOURCE.test(s))) {
+          issues.push(
+            '`security.csp.frame` must list the HTTPS sites to embed, each with its host, e.g. "https://shop.example.com"',
           );
         }
       }
@@ -248,7 +265,8 @@ function withModuleSources(csp: SecurityConfig['csp'], modules: unknown): CspSou
 
 /**
  * The Content Security Policy of release builds: scripts only from the game itself (WebAssembly
- * allowed, `eval` and inline scripts refused), no plugins, no framing of other origins.
+ * allowed, `eval` and inline scripts refused), no plugins, no frames of other origins unless `frame`
+ * lists them.
  *
  * `style-src 'unsafe-inline'` stays: Vue and the engine set element styles at runtime, which is not
  * script execution.
@@ -271,6 +289,8 @@ export function contentSecurityPolicy(sources: CspSources = {}): string {
     `media-src ${list(["'self'", 'data:', 'blob:'], sources.media)}`,
     `font-src ${list(["'self'", 'data:'], sources.font)}`,
     `connect-src ${list(["'self'", 'data:', 'blob:'], sources.connect)}`,
+    // Left out when unused: `default-src` then allows the game's own pages only.
+    ...(sources.frame?.length ? [`frame-src ${list(["'self'"], sources.frame)}`] : []),
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",

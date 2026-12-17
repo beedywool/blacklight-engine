@@ -3,6 +3,7 @@ import { cac } from 'cac';
 import pkg from '../package.json' with { type: 'json' };
 import { registerCoreCommands } from './commands/core';
 import { registerDesktopCommands } from './commands/desktop';
+import { registerI18nCommand } from './commands/i18n';
 import { registerRegistryCommands } from './commands/registry';
 import { registerToolCommands } from './commands/tools';
 import { registerUpgradeCommand } from './commands/upgrade';
@@ -14,6 +15,7 @@ registerCoreCommands(cli);
 registerDesktopCommands(cli);
 registerRegistryCommands(cli);
 registerToolCommands(cli);
+registerI18nCommand(cli);
 registerUpgradeCommand(cli);
 
 cli.help();

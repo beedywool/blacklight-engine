@@ -15,6 +15,7 @@ import { FixedStep } from './loop';
 import type { GameObject, GameObjectClass } from './objects/game-object';
 import { Random } from './random';
 import type { SceneName } from './register';
+import { registerRenderPipes } from './render-pipes';
 import { nameOf, stamp, type ObjectRegistry } from './registry';
 import { Scene } from './scene';
 import type { SceneClass, SceneLoader } from './scenes';
@@ -23,6 +24,7 @@ import { SaveManager } from './save/manager';
 import { resolveSecurity, type TamperEvent } from './security/config';
 import { SecurityRuntime } from './security/runtime';
 import { Settings } from './settings';
+import { GameState } from './state';
 import { ModuleHost, type GameModules, type ModuleList } from './modules/index';
 import type { ModuleReport } from './modules/host';
 import { didYouMean } from './suggest';
@@ -304,6 +306,11 @@ export class Game {
   readonly release: boolean;
   /** Save slots and the current save data. */
   readonly save: SaveManager;
+  /**
+   * What happened in the game so far: switches, counters and variables, saved with the save data
+   * and part of scene snapshots.
+   */
+  readonly state: GameState;
   /** Release-build hardening (protected values, debugger detection, tamper reaction). */
   readonly security: SecurityRuntime;
 
@@ -344,6 +351,8 @@ export class Game {
     this.time = { step: 0, now: 0, dt: 1 / config.tickRate, scale: 1 };
     this.release = options.release ?? false;
     this.save = new SaveManager(this);
+    this.state = new GameState(this.save);
+    this.save.onReplaced = () => this.state.refresh();
     this.security = new SecurityRuntime(
       this,
       resolveSecurity(config.security, this.release, config.modules),
@@ -366,6 +375,7 @@ export class Game {
   async start(): Promise<void> {
     const { resolution } = this.config;
     if (resolution.pixelArt) TextureStyle.defaultOptions.scaleMode = 'nearest';
+    registerRenderPipes();
     await this.app.init({
       background: '#000000',
       antialias: !resolution.pixelArt,
@@ -693,8 +703,9 @@ export class Game {
     const type =
       (sceneName && this.sceneClasses.get(sceneName)?.get(name)) || this.classes.get(name);
     if (!type) {
+      // Not the remembered engine classes: a release minifies their names.
       const known = [
-        ...this.classes.keys(),
+        ...Object.keys(this.registry.global),
         ...(sceneName ? (this.sceneClasses.get(sceneName)?.keys() ?? []) : []),
       ];
       throw new Error(

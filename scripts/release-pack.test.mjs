@@ -8,11 +8,14 @@ describe('release-pack', () => {
     const names = publishedPackages().map((dir) => dir.split(/[\\/]/).slice(-2).join('/'));
     expect(names).toContain('packages/core');
     expect(names).toContain('packages/create');
+    // The rpg template installs these two.
+    expect(names).toContain('packages/rpg');
+    expect(names).toContain('packages/lights');
     expect(names).toContain('modules/accounts-oidc');
     expect(names).toContain('servers/relay');
     expect(names).not.toContain('packages/vscode');
     expect(names).not.toContain('servers/reference');
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(20);
   });
 
   it('names assets like pnpm pack, under the GitHub release of the tag', () => {

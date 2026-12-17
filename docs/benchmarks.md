@@ -163,6 +163,51 @@ The peak is 59 % of the limit. The median session's peak was 173.4 MB, then 173.
 
 Limits: the emulator draws through the host GPU, so textures and other GPU memory are not in its PSS (`Graphics: 0`); on a phone they are, and they add to the total. The A54 figure with the `Graphics` line, and the iPhone 12 (whose web content process WebKit accounts for separately), are measured by hand (`MANUAL_TESTS.md`, "Reference phones"). The session plays one mini-game for 25 s with four players; the other five mini-games and eight players are not part of the measure. For comparison, the NF-01 fixture (300 sprites at 2.625× in a 1920×1080 extended stage) takes 230 MB on the same emulator.
 
+## 2D lights and shadows (LGT)
+
+`e2e/fixtures/lights`, scene `bench`: a 640 by 360 view on a 1920×1080 canvas, over a 400 by 200 solid tile map with a pillar every 8 cells, 60 moving boxes that all cast shadows, and lights of 90 to 150 pixels that all move and are all in view. Quality `high`. Each figure is the median of 120 frames run back to back; a frame ends when one of its pixels can be read, so it includes the GPU. "JavaScript" is the part before that wait, game step included.
+
+```sh
+BLACKLIGHT_LIGHTS_BENCH=1 pnpm exec playwright test lights -g benchmark
+```
+
+Headless desktop Chromium 2026-12-16, laptop with an Intel Core i7-1365U and its integrated graphics (ANGLE on OpenGL, Mesa), Linux. Lowest and highest of 3 runs:
+
+| Scene                      | Shadow edges | Frame           | JavaScript      |
+| -------------------------- | ------------ | --------------- | --------------- |
+| Lighting off               |              | 5.7 to 7.9 ms   | 1.8 to 2.0 ms   |
+| Smooth, ambient only       | 0            | 6.8 to 12.3 ms  | 1.9 to 3.3 ms   |
+| Smooth, 8 lights           | 261          | 9.7 to 12.4 ms  | 2.7 to 3.3 ms   |
+| Smooth, 24 lights          | 611          | 11.2 to 16.5 ms | 3.6 to 5.8 ms   |
+| Smooth, 64 lights          | 1983         | 10.3 to 22.1 ms | 4.2 to 9.8 ms   |
+| Smooth, 64 without shadows | 0            | 7.5 to 12.6 ms  | 2.0 to 2.8 ms   |
+| Pixel, 24 lights           | 661          | 11.5 to 17.6 ms | 5.3 to 8.5 ms   |
+| Pixel, 64 lights           | 1836         | 20.3 to 23.9 ms | 12.7 to 15.2 ms |
+
+The machine was busy with other builds and tests during all three runs (load average 19 to 27 on a 12-thread CPU), so the figures are high and spread widely; they show what is expensive, not the best this laptop does. 24 lights with shadows fit in a 16.7 ms frame here. 64 do not always, and in the pixel look they never did: its shadows are computed on the CPU. The check is not part of CI and has no baseline. Nothing has been measured on a phone.
+
+## Water and fluid
+
+`e2e/fixtures/water`, scene `bench`, release build at 1280×720: the [water surface](./guide/water) across the whole screen with a splash every half second, the same with 50 floating Rapier crates, and the particle fluid in a basin, poured from the top and drained at the bottom so that it keeps moving. "Step" is one fixed step of the scene without drawing. "Frame" is a step with Pixi's render on the main thread; the GPU's own time is not in it. Both are medians of 20 bursts of 20, run after the 4 s during which the fps are counted.
+
+```sh
+BLACKLIGHT_WATER_BENCH=1 pnpm exec playwright test bench-water --project chromium
+```
+
+Headless desktop Chromium 2026-12-16, laptop with an Intel Core i7-1365U and its integrated graphics (ANGLE on Vulkan, Mesa), Linux. Of 3 runs, the one with the shortest step; fps is the best of the 3, and headless Chromium shows 60 at most:
+
+| Scene                          | Step    | Frame   | fps  | 1 % low |
+| ------------------------------ | ------- | ------- | ---- | ------- |
+| Empty                          | 0.02 ms | 0.11 ms | 60   | 59.5    |
+| Surface, 161 springs           | 0.05 ms | 0.77 ms | 60   | 30      |
+| Surface and 50 floating bodies | 2.45 ms | 2.83 ms | 59.8 | 44.8    |
+| Fluid, 300 particles           | 0.96 ms | 1.52 ms | 60   | 44.8    |
+| Fluid, 600 particles           | 2.04 ms | 1.79 ms | 59.8 | 44.8    |
+| Fluid, 600 particles, `simple` | 1.18 ms | 1.52 ms | 60   | 44.8    |
+| Fluid, 2000 particles          | 4.47 ms | 5.06 ms | 59.8 | 44.8    |
+
+The machine was busy with other builds and tests (load average 23 on 12 threads), which explains the 1 % lows and the noise: the two drawings of 600 particles run the same simulation, so the gap between their steps is the disturbance, not the drawing. Read the table for orders of magnitude. A surface costs next to nothing, bodies and particles cost CPU in proportion to their number, and 2000 particles take about a third of a 16.7 ms frame here. Nothing has been measured on a phone or with software rendering; a phone's CPU is slower, so start from 300 particles there and measure (`MANUAL_TESTS.md`, "WTR-05"). The check has no baseline and is not part of CI.
+
 ## CI runners
 
 The full tier of CI (`.github/workflows/ci.yml`, nightly and on demand) runs the same specs with `BLACKLIGHT_BENCH_LIMITS_ONLY=1`: they check the spec's absolute limits and record the results as the artifacts `bench-results-<os>` and `bench-results-android`, without comparing them with a baseline. Shared runners vary by more than the 10 % the comparison detects, so that gate runs locally (`DECISIONS.md` 2026-11-02, a deviation from SPEC §11.1). None of these machines has a real GPU: GitHub's Linux runner and its Android emulator draw with SwiftShader on the CPU, and the macOS runner is a virtual machine whose "Apple Paravirtual device" shares the host's GPU. The 60 fps limit of NF-01 is therefore checked only where `isHardwareGpu` (`scripts/bench.mjs`) finds a real GPU, which is none of them; the numbers below show the runners, not the engine on a player's machine.

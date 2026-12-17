@@ -118,6 +118,8 @@ The site loads no third-party resource (the fonts are bundled, the search index 
 default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src 'self' blob:; frame-ancestors 'self'
 ```
 
+The live examples run in `/runner/`, whose page carries its own policy in a `<meta>` tag and loads the compiled example from a `blob:` URL. Browsers apply both policies, so do not send this header for `/runner/`, or add `blob:` to its `script-src` there.
+
 A playground example that connects to a relay or a reference server needs that server's origin (`wss://relay.example.com`, `https://api.example.com`) added to `connect-src`.
 
 ## Updating

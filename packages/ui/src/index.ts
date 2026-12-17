@@ -76,6 +76,7 @@ export {
   type Messages,
   type PluralForms,
 } from './i18n';
+export { LocalizedText } from './localized-text';
 export { BUILTIN_MESSAGES } from './messages';
 export {
   colorValue,

@@ -59,4 +59,4 @@ The same game code runs on every target. The platform layer under it changes: th
 ## Limits
 
 - One scene is current at a time; overlays and hosted scenes are drawn with it but are separate scenes with their own objects.
-- Live examples on these pages run TypeScript without type-checking it in the browser, and cannot load `@blacklight/three`, `@blacklight/physics`, `@blacklight/net` or modules. 3D, physics, networking and modules are shown with code on their own pages.
+- Live examples on these pages run TypeScript without type-checking it in the browser, and cannot load `@blacklight/three`, `@blacklight/net` or modules. 3D, networking and modules are shown with code on their own pages.

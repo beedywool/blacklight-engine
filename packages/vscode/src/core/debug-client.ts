@@ -163,6 +163,9 @@ export class DebugClient {
     if (payload.type !== 'custom' || payload.event !== DEBUG_EVENT || !payload.data) return;
     const message = payload.data;
     if (message.kind === 'response' && message.id) {
+      // A game that started before this connection: its answer is the first sign of it.
+      if (message.client && !this.games.has(message.client))
+        this.games.set(message.client, { client: message.client });
       const pending = this.pending.get(message.id);
       if (!pending) return;
       this.pending.delete(message.id);

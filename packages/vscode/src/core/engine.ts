@@ -17,3 +17,5 @@ export {
   type Sheet,
 } from '../../../core/src/anim/sheets';
 export { DEFAULT_ACTIONS, parseBinding } from '../../../core/src/input/bindings';
+export { TileGrid, type Projection } from '../../../core/src/objects/tile-grid';
+export { convexParts } from '../../../core/src/collision/polygon';

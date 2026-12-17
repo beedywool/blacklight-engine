@@ -1,0 +1,171 @@
+{
+  "title": {
+    "name": "Where the Wind Sleeps",
+    "new": "New game",
+    "continue": "Continue",
+    "language": "Language",
+    "sound": "Sound",
+    "on": "On",
+    "off": "Off"
+  },
+  "maps": {
+    "thistledown": "Thistledown",
+    "cairnmouth": "Cairnmouth",
+    "hollow": "Whistling Hollow",
+    "throat": "The Throat"
+  },
+  "speakers": {
+    "ilka": "Ilka",
+    "osk": "Osk",
+    "nim": "Nim",
+    "haskel": "Haskel",
+    "jory": "Jory",
+    "pim": "Pim",
+    "abel": "Abel",
+    "sela": "Sela",
+    "berrin": "Berrin",
+    "hush": "The Hush"
+  },
+  "signs": {
+    "home": "Ilka, kite mender. Back when there is wind.",
+    "shop": "Jory's stall. Knock loudly.",
+    "road": "East: Cairnmouth and its quarry.",
+    "dark": "Pitch dark, and not a breath of air. Nobody goes in there alone.",
+    "hollow": "Whistling Hollow. The people of Cairnmouth are not answerable for lost hats.",
+    "herbs": "Sela's herbs, dried and fresh.",
+    "quarry": "Closed. The dust no longer blows away.",
+    "throat": "The wind rushes up from below. It knows its way now."
+  },
+  "intro": {
+    "1": "For nine days, no wind has crossed the valley.",
+    "2": "The mill has stopped, the washing does not dry, and not one kite has left the ground.",
+    "3": "Nine days without a customer. Haskel must know something. She will be by her mill."
+  },
+  "haskel": {
+    "1": "Ilka! Listen. Do you hear it? No. That is the trouble.",
+    "2": "The wind of this valley is born in a cave, behind Cairnmouth. Something in there has put it to sleep. Will you go and see?",
+    "yes": "I will go.",
+    "no": "Not yet.",
+    "refused": "Then I will sit here and listen to nothing.",
+    "gift": "Follow the road east and ask for Osk, the quarryman. He knows the rock. And take these.",
+    "waiting": "Osk lives in Cairnmouth, at the end of the road east.",
+    "back": "Ilka! The sails! Did you see the sails?",
+    "told": "It was not stolen, Haskel. Something down there only wanted to sleep, and the wind kept it awake. We found it a quieter corner.",
+    "end": "This was my mother's. It hums when the weather turns. Wear it.",
+    "after": "Flour by the evening. Come back for bread."
+  },
+  "jory": {
+    "hello": "Straw hats! No? Then something for the road."
+  },
+  "pim": {
+    "hello": "I threw my kite up and it just fell down. Nine times!",
+    "after": "Look up! Higher! Higher!"
+  },
+  "abel": {
+    "hello": "I keep watch on the road. Nothing moves. Not even the grass.",
+    "after": "My hat blew off twice today. Wonderful."
+  },
+  "sela": {
+    "hello": "Mint clears the head. In that cave you will want a clear head."
+  },
+  "berrin": {
+    "hello": "We stopped digging. The dust hangs where you leave it, and some of it has started to look back.",
+    "after": "Breathe in. No dust! We open again tomorrow."
+  },
+  "osk": {
+    "busy": "Not now. I am listening to the rock.",
+    "1": "Haskel sent you? Then she has noticed too.",
+    "2": "She says you know the cave.",
+    "3": "Every stone. But it has gone quiet in there, and I do not like going into quiet places alone. Let us go."
+  },
+  "pack": {
+    "before": "The dust in the passage stirs. It has eyes.",
+    "lost": "You come to your senses at the mouth of the cave.",
+    "fled": "You do not stop before the mouth of the cave."
+  },
+  "nim": {
+    "1": "Is that light? People! I look after the lamps down here. Mine is the only one still burning.",
+    "2": "And you stayed, all alone?",
+    "3": "Somebody has to. It sleeps down there, behind the last lamp. I can show it to you. It does not like light."
+  },
+  "throat": {
+    "dark": "Beyond this point the dark swallows the lantern. Someone here must know the way.",
+    "go": "Go down",
+    "wait": "Not yet"
+  },
+  "hush": {
+    "1": "Shhh. So loud. Feet, breath, wind. Always wind.",
+    "2": "The valley cannot live without it!",
+    "3": "Tired. Only wanted… quiet.",
+    "4": "There is a chamber behind the quarry where no wind ever goes. Come. I will mend you a curtain.",
+    "5": "Far below, something very old turns over. And the cave breathes in.",
+    "lost": "Silence. Then, far away, the light of a lamp."
+  },
+  "outro": "The valley has its wind again. Thank you for playing. The road stays open: walk on as long as you like.",
+  "rpg": {
+    "actors": {
+      "ilka": { "name": "Ilka" },
+      "osk": { "name": "Osk" },
+      "nim": { "name": "Nim" }
+    },
+    "enemies": {
+      "dustling": { "name": "Dustling" },
+      "pebbleback": { "name": "Pebbleback" },
+      "hush": { "name": "The Hush" }
+    },
+    "elements": {
+      "wind": { "name": "Wind" },
+      "stone": { "name": "Stone" },
+      "light": { "name": "Light" }
+    },
+    "statuses": {
+      "hushed": { "name": "Hushed", "description": "Cannot use skills." }
+    },
+    "skills": {
+      "gust": { "name": "Gust", "description": "A blow of wind on one enemy." },
+      "gale": { "name": "Gale", "description": "Wind on every enemy around." },
+      "hammerfall": { "name": "Hammerfall", "description": "Heavy as rock, and sometimes misses." },
+      "flare": { "name": "Flare", "description": "The lantern wide open, in one enemy's eyes." },
+      "kindle": { "name": "Kindle", "description": "Warmth that heals one ally." },
+      "shush": { "name": "Shush", "description": "A finger on the lips. May take away skills." }
+    },
+    "items": {
+      "tonic": { "name": "Tonic", "description": "Bitter. Gives back 30 HP." },
+      "mint": { "name": "Fresh mint", "description": "Gives back 12 MP." },
+      "feather": {
+        "name": "Goose feather",
+        "description": "Tickles a fallen ally back to their feet."
+      },
+      "ribbon-staff": {
+        "name": "Ribbon staff",
+        "description": "The ribbons show where the wind would be."
+      },
+      "quilted-coat": { "name": "Quilted coat", "description": "Sewn from old kites." },
+      "river-ring": { "name": "River ring", "description": "A pebble with a hole, worn smooth." },
+      "wind-charm": { "name": "Wind charm", "description": "It hums when the weather turns." }
+    },
+    "slots": { "weapon": "Weapon", "body": "Clothes", "charm": "Charm" },
+    "terrains": {
+      "floor": { "name": "Bare rock" },
+      "moss": { "name": "Warm moss" },
+      "rubble": { "name": "Rubble" },
+      "draft": { "name": "Cold draft" },
+      "pillar": { "name": "Pillar" }
+    },
+    "shops": {
+      "stall": { "name": "Jory's stall" },
+      "herbs": { "name": "Sela's herbs" }
+    },
+    "quests": {
+      "still-air": {
+        "name": "Still air",
+        "description": "The wind of the valley is born in a cave behind Cairnmouth. Something has put it to sleep.",
+        "steps": {
+          "quarry": "Follow the road east and find Osk in Cairnmouth.",
+          "hollow": "Go down into Whistling Hollow and find what keeps the wind asleep.",
+          "return": "Tell Haskel that the wind is back."
+        }
+      }
+    }
+  }
+}

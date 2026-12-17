@@ -102,7 +102,8 @@ class CollisionWorld
   capture(): CollisionState
   contactsOf(object: GameObject): ReadonlyMap<GameObject, Penetration>
   layerBit(name: string): number
-  move(object: GameObject, dx: number, dy: number, climb?: number): MoveResult
+  move(object: GameObject, dx: number, dy: number, climb?: number, slide?: number): MoveResult
+  occupied(object: GameObject, shape: WorldShape): boolean
   query(shape: WorldShape, filter?: (object: GameObject) => boolean): GameObject[]
   raycast(from: Point, to: Point, filter?: (object: GameObject) => boolean): RaycastHit | undefined
   remove(object: GameObject): void
@@ -132,6 +133,7 @@ class EightDirections extends Behavior<DirectionsOptions>
   protected readonly fourWay: boolean
   readonly name: string
   readonly ownsMovement: true
+  swimming: boolean
   update(object: GameObject, dt: number): void
 class EventBus<Events extends object = EventMap>
   constructor()
@@ -188,6 +190,7 @@ class Game
   readonly security: SecurityRuntime
   readonly settings: Settings
   readonly sheets: SheetCache
+  readonly state: GameState
   textResolution: number
   readonly time: GameTime
   readonly transitions: Map<string, Transition>
@@ -216,6 +219,7 @@ class GameObject extends Container
   static collision: CollisionSpec | undefined
   collision: CollisionSpec
   readonly disposables: Disposables
+  elevation: number
   game: Game
   static hitbox: HitboxSpec
   hitbox: HitboxSpec
@@ -223,10 +227,13 @@ class GameObject extends Container
   static objectName: string | undefined
   static objectPath: string | undefined
   player: number
+  prevElevation: number
   prevX: number
   prevY: number
   scene: Scene<never>
   static serialize: string[] | undefined
+  static sortOffset: number | undefined
+  sortOffset: number | undefined
   static tags: string[] | undefined
   readonly tags: Set<string>
   readonly timers: Timers
@@ -249,7 +256,7 @@ class GameObject extends Container
   isAncestorOf(other: Container): boolean
   listen<E extends object, K extends string | number | symbol>(bus: EventBus<E>, name: K, listener: (payload: E[K]) => void): Unsubscribe
   protected markEngineKeys(): void
-  move(dx: number, dy: number, climb?: number): MoveResult
+  move(dx: number, dy: number, climb?: number, slide?: number): MoveResult
   onCollide?(other: GameObject, contact: Contact): void
   onCollideEnd?(other: GameObject): void
   onDestroy?(): void
@@ -264,18 +271,35 @@ class GameObject extends Container
   tween(to: Record<string, number>, options?: TweenOptions): Tween
   update(): void
   worldShape(): WorldShape | undefined
+class GameState<Values extends object = GameStateValues>
+  constructor(host: StateHost | GameState<object>, prefix?: string)
+  get events(): EventBus<StateEvents<AnyStateValues>>
+  add(key: CounterKey<Values>, amount?: number): number
+  define(defaults: Partial<Values>): void
+  delete(key: keyof Values & string): void
+  entries(): Partial<Values>
+  get<K extends string>(key: K): Values[K] | undefined; get<K extends string>(key: K, fallback: Values[K]): Values[K]
+  has(key: keyof Values & string): boolean
+  is(key: SwitchKey<Values>): boolean
+  scope<V extends object = AnyStateValues>(prefix: string): GameState<V>
+  set<K extends string>(key: K, value: Values[K]): void
+  toggle(key: SwitchKey<Values>): boolean
+  watch<K extends string>(key: K, listener: (value: Values[K] | undefined, change: StateChange<Values>) => void): Unsubscribe
 class Graphics extends GameObject
   constructor()
   readonly draw: Graphics
   static hitbox: HitboxSpec
 class GridMovement extends Behavior<GridOptions>
+  facing: Facing
   readonly name: "gridMovement"
   readonly ownsMovement: true
   path: Cell[]
   get cell(): Cell
+  get map(): TilemapLayer | undefined
   get moving(): boolean
   isBlocked(column: number, row: number): boolean
   moveTo(column: number, row: number): boolean
+  place(column: number, row: number): void
   update(object: GameObject, dt: number): void
 class InputManager
   constructor(config?: InputConfig, settings?: InputSettings, getGamepads?: () => (Gamepad | null)[])
@@ -315,6 +339,22 @@ class InputManager
   uiPlayer(n?: number): PlayerInput
   value(action: string): number
   vector(left: string, right: string, up: string, down: string): Vector2
+class Interactable extends Behavior<InteractableOptions>
+  readonly name: "interactable"
+  interact(by: GameObject): void
+class Interactor extends Behavior<InteractorOptions>
+  readonly name: "interactor"
+  target: GameObject | undefined
+  get direction(): Point
+  detach(object: GameObject): void
+  update(object: GameObject): void
+class MapTile extends GameObject
+  constructor()
+  size: { height: number; width: number } | undefined
+  tile: number
+  tileset: Tileset | undefined
+  create(): void
+  onRestore(): void
 class ModuleError extends Error
   constructor(message: string)
 class Network
@@ -366,6 +406,7 @@ class Platformer extends Behavior<PlatformerOptions>
   readonly ownsMovement: true
   platform: GameObject | undefined
   state: PlatformerState
+  swimming: boolean
   jump(strength?: number): void
   update(object: GameObject, dt: number): void
 class PlayerInput
@@ -442,13 +483,14 @@ abstract class Scene<P = void>
   readonly cameras: Camera[]
   readonly collisions: CollisionWorld
   readonly disposables: Disposables
-  readonly events: EventBus<EventMap>
+  readonly events: EventBus<SceneEvents>
   game: Game
   host: Scene<never> | undefined
   readonly hosted: Scene<never>[]
   hostRect: Rect | undefined
   readonly hud: Container<ContainerChild>
   static layers: string[]
+  static layerSort: Record<string, LayerSort> | undefined
   name: string
   random: Random
   static size: { height: number; width: number } | undefined
@@ -487,9 +529,9 @@ abstract class Scene<P = void>
   refreshTextResolution(): void
   removeCamera(camera: Camera): void
   render(_alpha: number): void
-  restore(snapshot: SceneSnapshot): void
+  restore(snapshot: SceneSnapshot, options?: { state?: boolean }): void
   snapshot(): SceneSnapshot
-  spawn<T extends GameObject>(Type: GameObjectClass<T> | () => T, props?: SpawnProps<T>): T; spawn(Type: string, props?: { alive?: boolean; readonly behaviors?: AnyBehavior[]; collision?: CollisionSpec; contacts?: GameObject[]; readonly disposables?: Disposables; engineKeys?: ReadonlySet<string>; game?: Game; hitbox?: HitboxSpec; id?: number; input?: PlayerInput; objectName?: string; onCollide?: (other: GameObject, contact: Contact) => void; onCollideEnd?: (other: GameObject) => void; onDestroy?: () => void; onLeave?: (side: Side) => void; onRestore?: () => void; player?: number; prevX?: number; prevY?: number; scene?: Scene<never>; readonly tags?: Set<string>; readonly timers?: Timers; readonly velocity?: { x: number; y: number }; x?: number; y?: number } & { layer?: string; position?: { x: number; y: number }; scale?: number | { x: number; y: number } } & Record<string, unknown>): GameObject
+  spawn<T extends GameObject>(Type: GameObjectClass<T> | () => T, props?: SpawnProps<T>): T; spawn(Type: string, props?: { alive?: boolean; readonly behaviors?: AnyBehavior[]; collision?: CollisionSpec; contacts?: GameObject[]; readonly disposables?: Disposables; elevation?: number; engineKeys?: ReadonlySet<string>; game?: Game; hitbox?: HitboxSpec; id?: number; input?: PlayerInput; objectName?: string; onCollide?: (other: GameObject, contact: Contact) => void; onCollideEnd?: (other: GameObject) => void; onDestroy?: () => void; onLeave?: (side: Side) => void; onRestore?: () => void; player?: number; prevElevation?: number; prevX?: number; prevY?: number; scene?: Scene<never>; sortOffset?: number; readonly tags?: Set<string>; readonly timers?: Timers; readonly velocity?: { x: number; y: number }; x?: number; y?: number } & { layer?: string; position?: { x: number; y: number }; scale?: number | { x: number; y: number } } & Record<string, unknown>): GameObject
   spawnMany<T extends GameObject>(Type: GameObjectClass<T> | () => T, count: number, props: (index: number) => SpawnProps<T>): T[]
   tween(target: object, to: Record<string, number>, options?: TweenOptions): Tween
   update(): void
@@ -546,21 +588,57 @@ class Text extends GameObject
   get bitmap(): boolean; set bitmap(value: boolean)
   get style(): TextStyleOptions; set style(value: TextStyleOptions)
   get text(): string; set text(value: string | number)
+class TileGrid
+  constructor(spec: TileGridSpec)
+  readonly cellHeight: number
+  readonly cellWidth: number
+  readonly columns: number
+  readonly projection: Projection
+  readonly rows: number
+  readonly staggerAxis: "y" | "x"
+  readonly staggerIndex: "odd" | "even"
+  get height(): number
+  get width(): number
+  cellAt(x: number, y: number): Cell
+  center(column: number, row: number): Point
+  contains(column: number, row: number): boolean
+  distance(a: Cell, b: Cell): number
+  findPath(start: Cell, goal: Cell, blocked: (column: number, row: number) => boolean, options?: PathSearchOptions): Cell[] | undefined
+  findReachable(start: Cell, budget: number, blocked: (column: number, row: number) => boolean, options?: PathSearchOptions): (Cell & { cost: number })[]
+  outline(column: number, row: number, scale?: number): Point[]
+  step(cell: Cell, columns: number, rows: number): Cell
 class TilemapLayer extends GameObject implements SolidProvider
   constructor()
+  grid: TileGrid
   map: TilemapData | undefined
+  get area(): Rect
+  get cellHeight(): number
+  get cellWidth(): number
   get columns(): number
+  get projection(): Projection
   get rows(): number
   get tileHeight(): number
   get tileWidth(): number
+  canStep(from: Cell, to: Cell, maxStep?: number): boolean
   cellAt(x: number, y: number): Cell
+  cellToScene(column: number, row: number): Point & { elevation: number }
+  cellToScreen(column: number, row: number, camera?: Camera): Point
   create(): void
+  elevationAt(x: number, y: number): number
+  findPath(start: Cell, goal: Cell, options?: PathSearchOptions & { blocked?: (column: number, row: number) => boolean; maxStep?: number }): Cell[] | undefined
   static fromTiled(map: TiledMap, layerName: string, image: string & {}): TilemapData
+  getFlip(column: number, row: number): TileFlip
+  getHeight(column: number, row: number): number
   getTile(column: number, row: number): number
+  getTileProperties(column: number, row: number): MapProperties
+  isSolid(column: number, row: number): boolean
   load(map: TilemapData): void
   onDestroy(): void
   onRestore(): void
-  setTile(column: number, row: number, tile: number): void
+  pickCell(x: number, y: number): Cell | undefined
+  screenToCell(screen: Point, camera?: Camera): Cell | undefined
+  setHeight(column: number, row: number, height: number): void
+  setTile(column: number, row: number, tile: number, flip?: Partial<TileFlip>): void
   solidShapes(bounds: Rect): ({ jumpThru: boolean; shape: WorldShape })[]
 class Timers
   constructor()
@@ -572,6 +650,18 @@ class Timers
   clear(): void
   every(ms: number, callback: () => void): Unsubscribe
   restore(state: TimersState): void
+class TriggerZone extends GameObject
+  constructor()
+  static detects: ZoneFilter | undefined
+  detects: ZoneFilter | undefined
+  readonly inside: GameObject[]
+  get points(): ([number, number])[] | undefined; set points(value: ([number, number])[] | undefined)
+  accepts(other: GameObject): boolean
+  covers(point: Point): boolean
+  onEnter?(other: GameObject): void
+  onExit?(other: GameObject): void
+  onStay?(other: GameObject): void
+  touches(shape: WorldShape): boolean
 class Tween
   constructor(target: object, to: Record<string, number>, options: TweenOptions)
   done: boolean
@@ -623,6 +713,16 @@ class VirtualJoystick extends Behavior<JoystickOptions>
   attach(object: GameObject): void
   detach(object: GameObject): void
   update(object: GameObject): void
+class WaterZone extends TriggerZone
+  constructor()
+  buoyancy: number
+  current: Point
+  drag: number
+  gravity: number
+  get surface(): number
+  depthOf(object: GameObject): number
+  restoreState(state: Record<string, Encoded>): void
+  snapshotState(): Record<string, Encoded>
 class WebPlatform implements Platform
   constructor(gameId: string)
   readonly files: PlatformFiles
@@ -745,13 +845,17 @@ interface CreateGameOptions
 interface CspSources
   connect?: string[]
   font?: string[]
+  frame?: string[]
   img?: string[]
   media?: string[]
 interface DirectionsOptions
   acceleration?: number
   actions?: DirectionActions
   deceleration?: number
+  slide?: number
   speed: number
+  swim?: { speed?: number }
+  verticalSpeed?: number
 interface DiscordConfig
   appId: string
 interface DragDropOptions
@@ -832,14 +936,19 @@ interface GotoOptions
   transition?: "none" | string & {} | "fade" | Transition
 interface GridOptions
   actions?: { down?: string; left?: string; right?: string; up?: string }
-  cellSize: number
+  cellSize?: number | { height: number; width: number }
   controlled?: boolean
   diagonal?: boolean
+  map?: string | boolean
+  maxStep?: number
   speed?: number
 interface GridSpec
   height: number
   spacing: number
   width: number
+interface ImportTiledOptions
+  images?: Record<string, string & {}>
+  tilesets?: Record<string, TiledTileset>
 interface InputConfig
   actions?: Record<string, string[]>
   deadzone?: number
@@ -849,6 +958,17 @@ interface InputEvents
   gamepadconnected: { id: string; index: number }
   gamepaddisconnected: { id: string; index: number }
   join: { device: Device; pad?: number; player: number }
+interface InteractableOptions
+  onBlur?: (object: GameObject, by: GameObject) => void
+  onFocus?: (object: GameObject, by: GameObject) => void
+  onInteract: (object: GameObject, by: GameObject) => void
+  range?: number
+interface InteractorOptions
+  action?: string
+  arc?: number
+  facing?: (object: GameObject) => Point
+  pointer?: boolean
+  range?: number
 interface JoystickOptions
   actions?: { down?: string; left?: string; right?: string; up?: string }
   alwaysVisible?: boolean
@@ -870,8 +990,39 @@ interface LoadedSheet
   sheet: Sheet
   textures: (Texture<TextureSource<Record<string, unknown>>>)[]
   mask(frame: number): PixelMask | undefined
+interface LoadedTilemap
+  readonly area: Rect
+  readonly grid: TileGrid
+  readonly ground: TilemapLayer
+  readonly layers: ReadonlyMap<string, TilemapLayer>
+  readonly objects: readonly MapObject[]
+  readonly properties: MapProperties
+  readonly spawned: ReadonlyMap<number, GameObject>
+  find(what: string): MapObject | undefined
 interface LoadingScreen
   draw(layer: Container, progress: number, size: { height: number; width: number }): void
+interface LoadTilemapOptions
+  at?: Point
+  on?: Record<string, (object: MapObject, map: LoadedTilemap) => void | GameObject>
+  spawn?: boolean
+interface MapObject
+  angle: number
+  cell: Cell
+  elevation: number
+  height: number
+  hitbox: HitboxSpec
+  id: number
+  layer: string
+  name: string
+  placement: { elevation: number; layer: string; rotation: number; x: number; y: number }
+  points: Point[]
+  properties: MapProperties
+  shape: MapObjectShape
+  source: TilemapFileObject
+  type: string
+  width: number
+  x: number
+  y: number
 interface MobileConfig
   gameCenter?: boolean
   keepAwake?: boolean
@@ -941,7 +1092,7 @@ interface ObjectRegistry
 interface ObjectSnapshot
   animation?: AnimatorState
   behaviors: ({ data: Record<string, Encoded>; enabled: boolean })[]
-  core: { alpha: number; collision: unknown; hitbox: unknown; player: number; rotation: number; scaleX: number; scaleY: number; tags: string[]; visible: boolean; vx: number; vy: number; x: number; y: number; zIndex: number }
+  core: { alpha: number; collision: unknown; elevation?: number; hitbox: unknown; player: number; rotation: number; scaleX: number; scaleY: number; sortOffset?: number | null; tags: string[]; visible: boolean; vx: number; vy: number; x: number; y: number; zIndex: number }
   data: Record<string, Encoded>
   id: number
   layer: string | undefined
@@ -959,8 +1110,13 @@ interface PathOptions
   points: Point[]
   rotate?: boolean
   speed: number
+interface PathSearchOptions
+  canStep?: (from: Cell, to: Cell) => boolean
+  cost?: (column: number, row: number) => number
+  diagonal?: boolean
+  maxNodes?: number
 interface PatrolOptions
-  axis?: "x" | "y"
+  axis?: "y" | "x"
   distance: number
   speed: number
   wait?: number
@@ -983,7 +1139,7 @@ interface Platform
   saveKey(): Promise<CryptoKey>
 interface PlatformerOptions
   acceleration?: number
-  actions?: { jump?: string; left?: string; right?: string }
+  actions?: { down?: string; jump?: string; left?: string; right?: string; up?: string }
   airControl?: number
   airJumps?: number
   climb?: number
@@ -995,6 +1151,7 @@ interface PlatformerOptions
   jumpStrength?: number
   maxFall?: number
   speed?: number
+  swim?: false | { acceleration?: number; jump?: number; speed?: number; stroke?: number }
 interface PlatformFiles
   readonly location?: string
   list(prefix?: string): Promise<string[]>
@@ -1146,6 +1303,10 @@ interface SceneAudio
   music(key: string & {}, options?: Omit<PlayOptions, "bus" | "at">): SoundHandle
   play(key: string & {}, options?: PlayOptions): SoundHandle
   stopMusic(options?: { fade?: number }): void
+interface SceneEvents extends EventMap
+  [key: string]: unknown
+  water-enter: WaterEvent
+  water-leave: WaterEvent
 interface SceneLayout
   $schema?: string
   objects: LayoutObject[]
@@ -1161,6 +1322,7 @@ interface SceneSnapshot
   objects: ObjectSnapshot[]
   random: [number, number, number, number]
   scene: string
+  state?: Record<string, unknown>
   steps: number
 interface SceneUi
   closeAll(): void
@@ -1226,7 +1388,7 @@ interface SineOptions
   amplitude: number
   period?: number
   phase?: number
-  property?: "x" | "y" | "alpha" | "angle" | "scale"
+  property?: "y" | "x" | "alpha" | "angle" | "scale"
 interface SolidProvider
   solidShapes(bounds: Rect): ({ jumpThru: boolean; shape: WorldShape })[]
 interface SoundHandle
@@ -1240,6 +1402,16 @@ interface SpringOptions
   mass?: number
   stiffness?: number
   type: "spring"
+interface StateChange<Values extends object = GameStateValues>
+  cause: "set" | "restore" | "load"
+  key: keyof Values & string
+  previous: unknown
+  value: unknown
+interface StateEvents<Values extends object = GameStateValues>
+  change: StateChange<Values>
+interface StateHost
+  data: SaveData
+interface StateValues
 interface SteamConfig
   appId: number
   depots?: { linux?: number; mac?: number; windows?: number }
@@ -1258,10 +1430,27 @@ interface TankOptions
   actions?: { backward?: string; forward?: string; left?: string; right?: string }
   speed: number
   turnSpeed: number
+interface TerrainRule
+  color?: string
+  mode: string & {} | "blob" | "edge" | "corner"
+  name: string
+  tiles: ({ mask: number; tile: number; weight?: number })[]
 interface TextOptions
   bitmap?: boolean
   style?: TextStyleOptions
   text?: string
+interface TiledLayer
+  data?: string | number[]
+  encoding?: string
+  layers?: TiledLayer[]
+  name: string
+  objects?: TiledObject[]
+  offsetx?: number
+  offsety?: number
+  opacity?: number
+  properties?: TiledProperty[]
+  type: string
+  visible?: boolean
 interface TiledMap
   height: number
   layers: ({ data?: number[]; height?: number; name: string; type: string; width?: number })[]
@@ -1269,20 +1458,141 @@ interface TiledMap
   tilesets: ({ firstgid: number; image?: string; margin?: number; spacing?: number; tiles?: ({ animation?: ({ duration: number; tileid: number })[]; id: number; properties?: ({ name: string; value: unknown })[] })[] })[]
   tilewidth: number
   width: number
-interface TilemapData
+interface TiledMapFile
+  height: number
+  infinite?: boolean
+  layers: TiledLayer[]
+  orientation?: string
+  properties?: TiledProperty[]
+  staggeraxis?: string
+  staggerindex?: string
+  tileheight: number
+  tilesets: TiledTileset[]
+  tilewidth: number
+  width: number
+interface TiledObject
+  class?: string
+  ellipse?: boolean
+  gid?: number
+  height?: number
+  id: number
+  name?: string
+  point?: boolean
+  polygon?: ({ x: number; y: number })[]
+  polyline?: ({ x: number; y: number })[]
+  properties?: TiledProperty[]
+  rotation?: number
+  template?: string
+  type?: string
+  visible?: boolean
+  width?: number
+  x: number
+  y: number
+interface TiledProperty
+  name: string
+  type?: string
+  value: unknown
+interface TiledTileset
+  firstgid?: number
+  image?: string
+  margin?: number
+  name?: string
+  source?: string
+  spacing?: number
+  tileheight?: number
+  tileoffset?: { x: number; y: number }
+  tiles?: ({ animation?: ({ duration: number; tileid: number })[]; class?: string; id: number; image?: string; objectgroup?: { objects: TiledObject[] }; properties?: TiledProperty[]; type?: string })[]
+  tilewidth?: number
+interface TileFlip
+  diagonal: boolean
+  x: boolean
+  y: boolean
+interface TileGridSpec
+  cellHeight: number
+  cellWidth: number
   columns: number
+  projection?: Projection
+  rows: number
+  staggerAxis?: "y" | "x"
+  staggerIndex?: "odd" | "even"
+interface TilemapData
+  cellHeight?: number
+  cellWidth?: number
+  columns: number
+  heights?: number[]
+  offsetX?: number
+  offsetY?: number
+  projection?: Projection
   rows: number
   solid?: boolean
+  sort?: boolean
+  staggerAxis?: "y" | "x"
+  staggerIndex?: "odd" | "even"
   tiles: number[]
   tileset: Tileset
+  tilesets?: Tileset[]
+interface TilemapFile
+  $schema?: string
+  cellHeight: number
+  cellWidth: number
+  columns: number
+  heights?: number[]
+  layers: TilemapFileLayer[]
+  projection?: string & {} | Projection
+  properties?: MapProperties
+  rows: number
+  staggerAxis?: string & {} | "y" | "x"
+  staggerIndex?: string & {} | "odd" | "even"
+  tilesets: TilemapFileTileset[]
+interface TilemapFileLayer
+  layer?: string
+  name: string
+  objects?: TilemapFileObject[]
+  offsetX?: number
+  offsetY?: number
+  opacity?: number
+  properties?: MapProperties
+  solid?: boolean
+  sort?: boolean
+  tiles?: number[]
+  type: string & {} | "objects" | "tiles"
+  visible?: boolean
+interface TilemapFileObject
+  angle?: number
+  height?: number
+  id: number
+  name?: string
+  points?: number[][]
+  properties?: MapProperties
+  shape?: string & {} | MapObjectShape
+  tile?: number
+  type?: string
+  visible?: boolean
+  width?: number
+  x: number
+  y: number
+interface TilemapFileTileset extends Omit<Tileset, PerTile>
+  animated?: Record<number, { fps: number; frames: number[] } | undefined>
+  heights?: Record<number, number | undefined>
+  properties?: Record<number, MapProperties | undefined>
+  shapes?: Record<number, number[][] | undefined>
+  sortOffsets?: Record<number, number | undefined>
 interface Tileset
   animated?: Record<number, { fps: number; frames: number[] }>
+  firstTile?: number
+  heights?: Record<number, number>
   image: string & {}
   jumpThru?: number[]
   margin?: number
+  name?: string
+  offsetX?: number
+  offsetY?: number
+  properties?: Record<number, MapProperties>
   shapes?: Record<number, ([number, number])[]>
   solid?: number[]
+  sortOffsets?: Record<number, number>
   spacing?: number
+  terrains?: TerrainRule[]
   tileHeight: number
   tileWidth: number
 interface Transition
@@ -1311,6 +1621,13 @@ interface Viewport
   scale: number
   visibleHeight: number
   visibleWidth: number
+interface WaterContact
+  covers: boolean
+  depth: number
+  zone: WaterZone
+interface WaterEvent
+  object: GameObject
+  water: WaterZone
 interface WindowConfig
   fullscreen?: boolean
   minSize?: { height: number; width: number }
@@ -1320,19 +1637,26 @@ type ActionName = Registered<"actions", string>
 type AnimationFileInput = Omit<AnimationFile, "hitbox" | "animations"> & { animations: Record<string, Omit<AnimationDef, "hitbox" | "frameOverrides"> & { frameOverrides?: Record<string, { hitbox?: unknown; pivot?: Point }>; hitbox?: unknown }>; hitbox?: unknown }
 type AnimationName = Registered<"animations", never> | string & {}
 type AnyModuleDefinition = ModuleDefinition<string, unknown, unknown, unknown, readonly PlatformName[]>
+type AnyStateValues = Record<string, StateValue>
 type AssetKey = Registered<"assets", never> | string & {}
 type AssetLoader = (path: string, url: string, assets: AssetStore) => Promise<unknown>
 type BehaviorSpec = () => AnyBehavior
 type Binding = string
 type Bus = "master" | "music" | "sfx" | "voice" | "ui"
 type ConflictChoice = "local" | "remote"
+type CounterKey<Values extends object> = { [K in keyof Values & string]: Extract<Values[K], number> extends never ? never : K }[keyof Values & string]
 type Device = "keyboard" | "mouse" | "touch" | "gamepad"
 type EaseName = "linear" | "easeIn" | "easeOut" | "easeInOut" | "backIn" | "backOut" | "backInOut" | "circIn" | "circOut" | "circInOut" | "anticipate"
 type EventMap = Record<string, unknown>
 type Facing = "right" | "downright" | "down" | "downleft" | "left" | "upleft" | "up" | "upright"
 type GameModules = Register extends { modules: infer M } ? M : Record<string, unknown>
 type GameObjectClass<T extends GameObject = GameObject> = () => T & typeof GameObject
+type GameStateValues = keyof StateValues extends never ? AnyStateValues : StateValues
 type HitboxSpec = "auto" | "none" | "pixel" | { height: number; type: "box"; width: number; x?: number; y?: number } | { radius: number; type: "circle"; x?: number; y?: number } | { points: ([number, number])[]; type: "polygon" }
+type LayerSort = "y" | "iso" | (object: GameObject) => number
+type MapObjectShape = "point" | "rectangle" | "ellipse" | "polygon" | "polyline" | "tile"
+type MapProperties = Record<string, MapPropertyValue | undefined>
+type MapPropertyValue = string | number | boolean | null | MapPropertyValue[] | { [key: string]: MapPropertyValue }
 type ModuleApi<D> = D extends ModuleDefinition<string, unknown, infer Api, unknown, infer P extends readonly PlatformName[]> ? [Exclude<PlatformName, P[number]>] extends [never] ? Awaited<Api> : Awaited<Api> | undefined : never
 type ModuleApiOf<Exports, N extends string> = { [K in keyof Exports]: Exports[K] extends ModuleDefinition<N, unknown, unknown, unknown, readonly PlatformName[]> ? ModuleApi<Exports[K]> : never }[keyof Exports]
 type ModuleConfigInput<D> = D extends ModuleDefinition<string, unknown, unknown, infer In, readonly PlatformName[]> ? In : never
@@ -1346,6 +1670,7 @@ type ObjectName = Registered<"objects", string>
 type PadButton = typeof PAD_BUTTONS[number]
 type PlatformerState = "idle" | "run" | "jump" | "fall"
 type PlatformName = "web" | "desktop" | "android" | "ios"
+type Projection = "orthogonal" | "isometric" | "staggered"
 type ResolutionMode = "extend" | "letterbox"
 type SaveErrorCode = "missing" | "corrupted" | "tampered" | "version" | "password" | "invalid-slot"
 type SaveMigration = (data: Record<string, unknown>) => Record<string, unknown>
@@ -1356,12 +1681,15 @@ type SceneName = Registered<"scenes", string>
 type ScreenSlotMeta = Omit<ScreenSlotInfo, "id" | "savedAt">
 type Side = "left" | "right" | "top" | "bottom"
 type SpawnProps<T> = { [K in keyof T as T[K] extends (...args: never[]) => unknown ? never : K extends "scale" | "position" ? never : K]?: T[K] extends Vector2 ? { x: number; y: number } : T[K] } & { layer?: string; position?: { x: number; y: number }; scale?: number | { x: number; y: number } }
+type StateValue = string | number | boolean | null | readonly StateValue[] | { [key: string]: StateValue }
+type SwitchKey<Values extends object> = { [K in keyof Values & string]: Extract<Values[K], boolean> extends never ? never : K }[keyof Values & string]
 type TamperReport = (info: { expected: unknown; found: unknown; restore(): void }) => void
 type Unsubscribe = () => void
 type WebFallback = Record<string, (...args: unknown[]) => unknown>
 type WorldShape = { kind: "box"; rect: Rect } | { kind: "circle"; radius: number; x: number; y: number } | { kind: "polygon"; points: Point[] } | { flipX: boolean; flipY: boolean; kind: "pixel"; mask: PixelMask; rect: Rect }
+type ZoneFilter = ObjectName | string & {} | (...args: never[]) => GameObject | (ObjectName | string & {} | (...args: never[]) => GameObject)[]
 const BAR_LOADING_SCREEN: LoadingScreen
-const behaviors: { anchorToScreen: (options: AnchorOptions) => () => AnchorToScreen; bounce: (options: BounceOptions) => () => Bounce; bullet: (options: BulletOptions) => () => Bullet; destroyOutsideLayout: (options?: { margin?: number }) => () => DestroyOutsideLayout; dragAndDrop: (options?: DragDropOptions) => () => DragAndDrop; eightDirections: (options: DirectionsOptions) => () => EightDirections; fade: (options?: FadeOptions) => () => Fade; flash: (options?: FlashOptions) => () => Flash; followTarget: (options: FollowTargetOptions) => () => FollowTarget; fourDirections: (options: DirectionsOptions) => () => FourDirections; gridMovement: (options: GridOptions) => () => GridMovement; pathFollow: (options: PathOptions) => () => PathFollow; patrol: (options: PatrolOptions) => () => Patrol; platformer: (options?: PlatformerOptions) => () => Platformer; pointer: (options?: PointerOptions) => () => PointerBehavior; sineWave: (options: SineOptions) => () => SineWave; tankRotation: (options: TankOptions) => () => TankRotation; virtualJoystick: (options?: JoystickOptions) => () => VirtualJoystick; wrapAroundScreen: (options?: { margin?: number }) => () => WrapAroundScreen }
+const behaviors: { anchorToScreen: (options: AnchorOptions) => () => AnchorToScreen; bounce: (options: BounceOptions) => () => Bounce; bullet: (options: BulletOptions) => () => Bullet; destroyOutsideLayout: (options?: { margin?: number }) => () => DestroyOutsideLayout; dragAndDrop: (options?: DragDropOptions) => () => DragAndDrop; eightDirections: (options: DirectionsOptions) => () => EightDirections; fade: (options?: FadeOptions) => () => Fade; flash: (options?: FlashOptions) => () => Flash; followTarget: (options: FollowTargetOptions) => () => FollowTarget; fourDirections: (options: DirectionsOptions) => () => FourDirections; gridMovement: (options: GridOptions) => () => GridMovement; interactable: (options: InteractableOptions) => () => Interactable; interactor: (options?: InteractorOptions) => () => Interactor; pathFollow: (options: PathOptions) => () => PathFollow; patrol: (options: PatrolOptions) => () => Patrol; platformer: (options?: PlatformerOptions) => () => Platformer; pointer: (options?: PointerOptions) => () => PointerBehavior; sineWave: (options: SineOptions) => () => SineWave; tankRotation: (options: TankOptions) => () => TankRotation; virtualJoystick: (options?: JoystickOptions) => () => VirtualJoystick; wrapAroundScreen: (options?: { margin?: number }) => () => WrapAroundScreen }
 const DEFAULT_ACTIONS: Record<string, Binding[]>
 const DEFAULT_OBFUSCATION: ObfuscationLevel
 const DEG: number
@@ -1387,13 +1715,16 @@ function encodeExport(content: SaveExport, password: string): Promise<Uint8Array
 function encodeSave(payload: SavePayload, codec: SaveCodec): Promise<Uint8Array<ArrayBufferLike>>
 function facingOf(x: number, y: number): Facing
 function findFallback(name: string, has: (name: string) => boolean, fallback: string | undefined): { flipX: boolean; name: string } | undefined
-function findPath(start: Cell, goal: Cell, blocked: (column: number, row: number) => boolean, options?: { diagonal?: boolean; maxNodes?: number }): Cell[] | undefined
+function findPath(start: Cell, goal: Cell, blocked: (column: number, row: number) => boolean, options?: PathSearchOptions): Cell[] | undefined
+function findReachable(start: Cell, budget: number, blocked: (column: number, row: number) => boolean, options?: PathSearchOptions): (Cell & { cost: number })[]
 function gridSheet(spec: GridSpec, imageWidth: number, imageHeight: number): Sheet
 function hitTest(object: GameObject, point: Point): boolean
+function importTiled(map: TiledMapFile, options?: ImportTiledOptions): TilemapFile
 function isModuleDefinition(value: unknown): value is AnyModuleDefinition
 function isNetworkError(error: unknown): boolean
 function lerp(from: number, to: number, t: number): number
 function loadLayout(scene: Scene<never>, layout: SceneLayout): GameObject[]
+function loadTilemap(scene: Scene<never>, file: TilemapFile, options?: LoadTilemapOptions): LoadedTilemap
 function nativeModule<D>(platform: Platform, name: string): NativeApi<D>
 function objectsFromGlob(modules: Record<string, () => Promise<unknown>>): ObjectRegistry
 function parseAseprite(json: AsepriteJson): Sheet
@@ -1403,6 +1734,7 @@ function pascalCase(folder: string): string
 function pickModule(exports: Record<string, unknown>, name: string, from: string): AnyModuleDefinition
 function pointerFor(object: GameObject): Point & { down: boolean; pressed: boolean; released: boolean }
 function protect(target: object, key: string, report: TamperReport): ProtectedValue
+function readTile(value: number): { flip: TileFlip; tile: number }
 function rectsOverlap(a: Rect, b: Rect): boolean
 function resolveAnimations(file: AnimationFile, sheet: Sheet): Map<string, ResolvedAnimation>
 function resolveConfig(input: unknown): ResolvedGameConfig
@@ -1413,10 +1745,13 @@ function scenesFromGlob(modules: Record<string, () => Promise<unknown>>): Record
 function screenSlots(save: SaveManager, options?: ScreenSlotsOptions): ScreenSlots
 function shapeBounds(shape: WorldShape): Rect
 function suggest(name: string, candidates: Iterable<string>, max?: number): string[]
+function tilemapLayers(file: TilemapFile): Map<string, TilemapData>
 function turnTowards(object: GameObject, angle: number, degreesPerSecond: number, dt: number): void
 function validateDesktopConfig(input: { discord?: unknown; steam?: unknown; window?: unknown }): string[]
 function validateSaveConfig(save: unknown): string[]
 function validateSecurityConfig(security: unknown): string[]
+function waterOf(object: GameObject): WaterContact | undefined
+function writeTile(tile: number, flip?: Partial<TileFlip>): number
 export Infer = @blacklight/core/schema: Infer
 export InferInput = @blacklight/core/schema: InferInput
 export NumberOptions = @blacklight/core/schema: NumberOptions
@@ -1601,6 +1936,14 @@ class I18n
   number(value: number, options?: NumberFormatOptions): string
   setLocale(lang: string, options?: { save?: boolean }): Promise<void>
   t(key: string, values?: MessageValues, fallbackText?: string): string
+class LocalizedText extends Text
+  constructor(options?: TextOptions)
+  get key(): string; set key(value: string)
+  get values(): Readonly<MessageValues>; set values(value: MessageValues)
+  create(): void
+  onRestore(): void
+  restoreState(state: Record<string, unknown>): void
+  snapshotState(): { key: string; text: string; values: MessageValues }
 class Timeline
   constructor(game: Game | undefined, clock?: "ui" | "game")
   speed: number
@@ -1983,7 +2326,7 @@ function toast(message: string, options?: { duration?: number; kind?: "error" | 
 function transitionNames(): string[]
 function ui(options?: UiOptions): (game: Game) => Promise<void>
 function uiOf(game: Game): UiRuntime
-function useFocus(items: readonly unknown[] | Ref<readonly unknown[], readonly unknown[]>, options?: { axis?: "x" | "y"; trap?: boolean; wrap?: boolean }): { focus: (index: number) => void; focused: ComputedRef<number>; group: { data-bl-focus-group: string; data-bl-group-id: string }; item: (index: number) => { data-bl-focus: string; data-bl-index: number } }
+function useFocus(items: readonly unknown[] | Ref<readonly unknown[], readonly unknown[]>, options?: { axis?: "y" | "x"; trap?: boolean; wrap?: boolean }): { focus: (index: number) => void; focused: ComputedRef<number>; group: { data-bl-focus-group: string; data-bl-group-id: string }; item: (index: number) => { data-bl-focus: string; data-bl-index: number } }
 function useFx(effect: Filter | FxName, options?: FxOptions): { handle: FxHandle | undefined }
 function useGame(): Game
 function useI18n(): I18n
@@ -2215,6 +2558,7 @@ export ModelPreviewOptions = @blacklight/three: ModelPreviewOptions
 ## @blacklight/physics
 
 class RigidBody extends Behavior<BodyOptions>
+  constructor(options: BodyOptions)
   body: RigidBody
   collider: Collider
   readonly name: "rigidBody"
@@ -2227,6 +2571,8 @@ class RigidBody extends Behavior<BodyOptions>
   update(object: GameObject): void
 interface BodyOptions
   angularDamping?: number
+  ballast?: number
+  buoyancy?: number
   ccd?: boolean
   density?: number
   fixedRotation?: boolean
@@ -2241,6 +2587,992 @@ interface PhysicsWorldOptions
   pixelsPerMeter?: number
 const physics: { body: (options?: BodyOptions) => () => RigidBody }
 function configurePhysics(scene: Scene<never>, options: PhysicsWorldOptions): void
+
+## @blacklight/physics/water
+
+class ParticleFluid extends GameObject
+  constructor()
+  static hitbox: "none"
+  options: ParticleFluidOptions
+  get count(): number
+  get drawing(): FluidQuality
+  get particles(): ({ x: number; y: number })[]
+  clear(): void
+  countIn(rect: Rect): number
+  create(): void
+  drain(rect: Rect): number
+  fill(rect: Rect): number
+  pour(stream: Pour): number
+class WaterSurface extends WaterZone
+  constructor()
+  angularDrag: number | undefined
+  options: WaterSurfaceOptions
+  get dropCount(): number
+  get surface(): number
+  configure(options: WaterSurfaceOptions): this
+  create(): void
+  depthOf(object: GameObject): number
+  disturb(x: number, speed: number, reach?: number): void
+  onSplash?(splash: Splash): void
+  restoreState(state: Record<string, unknown>): void
+  snapshotState(): ReturnType<GameObject["snapshotState"]>
+  splash(x: number, speed: number, width?: number): void
+  surfaceAt(x: number): number
+interface IdleWaves
+  amplitude?: number
+  length?: number
+  speed?: number
+interface ParticleFluidOptions
+  color?: number
+  edgeColor?: number
+  frameBudget?: number
+  gravity?: { x: number; y: number }
+  height?: number
+  max?: number
+  quality?: "auto" | FluidQuality
+  spacing?: number
+  viscosity?: number
+  width?: number
+interface Pour
+  count?: number
+  velocity?: { x: number; y: number }
+  width?: number
+  x: number
+  y: number
+interface Splash
+  object: GameObject | undefined
+  speed: number
+  x: number
+  y: number
+interface WaterSurfaceOptions
+  bands?: number
+  color?: number
+  damping?: number
+  deepColor?: number
+  depth?: number
+  lineColor?: number
+  lineWidth?: number
+  maxDrops?: number
+  opacity?: number
+  spacing?: number
+  splash?: number
+  splashColor?: number
+  spread?: number
+  stiffness?: number
+  waves?: false | IdleWaves
+  width?: number
+type FluidQuality = "smooth" | "simple"
+
+## @blacklight/lights
+
+class AmbientLight extends Light
+abstract class DayCycle<Name extends string> extends GameObject
+  constructor()
+  day: number
+  dayLength: number
+  hour: number
+  abstract moments: DayMoment<Name>[]
+  running: boolean
+  get color(): number
+  get moment(): Name | undefined
+  advance(hours: number): void
+  onMoment(listener: (event: MomentEvent<Name>) => void): Unsubscribe
+class DayNight extends DayCycle<DefaultMoment>
+  moments: DayMoment<DefaultMoment>[]
+abstract class Light extends GameObject
+  color: number
+  flicker: number | FlickerOptions
+  intensity: number
+  get level(): number
+class Lighting
+  readonly options: Readonly<Required<Omit<LightingOptions, "maxLights" | "quality">>> & Pick<LightingOptions, "maxLights">
+  quality: "auto" | LightQuality
+  readonly scene: Scene<never>
+  readonly stats: LightingStats
+  get ambient(): number
+  get budget(): LightBudget
+  get level(): LightQuality
+  lightAt(x: number, y: number): number
+  visibleArea(light: PointLight): LightPoint[]
+class NormalMap extends Behavior<NormalMapOptions, Sprite>
+  readonly name: "normal-map"
+  attach(object: Sprite): void
+  detach(object: Sprite): void
+class PointLight extends Light
+  falloff: number
+  heightAbove: number
+  priority: number
+  radius: number
+  shadows: boolean
+  softness: number
+  attenuation(distance: number): number
+class SpotLight extends PointLight
+  cone: number
+  coneFade: number
+interface DayMoment<Name extends string = string>
+  at: number
+  color: number
+  name: Name
+interface Edge
+  ax: number
+  ay: number
+  bx: number
+  by: number
+interface FlickerOptions
+  amount: number
+  speed?: number
+interface LightBudget
+  maxLights: number
+  scale: number
+  shadows: boolean
+interface LightDevice
+  gpu: string
+  maxTextureSize: number
+  mobile: boolean
+  webgl: number
+interface LightingOptions
+  ambient?: number
+  casters?: CasterChoice
+  groundRatio?: number
+  layers?: string[]
+  look?: "pixel" | "smooth"
+  maxLights?: Partial<Record<LightQuality, number>>
+  pixelSize?: number
+  quality?: "auto" | LightQuality
+  shadowStart?: "behind" | "front"
+  steps?: number
+interface LightingStats
+  edges: number
+  lights: number
+  shadowed: number
+  views: number
+interface LightPoint
+  x: number
+  y: number
+interface MomentEvent<Name extends string = string>
+  day: number
+  name: Name
+interface NormalMapOptions
+  green?: "down" | "up"
+  image: string & {}
+  strength?: number
+type CasterChoice = "hitboxes" | "solids"
+type DefaultMoment = "dawn" | "day" | "dusk" | "night"
+type LightQuality = "high" | "medium" | "low" | "tint"
+const LIGHT_BUDGETS: Readonly<Record<LightQuality, Readonly<LightBudget>>>
+function detectLightQuality(device: LightDevice): LightQuality
+function lighting(scene: Scene<never> | Scene<unknown>): Lighting
+function normalMap(options: NormalMapOptions): BehaviorSpec
+function setCastsShadow(object: GameObject, casts: boolean): void
+function visibilityPolygon(edges: Iterable<Edge>, x: number, y: number, radius: number): LightPoint[]
+
+## @blacklight/rpg
+
+class Bag
+  add(item: string, count?: number): number
+  count(item: string): number
+  entries(): BagEntry[]
+  has(item: string, count?: number): boolean
+  needsMember(item: string): boolean
+  room(item: string): number
+  take(item: string, count?: number): boolean
+  targets(item: string): PartyMember[]
+  usable(item: string): boolean
+  use(item: string, member?: string): UseResult
+class FollowRoute extends Behavior<RouteOptions>
+  corner: number
+  readonly name: "followRoute"
+  rest: number
+  way: number
+  get cells(): Cell[]
+  update(object: GameObject, dt: number): void
+class HeroMovement extends GridMovement
+  goal: number | null
+  readonly options: HeroOptions
+  update(object: GameObject, dt: number): void
+class MapEvent extends GameObject
+  static behaviors: (() => Interactable)[]
+  heroInside: boolean | null
+  key: string
+  kind: RpgMapObjectType
+  static objectName: string
+  outline: ([number, number])[] | null
+  point: boolean
+  present: boolean | null
+  props: MapProperties
+  running: boolean
+  started: boolean
+  tile: { foot: number; height: number; tileset: Tileset; value: number; width: number } | null
+  get body(): GameObject
+  get cell(): Cell | undefined
+  get done(): boolean; set done(value: boolean)
+  get locked(): boolean
+  get trigger(): EventTrigger
+  covers(x: number, y: number): boolean
+  create(): void
+  faceTo(other: GameObject): void
+  onRestore(): void
+  worldShape(): WorldShape | undefined
+class Party
+  get active(): readonly PartyMember[]
+  get members(): readonly PartyMember[]
+  get slots(): string[]
+  baseStats(id: string): Stats
+  canEquip(id: string, item: string): boolean
+  equip(id: string, item: string): boolean
+  find(id: string): PartyMember | undefined
+  gainExperience(amount: number, ids?: readonly string[]): LevelUp[]
+  join(actor: string, options?: JoinOptions): PartyMember
+  leave(id: string): void
+  member(id: string): PartyMember
+  move(id: string, to: number): void
+  nameOf(id: string): string
+  preview(id: string, change: { item: string } | { remove: string }): Stats
+  progress(id: string): LevelProgress
+  restore(): void
+  skills(id: string): string[]
+  stats(id: string): Stats
+  unequip(id: string, slot: string): boolean
+  update(id: string, changes: Partial<Omit<PartyMember, "id">>): void
+class QuestLog
+  advance<Q extends string>(quest: Q, step?: string): boolean
+  complete(quest: string): boolean
+  fail(quest: string): boolean
+  isAt<Q extends string>(quest: Q, step: string): boolean
+  list(status?: "failed" | "active" | "completed"): QuestEntry[]
+  start(quest: string): boolean
+  status(quest: string): QuestStatus
+  step<Q extends string>(quest: Q): string | undefined
+class Rpg
+  readonly bag: Bag
+  config: RpgConfig
+  readonly events: EventBus<RpgEvents>
+  readonly game: Game
+  readonly party: Party
+  readonly quests: QuestLog
+  get data(): RpgData
+  get money(): number; set money(value: number)
+  applyBattle(result: BattleResult): BattleGains
+  createBattle(enemies: (string | EnemyPlacement | BattleUnitSetup)[], options?: RpgBattleOptions): Battle
+  newGame(): Promise<void>
+  pay(amount: number): boolean
+  resume(): boolean
+  shop(name: string): Shop
+class RpgMap
+  readonly rpg: Rpg
+  readonly scene: Scene<never>
+  tilemap: LoadedTilemap
+  get busy(): boolean
+  get events(): MapEvent[]
+  get hero(): GameObject | undefined
+  event(name: string): MapEvent | undefined
+  openMenu(): void
+  run(script: string | EventScript): Promise<void>
+  use(event: MapEvent): void
+class Shop
+  readonly definition: ShopDefinition
+  readonly name: string
+  affordable(item: string): number
+  buy(item: string, count?: number): TradeResult
+  offerFor(item: string): number
+  sell(item: string, count?: number): TradeResult
+  shelf(): ShelfEntry[]
+class Wander extends Behavior<WanderOptions>
+  home: Cell | null
+  readonly name: "wander"
+  rest: number
+  update(object: GameObject, dt: number): void
+interface ActorDefinition extends FighterDefinition
+  equipment?: Partial<Record<string, string>>
+  growth?: Partial<Record<StatName, number>>
+  learns?: ({ level: number; skill: string })[]
+interface AiCondition
+  allyBelow?: number
+  allyFallen?: boolean
+  alone?: boolean
+  everyTurns?: number
+  fromTurn?: number
+  hpAbove?: number
+  hpBelow?: number
+  targetWithout?: string
+interface AiRule
+  action?: "flee" | "attack" | "guard"
+  prefer?: "random" | "weakest" | "strongest" | "exposed"
+  skill?: string
+  weight?: number
+  when?: AiCondition
+interface BagEntry
+  count: number
+  definition: ItemDefinition
+  item: string
+interface BattleGains
+  levelUps: LevelUp[]
+interface BattleViewOptions
+  background?: string
+  enemyHp?: boolean
+  images?: Record<string, string>
+  speed?: number
+  summary?: boolean
+  view?: "party" | "first-person"
+interface BoardDefinition
+  columns: number
+  heights?: number[]
+  maxStep?: number
+  rows: number
+  terrain: string[]
+interface CellRange
+  max: number
+  min?: number
+interface ConditionContext
+  readonly level: number
+  readonly money: number
+  readonly state: GameState
+  count(item: string): number
+  quest(name: string): QuestStatus
+interface ConditionRule
+  atLeast?: Partial<Record<string, number>>
+  flags?: Partial<Record<string, boolean>>
+  items?: Partial<Record<string, number>>
+  level?: number
+  money?: number
+  quests?: Record<string, QuestStatus>
+interface CureEffect
+  statuses?: string[]
+  type: "cure"
+interface DamageEffect
+  accuracy?: number
+  against?: StatName
+  critical?: number
+  drain?: number
+  element?: string
+  hits?: number
+  power: number
+  stat?: StatName
+  type: "damage"
+interface DropDefinition
+  chance?: number
+  count?: number
+  item: string
+interface ElementDefinition
+  color?: string
+  name?: string
+interface EnemyDefinition extends FighterDefinition
+  ai?: string | AiRule[]
+  drops?: DropDefinition[]
+  experience?: number
+  level?: number
+  money?: number
+interface EquipDefinition
+  actors?: string[]
+  affinities?: Partial<Record<string, Affinity>>
+  attack?: string
+  immunities?: string[]
+  skills?: string[]
+  slot: string
+  stats?: StatModifiers
+interface EventContext
+  readonly event: MapEvent | undefined
+  readonly game: Game
+  readonly hero: GameObject | undefined
+  readonly rpg: Rpg
+  readonly scene: Scene<never>
+  readonly state: GameState
+  advance<Q extends string>(quest: Q, step?: string, options?: QuietOptions): Promise<boolean>
+  choose<K extends string>(choices: Record<K, string>, options?: { cancel?: NoInfer<K> }): Promise<K>; choose(choices: readonly string[], options?: { cancel?: number }): Promise<number>
+  complete(quest: string, options?: QuietOptions): Promise<boolean>
+  count(name: string, amount?: number): number
+  face(who: Walker, towards: Walker | StepDirection): void
+  fade(to: "in" | "out", options?: { color?: string; duration?: number }): Promise<void>
+  fail(quest: string, options?: QuietOptions): Promise<boolean>
+  flag(name: string): boolean
+  give(item: string, count?: number, options?: QuietOptions): Promise<number>
+  giveMoney(amount: number, options?: QuietOptions): Promise<void>
+  goto(map: string, spawn?: string | Cell, options?: { transition?: string }): Promise<void>
+  heal(options?: QuietOptions): Promise<void>
+  move(who: Walker, cell: Cell): Promise<boolean>; move(who: Walker, direction: StepDirection, cells?: number): Promise<boolean>
+  notice(notice: Notice): Promise<void>
+  openMenu(page?: string): Promise<void>
+  openSave(): Promise<void>
+  openShop(shop: string): Promise<void>
+  playSound(key: string): void
+  recruit(actor: string, options?: JoinOptions & QuietOptions): Promise<void>
+  say(text: string, options?: SayOptions): Promise<void>
+  setFlag(name: string, value?: boolean): void
+  startBattle(enemies: (string | EnemyPlacement | BattleUnitSetup)[], options?: ScriptBattleOptions): Promise<BattleResult>
+  startQuest(quest: string, options?: QuietOptions): Promise<boolean>
+  story(story: string | object, options?: Partial<StoryOptions>): Promise<void>
+  take(item: string, count?: number, options?: QuietOptions): Promise<boolean>
+  wait(ms: number): Promise<void>
+interface FighterDefinition
+  affinities?: Partial<Record<string, Affinity>>
+  attack?: string
+  immunities?: string[]
+  name?: string
+  skills?: string[]
+  stats: Stats
+interface HealEffect
+  amount?: number
+  percent?: number
+  power?: number
+  resource?: "hp" | "mp"
+  type: "heal"
+interface HeroOptions extends GridOptions
+  tap?: boolean
+interface ItemDefinition
+  description?: string
+  equip?: EquipDefinition
+  key?: boolean
+  name?: string
+  price?: number
+  stack?: number
+  use?: UseDefinition & { keep?: boolean; where?: "menu" | "anywhere" | "battle" }
+interface JoinOptions
+  id?: string
+  level?: number
+  name?: string
+interface LevelProgress
+  gained: number
+  level: number
+  needed: number
+interface LevelRules
+  experience?: (level: number) => number
+  max?: number
+  stats?: (actor: ActorDefinition, level: number) => Stats
+interface LevelUp
+  after: Stats
+  before: Stats
+  from: number
+  id: string
+  skills: string[]
+  to: number
+interface MapObjectDefinition
+  description: string
+  properties: Readonly<Record<string, MapPropertyDefinition>>
+  shapes: readonly ("polygon" | "point" | "rectangle" | "ellipse" | "polyline" | "tile")[]
+interface MapParams
+  facing?: Facing
+  spawn?: string | Cell
+interface MapPropertyDefinition
+  default: string | number | boolean
+  description: string
+  refers?: "object" | "scene" | "state" | "area" | "script" | "item" | "shop" | "sound" | "spawn" | "route"
+  required?: boolean
+  type: "string" | "number" | "boolean"
+  values?: readonly string[]
+interface PartyMember
+  actor: string
+  equipment: Partial<Record<SlotName, ItemName>>
+  experience: number
+  hp: number
+  id: string
+  level: number
+  mp: number
+  name?: string
+  skills: string[]
+  statuses: StatusState[]
+interface Place
+  column: number
+  facing?: Facing
+  map: string
+  row: number
+  title?: string
+interface QuestDefinition<Step extends string = string>
+  description?: string
+  name?: string
+  reward?: QuestReward
+  steps: Record<Step, QuestStep>
+interface QuestEntry extends QuestState
+  definition: QuestDefinition
+  done: string[]
+  quest: string
+interface QuestReward
+  experience?: number
+  items?: Partial<Record<string, number>>
+  money?: number
+interface QuestState
+  order: number
+  status: "failed" | "active" | "completed"
+  step: string
+interface QuestStep
+  text?: string
+  when?: Condition
+interface QuietOptions
+  quiet?: boolean
+interface ReviveEffect
+  percent: number
+  type: "revive"
+interface RouteOptions
+  loop?: "once" | "loop" | "back-and-forth"
+  pause?: number
+  route: string | Cell[]
+interface RpgConfig
+  battle?: BattleViewOptions
+  data: RpgData
+  gameOver?: string
+  levels?: LevelRules
+  partySize?: number
+  quests?: QuestList<Record<string, Record<string, unknown>>>
+  saveAnywhere?: boolean
+  screens?: RpgScreens
+  scripts?: Readonly<Record<string, EventScript>>
+  shops?: Readonly<Record<string, ShopDefinition>>
+  speakers?: Readonly<Record<string, SpeakerDefinition>>
+  start?: RpgStart
+interface RpgData
+  readonly actors: Readonly<Record<string, ActorDefinition>>
+  readonly elements: Readonly<Record<string, ElementDefinition>>
+  readonly enemies: Readonly<Record<string, EnemyDefinition>>
+  readonly items: Readonly<Record<string, ItemDefinition>>
+  readonly skills: Readonly<Record<string, SkillDefinition>>
+  readonly statuses: Readonly<Record<string, StatusDefinition<string>>>
+  readonly terrains: Readonly<Record<string, TerrainDefinition>>
+interface RpgEvents
+  battle: { result: BattleResult }
+  equipped: { id: string; item: string | undefined; slot: string }
+  item: { change: number; count: number; item: string }
+  joined: { id: string }
+  left: { id: string }
+  level-up: LevelUp
+  quest-advanced: { quest: string; step: string }
+  quest-completed: { levelUps: LevelUp[]; quest: string; reward: QuestReward }
+  quest-failed: { quest: string }
+  quest-started: { quest: string; step: string }
+  used: { item: string; outcomes: UseOutcome[] }
+interface RpgRegister
+interface RpgScreens
+  battle(scene: Scene<never>, battle: Battle, options: BattleViewOptions): Promise<BattleResult>
+  menu(scene: Scene<never>, rpg: Rpg, page?: string): Promise<void>
+  open(scene: Scene<never>, rpg: Rpg, menu: () => void | undefined): ScriptView
+  save(scene: Scene<never>, rpg: Rpg): Promise<void>
+  shop(scene: Scene<never>, rpg: Rpg, shop: string): Promise<void>
+interface RpgStart
+  items?: Partial<Record<string, number>>
+  map?: string
+  money?: number
+  party?: (string | { actor: string; level?: number; name?: string })[]
+  spawn?: string
+interface RpgState
+  bag: Partial<Record<string, number>>
+  money: number
+  party: PartyMember[]
+  place: Place
+interface ScriptBattleOptions extends RpgBattleOptions, BattleViewOptions
+  canLose?: boolean
+interface ScriptView
+  block(on: boolean): void
+  cancel(): void
+  choose(choices: readonly string[], cancel: number | undefined): Promise<number>
+  fade(opacity: number, duration: number, color: string): void
+  notice(notice: Notice): Promise<void>
+  say(line: SpokenLine): Promise<void>
+  story(story: string | object, options: StoryOptions): Promise<void>
+interface ShelfEntry
+  definition: ItemDefinition
+  item: string
+  price: number
+  stock: number
+interface ShopDefinition
+  buys?: boolean
+  name?: string
+  pays?: number
+  sells: (string | ShopOffer)[]
+interface ShopOffer
+  item: string
+  price?: number
+  stock?: number
+  when?: Condition
+interface SkillDefinition extends UseDefinition
+  cooldown?: number
+  cost?: { hp?: number; mp?: number }
+  description?: string
+  element?: string
+  name?: string
+  priority?: number
+interface SpeakerDefinition
+  color?: string
+  name?: string
+  portrait?: string
+interface SpokenLine
+  portrait?: string
+  speaker?: string
+  text: string
+  values?: Record<string, string | number>
+interface StartMapOptions
+  camera?: false | FollowOptions
+  hero?: GameObjectClass
+  map: TilemapFile
+  menu?: boolean
+  on?: Record<string, (object: MapObject, map: LoadedTilemap) => void | GameObject>
+  params?: void | MapParams
+  rpg?: RpgConfig
+  scripts?: Readonly<Record<string, EventScript>>
+interface StatModifiers
+  add?: Partial<Record<StatName, number>>
+  percent?: Partial<Record<StatName, number>>
+interface StatusDefinition<Name extends string = StatusName>
+  blockChance?: number
+  blocks?: ("move" | "skills" | "act")[]
+  cancels?: Name[]
+  color?: string
+  description?: string
+  duration?: number
+  endsOnDamage?: boolean
+  everyTurn?: { hp?: number; hpPercent?: number; mp?: number }
+  kind?: "buff" | "debuff" | "ailment"
+  mark?: string
+  name?: string
+  persists?: boolean
+  stats?: StatModifiers
+interface StatusEffect
+  chance?: number
+  duration?: number
+  status: string
+  type: "status"
+interface StatusState
+  status: string
+  turns?: number
+interface StoryOptions
+  bind: Record<string, (...args: never[]) => unknown>
+  path?: string
+  vars?: Record<string, string | number | boolean>
+interface TerrainDefinition
+  cost?: number | "blocked"
+  defense?: number
+  evasion?: number
+  heal?: number
+  name?: string
+interface UseDefinition
+  area?: number
+  effects: Effect[]
+  range?: CellRange
+  target: TargetRule
+interface UseOutcome
+  cured: string[]
+  hp: number
+  id: string
+  mp: number
+interface WanderOptions
+  area?: string
+  pause?: number
+  radius?: number
+type ActorName = Registered<"actors", string>
+type Affinities = Partial<Record<ElementName, Affinity>>
+type Affinity = "weak" | "resist" | "immune" | "absorb" | "reflect"
+type BuiltinStat = "maxHp" | "maxMp" | "attack" | "defense" | "magic" | "resistance" | "speed" | "evasion" | "critical" | "move"
+type Condition = ConditionRule | (context: ConditionContext) => boolean
+type Effect = DamageEffect | HealEffect | StatusEffect | CureEffect | ReviveEffect
+type ElementName = Registered<"elements", string>
+type EnemyName = Registered<"enemies", string>
+type EventScript = (context: EventContext) => void | Promise<unknown>
+type EventTrigger = "interact" | "touch" | "auto" | "parallel"
+type ItemName = Registered<"items", string>
+type Notice = { count: number; item: ItemName; type: "item" } | { count: number; item: ItemName; type: "lost-item" } | { amount: number; type: "money" } | { item: ItemName; type: "bag-full" } | { type: "empty" } | { type: "locked" } | { item: ItemName; type: "unlocked" } | { id: string; type: "joined" } | { type: "restored" } | { levelUp: LevelUp; type: "level-up" } | { quest: string; status: "started" | "advanced" | "completed" | "failed"; type: "quest" }
+type QuestList<Steps extends Record<string, Record<string, unknown>> = Record<string, Record<string, unknown>>> = { [Q in keyof Steps]: QuestDefinition<keyof Steps[Q] & string> }
+type QuestName = NamesOf<Entry<"quests">>
+type QuestStatus = "none" | "active" | "completed" | "failed"
+type QuestStepName<Q extends string = QuestName> = Entry<"quests"> extends infer Quests ? Quests extends string ? string : Q extends keyof Quests ? Quests[Q] extends { steps: infer Steps } ? keyof Steps & string : string : string : never
+type RpgBattleOptions = Partial<Omit<BattleOptions, "party" | "enemies" | "items">> & { cells?: readonly Cell[] }
+type RpgMapObjectType = "Spawn" | "Event" | "Sign" | "Chest" | "Door" | "Npc" | "SavePoint" | "Area" | "Route"
+type SayOptions = Omit<SpokenLine, "text" | "speaker"> & { speaker?: string | null }
+type ScriptName = Registered<"scripts", string>
+type ShopName = Registered<"shops", string>
+type SkillName = Registered<"skills", string>
+type SlotName = Registered<"slots", string>
+type StatName = BuiltinStat | Registered<"stats", never>
+type Stats = Partial<Record<StatName, number>> & { maxHp: number }
+type StatusName = Registered<"statuses", string>
+type StepDirection = "up" | "down" | "left" | "right"
+type TargetRule = "enemy" | "all-enemies" | "random-enemy" | "ally" | "all-allies" | "self" | "fallen-ally"
+type TerrainName = Registered<"terrains", string>
+type TradeRefusal = "not-for-sale" | "sold-out" | "money" | "bag-full" | "none"
+type TradeResult = { done: true; total: number } | { done: false; reason: TradeRefusal }
+type UseRefusal = "none" | "not-usable" | "target-needed" | "no-effect"
+type UseResult = { outcomes: UseOutcome[]; used: true } | { reason: UseRefusal; used: false }
+type Walker = "hero" | "self" | string & {} | GameObject
+const RPG_MAP_OBJECTS: Readonly<Record<RpgMapObjectType, MapObjectDefinition>>
+const rpgBehaviors: { hero: (options?: HeroOptions) => () => HeroMovement; route: (options: RouteOptions) => () => FollowRoute; wander: (options?: WanderOptions) => () => Wander }
+function applyModifiers(stats: Stats, modifiers: readonly StatModifiers[]): Stats
+function defineActors<const K extends string>(actors: Record<K, ActorDefinition>): Readonly<Record<K, ActorDefinition>>
+function defineElements<const K extends string>(elements: Record<K, ElementDefinition>): Readonly<Record<K, ElementDefinition>>
+function defineEnemies<const K extends string>(enemies: Record<K, EnemyDefinition>): Readonly<Record<K, EnemyDefinition>>
+function defineItems<const K extends string>(items: Record<K, ItemDefinition>): Readonly<Record<K, ItemDefinition>>
+function defineQuests<Steps extends Record<string, Record<string, unknown>>>(quests: { [Q in string | number | symbol]: Omit<QuestDefinition<string>, "steps"> & { steps: { [S in string | number | symbol]: QuestStep } } }): QuestList<Steps>
+function defineRpg(data: Partial<RpgData>): RpgData
+function defineScripts<const K extends string>(scripts: Record<K, EventScript>): Readonly<Record<K, EventScript>>
+function defineShops<const K extends string>(shops: Record<K, ShopDefinition>): Readonly<Record<K, ShopDefinition>>
+function defineSkills<const K extends string>(skills: Record<K, SkillDefinition>): Readonly<Record<K, SkillDefinition>>
+function defineStatuses<const K extends string>(statuses: Record<K, StatusDefinition<NoInfer<K>>>): Readonly<Record<K, StatusDefinition<string>>>
+function defineTerrains<const K extends string>(terrains: Record<K, TerrainDefinition>): Readonly<Record<K, TerrainDefinition>>
+function mapOf(scene: Scene<never>): RpgMap | undefined
+function mergeAffinities(...list: (Partial<Record<string, Affinity>> | undefined)[]): Affinities
+function rpgOf(game: Game): Rpg
+function setupRpg(game: Game, config: RpgConfig): Rpg
+function startMap(scene: Scene<never>, options: StartMapOptions): RpgMap
+function statsAtLevel(actor: ActorDefinition, level: number): Stats
+
+## @blacklight/rpg/battle
+
+class Battle
+  readonly data: RpgData
+  readonly opening: readonly BattleEvent[]
+  readonly rules: BattleRules
+  readonly setup: BattleSetup
+  state: BattleState
+  get log(): BattleLog
+  get next(): BattleTurn | undefined
+  get result(): BattleResult | null
+  act(action: BattleAction): BattleEvent[]
+  affected(unit: string, command: BattleCommand, target?: string, from?: Cell): string[]
+  auto(): BattleEvent[]
+  check(action: BattleAction): Refusal | undefined
+  checkCommand(id: string, command: BattleCommand): Refusal | undefined
+  checksum(): number
+  definitionOf(unit: string, command: BattleCommand): UseDefinition & Partial<SkillDefinition> | undefined
+  forecast(id: string, command: BattleCommand, target: string): Forecast | undefined
+  load(state: BattleState): void
+  moveRange(id: string): ReachedCell[]
+  path(id: string, to: Cell): Cell[] | undefined
+  rangeCells(id: string, command: BattleCommand, from?: Cell): Cell[]
+  static replay(data: RpgData, log: BattleLog, options?: { onAction?: (battle: Battle, action: BattleAction, events: BattleEvent[]) => void; rules?: BattleRules }): Battle
+  static resume(data: RpgData, saved: { setup: BattleSetup; state: BattleState }, rules?: BattleRules): Battle
+  stats(id: string): Stats
+  targets(unit: string, command: BattleCommand, from?: Cell): string[]
+  unit(id: string): BattleUnit
+  units(side?: BattleSide): BattleUnit[]
+  upcoming(count?: number): string[]
+class BattleError extends Error
+  constructor(refusal: Refusal)
+  readonly refusal: Refusal
+class LocalController implements BattleController
+  constructor(battle: Battle, side?: BattleSide)
+  readonly battle: Battle
+  readonly side: BattleSide
+  choose(actions: BattleAction[]): void
+  next(): Promise<BattleStep[]>
+  waiting(): string[]
+interface BattleController
+  readonly battle: Battle
+  readonly side: BattleSide | null
+  readonly timeLeft?: number
+  choose(actions: BattleAction[]): void
+  next(): Promise<BattleStep[]>
+  waiting(): string[]
+interface BattleLog
+  actions: BattleAction[]
+  setup: BattleSetup
+  version: 1
+interface BattleOptions
+  board?: BoardDefinition
+  enemies: (string | EnemyPlacement | BattleUnitSetup)[]
+  first?: BattleSide
+  flee?: boolean
+  items?: Partial<Record<string, number>> | { enemies: ItemCounts; party: ItemCounts }
+  maxRounds?: number
+  oneMore?: boolean
+  order?: TurnOrder
+  party: BattleUnitSetup[]
+  rules?: BattleRules
+  seed: string | number
+interface BattleResult
+  itemsUsed: ({ count: number; item: string })[]
+  outcome: "draw" | "fled" | "won" | "lost"
+  party: ({ hp: number; id: string; mp: number; statuses: StatusState[] })[]
+  reason: ForfeitReason | null
+  rewards: { experience: number; items: ({ count: number; item: string })[]; money: number }
+  rounds: number
+  winner: BattleSide | null
+interface BattleRules
+  ai?: Record<string, AiFunction>
+  critical?: number
+  damage?: (context: DamageContext) => number
+  guard?: number
+  resist?: number
+  variance?: number
+  weak?: number
+interface BattleSetup
+  board: BoardDefinition | null
+  enemies: BattleUnitSetup[]
+  first: BattleSide
+  flee: boolean
+  items: { enemies: ItemCounts; party: ItemCounts }
+  maxRounds: number
+  oneMore: boolean
+  order: TurnOrder
+  party: BattleUnitSetup[]
+  seed: string
+interface BattleState
+  active: string | null
+  commands: UnitAction[]
+  fleeAttempts: number
+  items: { enemies: ItemCounts; party: ItemCounts }
+  phase: BattleSide | null
+  queue: string[]
+  random: [number, number, number, number]
+  result: BattleResult | null
+  round: number
+  turnsInRound: number
+  units: BattleUnit[]
+interface BattleStep
+  action: BattleAction
+  events: BattleEvent[]
+interface BattleUnit
+  acted: boolean
+  actor: string | null
+  affinities: Affinities
+  ai: string | AiRule[] | null
+  attack: string | null
+  base: Stats
+  cell: Cell | null
+  cooldowns: Partial<Record<SkillName, number>>
+  down: boolean
+  fled: boolean
+  gauge: number
+  guarding: boolean
+  hp: number
+  id: string
+  immunities: string[]
+  level: number
+  moved: boolean
+  mp: number
+  name: string
+  side: BattleSide
+  skills: string[]
+  statuses: StatusState[]
+  turns: number
+interface BattleUnitSetup
+  actor?: string
+  affinities?: Partial<Record<string, Affinity>>
+  ai?: string | AiRule[]
+  attack?: string
+  cell?: Cell
+  hp?: number
+  id: string
+  immunities?: string[]
+  level?: number
+  mp?: number
+  name: string
+  skills?: string[]
+  stats: Stats
+  statuses?: StatusState[]
+interface DamageContext
+  attack: number
+  attacker: Readonly<BattleUnit>
+  defense: number
+  effect: Readonly<DamageEffect>
+  target: Readonly<BattleUnit>
+interface EnemyPlacement
+  cell?: Cell
+  enemy: string
+  name?: string
+interface Forecast
+  affinity: Affinity | null
+  critical: number
+  hit: number
+  max: number
+  min: number
+interface ReachedCell extends Cell
+  cost: number
+interface Refusal
+  code: RefusalCode
+  message: string
+type AiFunction = (context: { battle: Battle; random: Random; unit: Readonly<BattleUnit> }) => UnitAction | UnitAction[]
+type BattleAction = UnitAction | { type: "resolve" } | { side: BattleSide; type: "end-phase" } | { reason?: ForfeitReason; side: BattleSide; type: "forfeit" } | { reason: ForfeitReason; type: "abort" } | { type: "entropy"; value: string }
+type BattleCommand = { type: "attack" } | { skill: SkillName; type: "skill" } | { item: ItemName; type: "item" }
+type BattleEvent = { round: number; type: "round" } | { side: BattleSide; type: "phase" } | { type: "turn"; unit: string } | { type: "command"; unit: string } | { action: UnitAction; targets: string[]; type: "action"; unit: string } | { from: Cell; path: Cell[]; type: "move"; unit: string } | { affinity: Affinity | null; amount: number; critical: boolean; element: ElementName | null; hp: number; source: string | null; status: StatusName | null; type: "damage"; unit: string } | { amount: number; resource: "hp" | "mp"; type: "heal"; unit: string; value: number } | { hp: number; mp: number; type: "spend"; unit: string } | { type: "miss"; unit: string } | { affinity: "immune" | "reflect"; type: "no-effect"; unit: string } | { status: StatusName; turns: number | null; type: "status"; unit: string } | { status: StatusName; type: "status-resisted"; unit: string } | { status: StatusName; type: "status-ended"; unit: string } | { status: StatusName; type: "skipped"; unit: string } | { code: RefusalCode; type: "failed"; unit: string } | { type: "guard"; unit: string } | { type: "down"; unit: string } | { type: "one-more"; unit: string } | { type: "defeated"; unit: string } | { hp: number; type: "revived"; unit: string } | { success: boolean; type: "flee"; unit: string } | { result: BattleResult; type: "end" }
+type BattleSide = "party" | "enemies"
+type BattleTurn = { side: BattleSide; type: "unit"; units: string[] } | { side: BattleSide; type: "phase"; units: string[] } | { type: "choose"; units: string[] } | { type: "resolve"; units: string[] }
+type ForfeitReason = "surrender" | "disconnected" | "timeout" | "invalid" | "desync"
+type ItemCounts = Partial<Record<ItemName, number>>
+type RefusalCode = "battle-over" | "unknown-unit" | "not-its-turn" | "fallen" | "unknown-skill" | "unknown-item" | "blocked" | "cost" | "cooldown" | "no-item" | "target-needed" | "bad-target" | "out-of-range" | "no-board" | "already-moved" | "unreachable" | "no-flee" | "bad-action"
+type TurnOrder = "speed" | "gauge" | "rounds" | "phases"
+type UnitAction = { target?: string; type: "attack"; unit: string } | { skill: SkillName; target?: string; type: "skill"; unit: string } | { item: ItemName; target?: string; type: "item"; unit: string } | { type: "guard"; unit: string } | { type: "flee"; unit: string } | { to: Cell; type: "move"; unit: string } | { type: "wait"; unit: string } | { type: "auto"; unit: string }
+function boardFromTilemap(map: Pick<TilemapData, "tiles" | "heights" | "columns" | "rows"> & { cellHeight?: number }, terrains: Readonly<Record<number, TerrainName>>, fallback: string): BoardDefinition
+function createBattle(data: RpgData, options: BattleOptions): Battle
+function memberUnit(data: RpgData, member: PartyMember, stats?: Stats, options?: { cell?: Cell }): BattleUnitSetup
+
+## @blacklight/rpg/online
+
+class Duel implements BattleController
+  constructor(match: OnlineMatch, options: DuelOptions)
+  ended: DuelEnd | null
+  readonly events: EventBus<DuelEvents>
+  readonly match: OnlineMatch
+  readonly ready: Promise<Battle>
+  readonly side: BattleSide | null
+  get battle(): Battle
+  get timeLeft(): number | undefined
+  choose(actions: BattleAction[]): void
+  connectionLost(): void
+  dispose(): void
+  next(): Promise<BattleStep[]>
+  poll(ms?: number): void
+  surrender(): void
+  waiting(): string[]
+interface DuelEnd
+  reason: ForfeitReason | null
+  winner: BattleSide | null
+  won: boolean | null
+interface DuelEvents
+  end: DuelEnd
+  ready: Battle
+  step: BattleStep
+interface DuelOptions
+  accept?: (team: DuelTeam) => string | undefined
+  battle?: Pick<BattleOptions, "order" | "oneMore" | "board" | "first" | "maxRounds">
+  cells?: { enemies: Cell[]; party: Cell[] }
+  data: RpgData
+  patience?: number
+  rules?: BattleRules
+  team?: DuelTeam
+  turnTime?: number
+interface DuelTeam
+  items?: Partial<Record<string, number>>
+  units: BattleUnitSetup[]
+
+## @blacklight/rpg/ui
+
+class TacticsUnit extends GameObject
+  static serialize: string[]
+  side: BattleSide
+  size: number
+  create(): void
+  onRestore(): void
+class TacticsView extends GameObject
+  battle: Battle
+  controller?: BattleController
+  figures?: (unit: BattleUnit) => GameObject
+  map: TilemapLayer
+  minCell: number
+  onEvent?: (event: BattleEvent) => void | Promise<void>
+  static serialize: string[]
+  speed: number
+  summary: boolean
+  unitLayer?: string
+  get finished(): Promise<BattleResult>
+  create(): void
+  onDestroy(): void
+  onRestore(): void
+  update(): void
+interface PlayBattleOptions
+  background?: string
+  controller?: BattleController
+  enemyHp?: boolean
+  images?: Record<string, string>
+  objects?: (unit: string) => WorldTarget | undefined
+  onEvent?: (event: BattleEvent) => void | Promise<void>
+  speed?: number
+  summary?: boolean
+  view?: "party" | "first-person"
+const BATTLE_MESSAGES: Readonly<Record<string, string>>
+const JournalScreen: typeof __VLS_export
+const PartyMenu: typeof __VLS_export
+const RPG_MESSAGES: Readonly<Record<string, string>>
+const rpgScreens: RpgScreens
+const SaveScreen: typeof __VLS_export
+const ShopScreen: typeof __VLS_export
+function playBattle<P>(scene: Scene<P>, battle: Battle, options?: PlayBattleOptions): Promise<BattleResult>
+function useRpg(): { rpg: Rpg; read<T>(value: () => T): ComputedRef<T> }
+function useScreenFrame(): ComputedRef<CSSProperties>
 
 ## @blacklight/net
 

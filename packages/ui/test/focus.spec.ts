@@ -53,6 +53,26 @@ describe('FocusManager', () => {
     expect(focus.current.value).toBe($('b'));
   });
 
+  it('does not return to a remembered element that is no longer focusable', () => {
+    const { focus, $ } = build(`
+      <div data-bl-screen>
+        <div ${GROUP_ATTR}>
+          <button id="a" ${FOCUS_ATTR} data-at="0,0">A</button>
+          <button id="b" ${FOCUS_ATTR} data-at="0,50">B</button>
+        </div>
+        <button id="side" ${FOCUS_ATTR} data-at="300,0">Side</button>
+      </div>`);
+    focus.focus($('b'));
+    focus.focus($('side'));
+    $('b').removeAttribute(FOCUS_ATTR);
+    focus.move('left');
+    expect(focus.current.value).toBe($('a'));
+    focus.focus(null);
+    $('a').removeAttribute(FOCUS_ATTR);
+    focus.restore($('a').closest<HTMLElement>('[data-bl-screen]')!);
+    expect(focus.current.value).toBe($('side'));
+  });
+
   it('lets widgets consume directions and confirms with a click', () => {
     const { focus, $, sounds } = build(
       `<div data-bl-screen><div id="s" ${FOCUS_ATTR} data-at="0,0"></div><div id="t" ${FOCUS_ATTR} data-at="200,0"></div></div>`,

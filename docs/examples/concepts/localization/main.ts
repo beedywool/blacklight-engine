@@ -1,7 +1,7 @@
 // Left and right switch the language at runtime (Arabic flips the layout); up and down change the
-// plural count. In a project the files sit in locales/ and load by themselves.
+// plural count. The inn's sign is drawn in the world, not in a screen. In a project the files sit in locales/ and load by themselves.
 import { Graphics, Scene } from '@blacklight/core';
-import { onUiStep, t, uiOf, useGame } from '@blacklight/ui';
+import { LocalizedText, onUiStep, t, uiOf, useGame } from '@blacklight/ui';
 import { defineComponent, h, ref } from 'vue';
 import ar from './ar.json';
 import en from './en.json';
@@ -57,6 +57,14 @@ export default class Example extends Scene {
     i18n.add('ja', ja);
     i18n.add('ar', ar);
     await i18n.setLocale('en', { save: false });
+    // A sign in the world: the key is translated, and follows the language like the screen.
+    this.spawn(Graphics).draw.roundRect(820, 470, 380, 130, 16).fill(0x5a3a1c);
+    this.spawn(LocalizedText, {
+      key: 'sign',
+      x: 1010,
+      y: 535,
+      style: { fontSize: 44, fill: 0xffe2a8 },
+    });
     this.ui.open(Card);
   }
 }

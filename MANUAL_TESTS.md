@@ -89,6 +89,16 @@ Run `pnpm --filter blacklight-template-visual-novel dev`.
 6. Walk past the grey flag in the middle of the level. Expected: the flag turns red; later hits bring the hero back there.
 7. Reach the star at the end. Expected: chime, "LEVEL CLEAR" with the coin count; PLAY AGAIN restarts the level.
 
+### RPG template (templates/rpg)
+
+Run `pnpm --filter blacklight-template-rpg dev --host`.
+
+1. New game, sound on. Expected: the valley's music loops without a gap, opening a chest rings, a new quest plays a short tune; the cave has its own music, faded in.
+2. On a PC with a GPU, enter Whistling Hollow. Expected: crystals glow blue, the light around Ilka flickers a little, and walls hold the light back (a machine without a GPU draws no shadows).
+3. On an Android phone and an iPhone, open the Network URL. Walk by tapping, talk to Haskel, open **Menu**, then turn the phone while the menu is open, while someone speaks, and in both battles. Expected: the map and the windows fill the screen both ways, nothing is under the notch or the home indicator, every button can be hit with a thumb.
+4. The last battle by touch: tap Ilka, a blue cell, a command, a target, then **Confirm**; drag the board. Expected: the board follows the finger, and a drag never moves a unit.
+5. `pnpm --dir templates/rpg exec blacklight build --target <win|mac|linux>`, start the app. Expected: a 1280 × 720 window that keeps 16:9 when resized; save at a lamp, quit, start again, **Continue** finds the save.
+
 ### Party game, mouse (templates/party-game)
 
 Run `pnpm --filter blacklight-template-party-game dev`.
@@ -228,6 +238,13 @@ Open the runtime fixture (`pnpm --filter blacklight-fixture-runtime dev --host`)
 3. Visual novel in Chrome: the cutscene plays the WebM; the red gradient fades in from black during the first second (alpha channel); holding the screen skips it.
 4. PWA: open a hosted template build (see the desktop PWA section), menu › Install app. Expected: the game's name and 192 px icon on the home screen; it opens full screen, landscape, no browser bar, black splash. Turn on airplane mode and open it from the home screen. Expected: it starts and every scene plays, sounds included.
 
+### 2D lights (also on the iPhone)
+
+1. Open `guide/lights` of the documentation site on a phone from the last three years. Expected: the three examples light up, boxes and pillars cast shadows, dragging moves the light without stutter, and no example stays black or unlit.
+2. In a game with `lighting(this)`, show `lighting(this).level` in a `Text`. Expected: `medium` on that phone; on a phone from before 2018 (Mali-T, Adreno 3xx/4xx) `low`, with lights but no shadows.
+3. Add 24 moving `PointLight`s in view on the recent phone. Expected: the debug overlay stays near 60 fps. Write the result in `docs/benchmarks.md`; nothing has been measured on a phone yet.
+4. Switch to another app for a minute and come back. Expected: the lights and shadows are still there.
+
 ### Google Play Games (Play Console account)
 
 1. Create the game in Play Console › Play Games Services, add an achievement `first_win` and an incremental one `collector` (10 steps), link the app (package and SHA-1 of the upload key), publish the configuration to testers, add your Google account as tester.
@@ -280,6 +297,15 @@ The benchmark fixture `e2e/fixtures/bench` shows its result at the bottom of the
 5. On each phone, reload three times and keep the lowest fps of the three. Expected: the cards slide in and out, the ring turns, the gauge and the counter change, and no visible stutter while the sprites cross the screen.
 6. Galaxy A54, automated (the spec CI runs on an emulator): with the phone connected, `ANDROID_SERIAL=<serial> BLACKLIGHT_E2E_ANDROID=1 pnpm exec playwright test --project=bench bench-android -g NF-01`. Expected: both NF-01 tests pass, the `[bench] android-bench` line reads 58 fps or more with a 1 % low of 50 or more (the test has no baseline for this phone and does not check fps itself). Copy the line and the median of `bench-results/android-bench.json`; the spec uninstalls the app when it ends.
 7. 3D budget (templates/2d-with-3d): `pnpm --filter blacklight-template-2d-with-3d build && pnpm --filter blacklight-template-2d-with-3d preview --host`, open `/#bench` on each phone, wait 7 s. Expected: the line at the top reads 58 fps or more and CPU under 8 ms; then `/#bench-2d` for the 2D baseline. Open the arena and the pause menu: no visible stutter while walking, the menu model turns smoothly.
+
+### WTR-05: water surface and fluid
+
+`pnpm --dir e2e/fixtures/water build && pnpm --dir e2e/fixtures/water preview --host`, then open the printed network URL on each phone with one of the queries below. The result is in the page after about 10 s: read `document.querySelector('#game').dataset.bench` from remote DevTools (Chrome) or the Web Inspector (Safari).
+
+1. `?bench=surface`, then `?bench=bodies`. Expected: `fps` 58 or more.
+2. `?bench=fluid-smooth&particles=300`, then `&particles=600`. Expected: `fps` 58 or more; if not, note the value, it is the limit to write in docs/guide/water.md.
+3. `?bench=fluid-simple&particles=600`. Expected: `fps` at least that of step 2.
+4. Write the results in docs/benchmarks.md, "Water and fluid".
 
 ### NF-02 and NF-03: start time and memory
 
@@ -431,3 +457,28 @@ The registry build, `blacklight add`/`remove` of copied content and `create-blac
 2. `pnpm blacklight create-module test-forest --kind assets`, set `repository` to a new public GitHub repository, push it, add the `blacklight-plugin` topic, `git tag v0.1.0 && git push origin v0.1.0`. Expected after the next daily run: `pnpm blacklight search --tier community` lists `test-forest` with kind `assets`; its `icon` URL (`https://cdn.jsdelivr.net/gh/<you>/<repo>@v0.1.0/icon.svg`) opens the icon.
 3. In `my-game`: `pnpm blacklight add test-forest`. Expected: the "Not reviewed" line and the `[y/N]` question; `y` copies `assets/test-forest/` and records it under `blacklight.content` in `package.json`. Edit a copied file, then `pnpm blacklight remove test-forest`: refused with the file listed; `--force` deletes the folder.
 4. `pnpm blacklight create-module test-shmup --kind template`, publish it on npm (`pnpm blacklight publish`, keyword kept). Expected after the next daily run: `pnpm dlx https://github.com/beedywool/blacklight-engine/releases/latest/download/create-blacklight.tgz shmup-game --template test-shmup --yes` creates a game whose engine URLs are the latest release; `pnpm install && pnpm dev` opens it. Unpublish or deprecate the test packages afterwards.
+
+### Turn-based battles (a gamepad, a phone, two computers)
+
+The tests use a simulated gamepad, emulated touch and two pages on one machine.
+
+1. `cd e2e/fixtures/rpg-battle && pnpm dev --port 5391`, open it with a real gamepad. Expected: the whole battle plays with the directions, A and B; holding a direction repeats.
+2. On a phone (`pnpm dev --port 5391 --host`), portrait then landscape. Expected: every command, target and card can be read and tapped; nothing is under the notch or the system bars.
+3. On the phone, in the console of a remote inspector: `blacklight.goto('ridge')`. Expected: cells are large enough to tap, dragging moves the map, the first tap on a target shows the forecast and the second attacks.
+4. A duel between two computers through a deployed relay: open the fixture with `?relay=wss://<relay>` and run `blacklight.goto('duel')`, then with `&room=<duelState.room>` on the other. Expected: both see the same battle; closing one ends the other on "A player left.".
+
+### RPG kit (a gamepad, a phone)
+
+The tests use a simulated gamepad and emulated touch.
+
+1. `cd e2e/fixtures/rpg-kit && pnpm dev --port 5394`, open it with a real gamepad. Expected: A starts a game, talks, opens and turns pages; Start opens the menu; the shoulder buttons change page; holding a direction walks without a stop between cells.
+2. On a phone (`pnpm dev --port 5394 --host`), portrait then landscape. Expected: tapping the ground walks there, tapping someone walks up and talks; the menu button is not under the notch; every row can be read and tapped.
+3. On the phone, save from the lamp, close the browser, open the page again and load. Expected: the hero stands at the lamp with the same party, bag and quests.
+
+### Tile map editor (VS Code on a desktop)
+
+The tests run VS Code on a virtual display and the page in headless Chromium with software rendering.
+
+1. In a game with `blacklight dev` running and open in a browser, run **Blacklight: New Tile Map** on a scene, show it with `loadTilemap`, and paint. Expected: the browser shows each stroke within about a quarter of a second, before saving; `Ctrl+Z` takes back one stroke in both.
+2. Open a map of 256 × 256 or more, zoom with a touchpad and pan with the middle button. Expected: no stutter that can be felt.
+3. Paint with a pen or a touch screen. Expected: a stroke paints, and the page does not scroll.

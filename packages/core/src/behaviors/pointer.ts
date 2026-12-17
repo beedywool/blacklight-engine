@@ -54,6 +54,11 @@ export function pointerFor(object: GameObject): Point & {
  * ```
  */
 export function hitTest(object: GameObject, point: Point): boolean {
+  // The hitbox is on the ground; a raised object is drawn above it, and that is what is clicked.
+  let raised = object.elevation;
+  for (let node = object.parent; node; node = node.parent)
+    raised += (node as { elevation?: number }).elevation ?? 0;
+  if (raised !== 0) point = { x: point.x, y: point.y + raised };
   const shape = object.worldShape();
   if (shape)
     return (

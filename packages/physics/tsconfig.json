@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Tests run on the core sources (vitest.config.ts), so the types come from there too.
+    "paths": { "@blacklight/core": ["../core/src/index.ts"] }
+  },
   "include": ["src", "test", "tsup.config.ts"]
 }

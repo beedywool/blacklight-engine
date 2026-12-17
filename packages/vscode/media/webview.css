@@ -1703,3 +1703,247 @@ iframe {
 .pair {
   align-items: start;
 }
+
+/* ——— Translation table: a key and its text in each language, side by side ——— */
+.tr-scroll {
+  overflow-x: auto;
+  border-radius: 20px;
+}
+.tr-table {
+  min-width: calc(200px + var(--languages) * 220px);
+}
+.tr-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) repeat(var(--languages), minmax(200px, 1.4fr));
+  align-items: start;
+  gap: 12px;
+  padding: 12px 12px 12px 18px;
+  background: var(--sc);
+}
+.tr-key {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 10px;
+}
+.tr-key code {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tr-key__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tr-key__meta > .icon-btn {
+  margin-left: -10px;
+}
+.tr-key__meta > .chip + .icon-btn {
+  margin-left: 0;
+}
+.tr-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.tr-field textarea {
+  min-height: 0;
+  max-height: 220px;
+  field-sizing: content;
+  font-family: var(--font);
+  font-size: 15px;
+  resize: none;
+}
+.tr-field textarea::placeholder {
+  color: var(--on-sv);
+  opacity: 0.7;
+}
+.tr-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 4px;
+  color: var(--error);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tr-problem > span:last-child {
+  min-width: 0;
+}
+.tr-new {
+  flex: 1 1 220px;
+}
+.tr-broken {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tr-broken > .ms {
+  color: var(--error);
+}
+@media (max-width: 760px) {
+  /* One card per key: the languages go under each other */
+  .tr-scroll {
+    overflow-x: visible;
+  }
+  .tr-table {
+    min-width: 0;
+  }
+  .tr-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px;
+  }
+  .tr-key {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 0 6px;
+  }
+  .tr-key__meta {
+    flex: none;
+  }
+}
+
+/* ——— Tile map editor: the scene editor's columns, a wider one for the tileset ——— */
+.map-layout {
+  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr) minmax(280px, 340px);
+}
+@media (max-width: 1000px) {
+  .map-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 300px);
+  }
+}
+@media (max-width: 640px) {
+  .map-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The map, then what it is painted with, then its layers */
+  .map-layout > .map-side {
+    order: -1;
+  }
+  .map-layout > .scene-center {
+    order: -2;
+  }
+}
+/* The map stays in view while a long form beside it scrolls */
+@media (min-width: 641px) {
+  .map-layout > .scene-center {
+    position: sticky;
+    top: 16px;
+  }
+}
+.map-layout .ptab {
+  flex: 1 0 auto;
+  padding: 6px 10px;
+}
+.map-layout .ptab .ms {
+  display: none;
+}
+.map-layer {
+  gap: 0;
+  padding: 0 6px 0 0;
+  cursor: default;
+}
+.map-layer__name {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 8px 0 16px;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.map-layer .icon-btn {
+  color: inherit;
+}
+.map-layer .icon-btn .ms {
+  --ms-size: 20px;
+}
+.tiles-scroll {
+  overflow: auto;
+  max-height: min(44vh, 420px);
+  min-height: 48px;
+  border-radius: 12px;
+}
+.tiles-scroll:has(.tiles-canvas:focus-visible) {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+.tiles-canvas {
+  outline: none;
+  touch-action: none;
+}
+.object-list {
+  max-height: 248px;
+  overflow: auto;
+  border-radius: 20px;
+}
+.object-list > .item {
+  flex: none;
+}
+.object-list > p {
+  padding: 8px 16px;
+}
+.terrain-dot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+}
+.terrain-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.terrain-color {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+}
+.terrain-color.on {
+  border-color: var(--primary);
+}
+.mask-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.mask {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 32px);
+  grid-auto-rows: 32px;
+  gap: 2px;
+}
+.mask-bit {
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: var(--schh);
+}
+.mask-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+}
+.mask-case {
+  padding: 4px;
+  border: none;
+  border-radius: 8px;
+  background: var(--sch);
+}

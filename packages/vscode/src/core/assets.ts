@@ -111,6 +111,9 @@ function usage(
 ): string | undefined {
   if (FONT_EXTENSIONS.has(extension(asset)) && asset.startsWith('assets/'))
     return 'fonts in assets/ load at start';
+  const language = /^locales\/fonts\/([^/]+)\//.exec(asset)?.[1];
+  if (FONT_EXTENSIONS.has(extension(asset)) && language)
+    return `fonts of a language load with it (${language})`;
   const folder = objectFolders.find((f) => asset.startsWith(`${f}/`));
   const name = posix.basename(asset);
   if (folder) {

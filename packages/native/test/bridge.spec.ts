@@ -242,6 +242,18 @@ describe('window and shortcuts (PF-02, SEC-01)', () => {
     expect(heightForRatio({ width: 1600, height: 900 }, 16 / 9)).toBeUndefined();
   });
 
+  it('keeps the ratio of `window.size` when the config gives one', () => {
+    const square = { width: 270, height: 270 };
+    const { size, minSize, ratio } = windowSizes(
+      square,
+      { width: 1920, height: 1040 },
+      { size: { width: 1280, height: 720 } },
+    );
+    expect(size).toEqual({ width: 1280, height: 720 });
+    expect(heightForRatio(size, ratio)).toBeUndefined();
+    expect(minSize.width / minSize.height).toBeCloseTo(16 / 9, 1);
+  });
+
   it('keeps a windowed start fullscreenable (macOS disables it on an explicit fullscreen: false)', () => {
     expect(windowMode()).toEqual({ fullscreen: false, fullscreenable: true, resizable: true });
     expect(windowMode({ fullscreen: true, resizable: false })).toEqual({

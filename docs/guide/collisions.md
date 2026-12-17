@@ -119,6 +119,8 @@ const inBox = this.scene.query({ kind: 'box', rect: { x: 0, y: 0, width: 200, he
 
 The shape kinds are `{ kind: 'box', rect }`, `{ kind: 'circle', x, y, radius }` and `{ kind: 'polygon', points }` with `points` as `{ x, y }` objects.
 
+Areas that report who goes in and out, and using the object in front of the player, are on their own page: [Interactions and zones](./interactions).
+
 ## Moving
 
 ```ts
@@ -126,9 +128,9 @@ const result = this.move(this.velocity.x * dt, this.velocity.y * dt, 1);
 if (result.blockedY) this.velocity.y = 0;
 ```
 
-`move(dx, dy, climb = 0)` moves horizontally first, then vertically, at most one pixel at a time, so fast objects do not pass through thin walls. When the next pixel would overlap a solid, it closes the remaining gap exactly (for boxes) or by bisection (other shapes) and stops on that axis.
+`move(dx, dy, climb = 0, slide = 0)` moves horizontally first, then vertically, at most one pixel at a time, so fast objects do not pass through thin walls. When the next pixel would overlap a solid, it closes the remaining gap exactly (for boxes) or by bisection (other shapes) and stops on that axis.
 
-`climb` is the steepest slope the object walks up, in pixels up per pixel sideways (`1` is 45°). It only applies to horizontal movement.
+`climb` is the steepest slope the object walks up, in pixels up per pixel sideways (`1` is 45°). It only applies to horizontal movement. `slide` is how far the object glides along a slanted solid in the way, in pixels per pixel moved, for views from above.
 
 | Result     | Meaning                                   |
 | ---------- | ----------------------------------------- |
@@ -153,7 +155,7 @@ if (hit) this.laserTo(hit.point);
 
 ## Tilemap solids
 
-A `TilemapLayer` with solid tiles blocks `move()` and stops raycasts like solid objects. Its tiles do not trigger `onCollide`: use the `blockedX` / `blockedY` result of `move()`, `blockedAt`, or `getTile` on the cell. Slopes are solid tiles with a polygon in `tileset.shapes`; walking up them needs `climb` (the `platformer` behavior uses 1 by default). See [Objects](./objects#tilemaplayer).
+A `TilemapLayer` with solid tiles blocks `move()` and stops raycasts like solid objects. Its tiles do not trigger `onCollide`: use the `blockedX` / `blockedY` result of `move()`, `blockedAt`, or `getTile` on the cell. Slopes are solid tiles with a polygon in `tileset.shapes`; walking up them needs `climb` (the `platformer` behavior uses 1 by default). On isometric maps a solid tile blocks with its diamond. See [Tilemaps](./tilemaps).
 
 ## Physics
 
@@ -187,6 +189,8 @@ export default class Crate extends Sprite {
 | `angularDamping` | Rapier default | Slows rotation.                                                                                                                   |
 | `sensor`         | `false`        | Reports collisions without pushing.                                                                                               |
 | `ccd`            | `false`        | Continuous collision detection for fast objects.                                                                                  |
+| `buoyancy`       | `1`            | How strongly [water](./water) lifts the body; `0` ignores water.                                                                  |
+| `ballast`        | `0`            | Lowers the center of mass of a floating body, in px, so boats and crates stay upright.                                            |
 
 The object's `x`, `y`, `rotation`, `scale` and `velocity` at spawn give the body's start state. Polygon colliders are convex hulls of their points.
 
@@ -234,4 +238,4 @@ When two bodies start or stop touching, both objects receive `onCollide` and `on
 - Tiles block movement and raycasts but do not trigger `onCollide`.
 - Physics bodies only collide with other physics bodies: tilemaps and `solid` objects without a body do not stop them. Give walls a `type: 'fixed'` body.
 - A physics object still has its hitbox: objects without a body can receive `onCollide` with it from the overlap test, and with `collision.solid` it blocks objects that move with `move()`. Its own `onCollide` comes only from Rapier.
-- Rapier bodies are not part of [snapshots](./snapshots): restoring a snapshot moves the objects but not their bodies.
+- [Snapshots](./snapshots) restore a body's position, rotation, speeds and sleep state, not Rapier's contact cache: keep bodies out of rollback scenes.

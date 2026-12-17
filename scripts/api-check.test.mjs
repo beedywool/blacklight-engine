@@ -62,6 +62,8 @@ describe('api-entries', () => {
       if (pkg.private) continue;
       for (const [path, target] of Object.entries(pkg.exports ?? {})) {
         if (typeof target !== 'object' || !target.types) continue;
+        // A stylesheet's `types` only lets TypeScript accept the import: there is no API to check.
+        if (path.endsWith('.css')) continue;
         const specifier = path === '.' ? pkg.name : `${pkg.name}/${path.slice(2)}`;
         expected[specifier] = `${folder}/${target.types.slice(2)}`;
       }

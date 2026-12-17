@@ -10,7 +10,11 @@ export default defineConfig({
   pauseOnBlur: false,
   resolution: { width: 640, height: 360, mode: 'letterbox' },
   save: { slots: 3 },
-  security: { protect: ['Player.hp', 'save.gold'] },
+  // `frame`: the website e2e/security.spec.ts serves and embeds.
+  security: {
+    protect: ['Player.hp', 'save.gold'],
+    csp: { frame: ['http://127.0.0.1:5337'] },
+  },
   window: { minSize: { width: 320, height: 180 } },
   steam: { appId: 480 },
   discord: { appId: '123456789012345678' },

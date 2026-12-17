@@ -355,13 +355,11 @@ export function startApp(options: StartOptions = {}): void {
   }
 
   function createWindow(): BrowserWindow {
-    const design = manifest.resolution;
-    const { size, minSize } = windowSizes(
-      design,
+    const { size, minSize, ratio } = windowSizes(
+      manifest.resolution,
       screen.getPrimaryDisplay().workAreaSize,
       manifest.window,
     );
-    const ratio = design.width / design.height;
     const win = new BrowserWindow({
       title: manifest.name,
       width: size.width,

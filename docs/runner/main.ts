@@ -3,6 +3,7 @@
 // The page reloads the iframe for every run, so nothing leaks from one run to the next.
 import 'pixi.js/unsafe-eval';
 import '@blacklight/ui/style.css';
+import '@blacklight/rpg/style.css';
 import * as core from '@blacklight/core';
 import * as uiPackage from '@blacklight/ui';
 import * as pixi from 'pixi.js';
@@ -13,6 +14,13 @@ import type { ProjectFiles, RenderReport, RunMessage, RunnerMessage } from './pr
 const PACKAGES: PackageLoaders = {
   '@blacklight/core': async () => core,
   '@blacklight/ui': async () => uiPackage,
+  // Loaded when an example imports them: most pages never need lights, Rapier or the RPG kit.
+  '@blacklight/lights': () => import('@blacklight/lights'),
+  '@blacklight/physics': () => import('@blacklight/physics'),
+  '@blacklight/physics/water': () => import('@blacklight/physics/water'),
+  '@blacklight/rpg': () => import('@blacklight/rpg'),
+  '@blacklight/rpg/battle': () => import('@blacklight/rpg/battle'),
+  '@blacklight/rpg/ui': () => import('@blacklight/rpg/ui'),
   'pixi.js': async () => pixi,
   vue: async () => vue,
 };

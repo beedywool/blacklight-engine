@@ -28,6 +28,7 @@
     },
     "./schema/anim.schema.json": "./schema/anim.schema.json",
     "./schema/layout.schema.json": "./schema/layout.schema.json",
+    "./schema/tilemap.schema.json": "./schema/tilemap.schema.json",
     "./schema/timeline.schema.json": "./schema/timeline.schema.json"
   },
   "files": [

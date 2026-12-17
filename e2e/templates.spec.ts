@@ -27,8 +27,16 @@ test('the scaffolder offers every template', () => {
       encoding: 'utf8',
     },
   ).stdout;
-  expect(help).toContain(`Templates: ${[...templates].sort().join(', ')}`);
-  for (const name of ['empty', 'persona-menu', 'visual-novel', 'platformer', '2d-with-3d'])
+  expect(help).toContain(`Bundled templates: ${[...templates].sort().join(', ')}`);
+  for (const name of [
+    'empty',
+    'persona-menu',
+    'visual-novel',
+    'platformer',
+    '2d-with-3d',
+    'party-game',
+    'rpg',
+  ])
     expect(templates).toContain(name);
 });
 

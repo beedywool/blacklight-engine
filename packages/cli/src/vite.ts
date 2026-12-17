@@ -300,7 +300,8 @@ function allowedFolders(root: string): string[] {
 /**
  * Source of the `virtual:blacklight/assets` module: every asset of the game by project path, as a
  * Vite `?url` import. With `emit` (release builds), small PNGs are packed into atlases, each page
- * emitted through `emit`, and the manifest maps those images to their atlas frame.
+ * emitted through `emit`, and the manifest maps those images to their atlas frame as well as to
+ * their own file.
  *
  * @param emit - Emits a generated file and returns its Rollup reference id (`this.emitFile`).
  *
@@ -340,8 +341,10 @@ export function manifestModule(
     }
   }
   files.forEach((file, i) => {
-    if (packed.has(file)) return;
-    imports.push(`import a${i} from ${JSON.stringify(`${join(root, file)}?url`)};`);
+    // Packed images keep a file of their own, for the `<img>` of a screen: it is only downloaded
+    // when one shows it. Never inlined, or every small sprite would be in the manifest twice.
+    const query = packed.has(file) ? '?url&no-inline' : '?url';
+    imports.push(`import a${i} from ${JSON.stringify(`${join(root, file)}${query}`)};`);
     entries.push(`    ${JSON.stringify(file)}: a${i},`);
   });
   return `${imports.join('\n')}

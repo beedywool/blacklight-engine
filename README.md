@@ -23,6 +23,7 @@ An open-source (MIT) TypeScript game framework for web developers. Games are sce
 | `persona-menu` | A title screen, a walkable field and a Persona-style pause menu with items, party and settings with rebinding.                          |
 | `visual-novel` | An Ink story with portraits, choices and saves, a gallery and an intro cutscene, in English, Japanese and Arabic.                       |
 | `party-game`   | Six mini-games for 1 to 8 local players, or online through a relay with rollback, with player profiles and optional accounts.           |
+| `rpg`          | A short top-down RPG with a beginning and an end: two towns, a lit cave, a quest, a party of three, two kinds of battle.                |
 
 Each one runs as it is and builds for every target. `docs/guide/templates.md` describes them.
 
@@ -65,7 +66,7 @@ To work on the engine itself, create games from a checkout with `node packages/c
 | `packages/create`        | `create-blacklight`: the project scaffolder, run with `pnpm dlx <release>/create-blacklight.tgz`                                                                             |
 | `packages/vscode`        | Blacklight Engine VS Code extension (editors, completion, asset browser, live debugging)                                                                                     |
 | `servers/`               | relay (online play) and reference server (cloud saves, achievements, accounts); `servers/docker-compose.yml` runs both                                                       |
-| `templates/`             | the six templates: `empty`, `2d-with-3d`, `platformer`, `persona-menu`, `visual-novel`, `party-game`                                                                         |
+| `templates/`             | the seven templates: `empty`, `2d-with-3d`, `platformer`, `persona-menu`, `visual-novel`, `party-game`, `rpg`                                                                |
 | `docs/`                  | VitePress site in the BlackLight style                                                                                                                                       |
 | `e2e/`                   | Playwright tests (phase gates) and `fixtures/`, small test games                                                                                                             |
 

@@ -1,0 +1,23 @@
+{
+  "name": "blacklight-fixture-rpg-kit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "blacklight dev",
+    "build": "blacklight build --target web",
+    "preview": "blacklight preview",
+    "typecheck": "blacklight types && vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@blacklight/core": "workspace:*",
+    "@blacklight/rpg": "workspace:*",
+    "@blacklight/ui": "workspace:*",
+    "pixi.js": "8.22.0",
+    "vue": "3.5.44"
+  },
+  "devDependencies": {
+    "@blacklight/cli": "workspace:*",
+    "typescript": "6.0.3",
+    "vue-tsc": "3.3.14"
+  }
+}

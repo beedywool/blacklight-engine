@@ -292,6 +292,11 @@ const templates: TemplateInfo[] = [
   { name: 'platformer', label: 'Platformer', hint: 'A character that runs, jumps and collects.' },
   { name: 'persona-menu', label: 'Menus', hint: 'A title screen and a stylised pause menu.' },
   { name: 'visual-novel', label: 'Visual novel', hint: 'Ink dialogue with choices and portraits.' },
+  {
+    name: 'rpg',
+    label: 'Role-playing game',
+    hint: 'Towns, a quest, a party and turn-based battles.',
+  },
   { name: '2d-with-3d', label: '2D with 3D', hint: 'glTF models between 2D layers.' },
   { name: 'party-game', label: 'Party game', hint: 'Up to 8 players, mini-games, online play.' },
 ];

@@ -765,4 +765,159 @@ describe('image()', () => {
       globalThis.Image = original;
     }
   });
+
+  const tilemapState = (more: Record<string, unknown> = {}) => ({
+    file: 'scenes/town/town.tilemap.json',
+    rev: '1.0',
+    map: {
+      columns: 4,
+      rows: 3,
+      cellWidth: 16,
+      cellHeight: 16,
+      tilesets: [{ image: 'town', tileWidth: 16, tileHeight: 16 }],
+      layers: [
+        { type: 'tiles', name: 'ground', tiles: new Array(12).fill(0) },
+        {
+          type: 'objects',
+          name: 'objects',
+          objects: [{ id: 3, name: 'door', type: 'Door', x: 8, y: 8, properties: { to: 'inn' } }],
+        },
+      ],
+    },
+    images: {},
+    choices: [{ ref: 'town', path: 'assets/town.png', url: 'town.png' }],
+    types: [
+      {
+        name: 'Door',
+        from: 'package',
+        shapes: ['rectangle', 'point'],
+        properties: [
+          { name: 'to', kind: 'string', refers: 'scene', required: true },
+          { name: 'spawn', kind: 'string', refers: 'spawn' },
+          { name: 'range', kind: 'number', default: 24 },
+        ],
+      },
+    ],
+    names: {
+      scene: ['town', 'inn'],
+      object: [],
+      sound: [],
+      maps: { inn: { Spawn: ['bed', 'front'] } },
+    },
+    scene: 'town',
+    sceneLayers: ['main'],
+    live: { status: 'connected', maps: 0 },
+    ...more,
+  });
+  const key = (app: HTMLElement, name: string, more: KeyboardEventInit = {}) =>
+    control(app, 'map').dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true, ...more }),
+    );
+
+  it('tile map editor paints with the keyboard and follows the versions of the file', async () => {
+    const app = await page('tilemap', tilemapState());
+    noBrowserControls(app);
+    key(app, 'ArrowRight');
+    key(app, 'Enter');
+    expect(posted.at(-1)).toEqual({
+      type: 'edits',
+      base: '1.0',
+      edits: [{ op: 'cells', layer: 0, cells: [1, 1] }],
+    });
+    // A rectangle from the cursor: Enter, arrows, Enter. The second edit builds on the first.
+    key(app, 'r');
+    key(app, 'Enter');
+    key(app, 'ArrowRight');
+    key(app, 'ArrowDown');
+    key(app, 'Enter');
+    expect(posted.at(-1)).toEqual({
+      type: 'edits',
+      base: '1.1',
+      edits: [{ op: 'cells', layer: 0, cells: [2, 1, 5, 1, 6, 1] }],
+    });
+    // A stroke that is cancelled sends nothing.
+    const sent = posted.length;
+    key(app, 'Enter');
+    key(app, 'ArrowLeft');
+    key(app, 'Escape');
+    expect(posted).toHaveLength(sent);
+    // A state without a map keeps the page's own; one with a map replaces it.
+    const light = { ...tilemapState({ rev: '1.2' }), map: undefined };
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'state', state: light } }));
+    key(app, 'e');
+    key(app, 'Enter');
+    expect(posted.at(-1)).toMatchObject({ base: '1.2' });
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'state', state: tilemapState({ rev: '5.0' }) },
+      }),
+    );
+    key(app, 'b');
+    key(app, 'Enter');
+    expect(posted.at(-1)).toMatchObject({ base: '5.0' });
+  });
+
+  it('tile map editor sets up terrains and layers', async () => {
+    const app = await page('tilemap', tilemapState());
+    click([...app.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Terrain'));
+    const form = control(app, 'new-terrain').closest('form')!;
+    (control(app, 'new-terrain') as HTMLInputElement).value = 'grass';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    click(control(app, 'mask:0:0'));
+    click(control(app, 'mask:0:-1'));
+    expect(posted.at(-1)).toMatchObject({
+      edits: [
+        {
+          op: 'tileset.update',
+          patch: { terrains: [{ name: 'grass', mode: 'blob', tiles: [{ tile: 1, mask: 1 }] }] },
+        },
+      ],
+    });
+    click(button(app, 'Objects'));
+    expect(posted.at(-1)).toMatchObject({
+      edits: [{ op: 'layer.add', at: 1, layer: { type: 'objects', name: 'objects-2' } }],
+    });
+    noBrowserControls(app);
+  });
+
+  it('tile map editor edits typed properties of objects', async () => {
+    const app = await page('tilemap', tilemapState());
+    click(control(app, 'layer:objects'));
+    click(control(app, 'object:3'));
+    noBrowserControls(app);
+    // The spawns offered are those of the scene the door leads to.
+    expect(options(app, 'prop:3:spawn')).toEqual(['\0', 'bed', 'front']);
+    pick(app, 'prop:3:spawn', 'bed');
+    expect(posted.at(-1)).toMatchObject({
+      edits: [
+        {
+          op: 'objects.update',
+          layer: 1,
+          objects: [{ id: 3, patch: { properties: { to: 'inn', spawn: 'bed' } } }],
+        },
+      ],
+    });
+    // An area with the keyboard: pick the type, Enter, arrows, Enter.
+    key(app, 'Escape');
+    pick(app, 'place-type', 'Door');
+    key(app, 'Enter');
+    key(app, 'ArrowRight');
+    key(app, 'Enter');
+    expect(posted.at(-1)).toMatchObject({
+      edits: [
+        {
+          op: 'objects.add',
+          layer: 1,
+          objects: [{ type: 'Door', shape: 'rectangle', x: 0, y: 0, width: 32, height: 16 }],
+        },
+      ],
+    });
+  });
+
+  it('tile map editor says what is wrong with a file', async () => {
+    const app = await page('tilemap', { ...tilemapState(), map: undefined, error: 'Layer 1…' });
+    expect(app.querySelector('[role="alert"]')!.textContent).toContain('Layer 1…');
+    click(button(app, 'Open as JSON'));
+    expect(posted.at(-1)).toEqual({ type: 'openText' });
+  });
 });

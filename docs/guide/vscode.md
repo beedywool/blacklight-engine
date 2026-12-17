@@ -17,11 +17,13 @@ code --install-extension packages/vscode/dist/blacklight.vsix
 | [Sprite-sheet slicer](#sprite-sheet-slicer)         | Right-click a `.png` > **Slice Sprite Sheet**                                                     |
 | [Animation editor](#animation-editor)               | **Open Animation Editor** in the title bar of an `.anim.json`                                     |
 | [Scene editor](#scene-editor)                       | Opening a `.layout.json`, or **Open Scene Editor** on a scene                                     |
+| [Tile map editor](#tile-map-editor)                 | Opening a `.tilemap.json`, or **New Tile Map** in the command palette                             |
 | [UI preview](#ui-component-preview)                 | **Preview UI Component** in the title bar of a `.vue` file                                        |
 | [Scene preview](#scene-preview)                     | **Preview Scene** in the title bar of a `.scene.ts` file, a scene folder, or a Live Objects scene |
 | [UI timeline editor](#ui-timeline-editor)           | Opening a `.timeline.json`, or **New UI Timeline**                                                |
 | [Configuration form](#configuration-form)           | **Edit Game Configuration** in the title bar of `game.config.ts`                                  |
 | [Asset browser](#asset-browser)                     | **Blacklight: Open Asset Browser**                                                                |
+| [Translations](#translations)                       | Typing in `t('…')`; **Open Translation Table** in the title bar of a file of `locales/`           |
 | [Debugging](#debugging)                             | **Blacklight: Debug Game in Browser**, the **Live Objects** view in the Blacklight activity bar   |
 | [Plugins](#plugins)                                 | The **Plugins** view in the Blacklight activity bar                                               |
 
@@ -67,7 +69,7 @@ TypeScript keeps checking the same names through the generated `Register` types;
 
 ## JSON Schemas
 
-`.anim.json`, `.layout.json` and `.timeline.json` files are validated against the engine's schemas (`@blacklight/core/schema/*.schema.json`), so VS Code underlines a negative `fps`, a misspelled key or a missing `type`, and completes keys with their documentation. Files that set `$schema` use that path instead.
+`.anim.json`, `.layout.json`, `.tilemap.json` and `.timeline.json` files are validated against the engine's schemas (`@blacklight/core/schema/*.schema.json`), so VS Code underlines a negative `fps`, a misspelled key or a missing `type`, and completes keys with their documentation. Files that set `$schema` use that path instead.
 
 ## Sprite-sheet slicer
 
@@ -151,6 +153,10 @@ With the dev server running (`blacklight dev`, or **Start dev server** in the to
 | Open an object's code           | Double-click it, or **Open code** in the inspector                                            |
 
 The inspector edits the type, position, scale per axis, angle, layer (from `static layers`), tags and props. Props keep their type: `5` and `true` stay a number and a boolean, a field that held text stays text; new props are read as JSON (`"text"`, `[1, 2]`), else as text. **Back** and **Forward** change the list order, which is the spawn and draw order within a layer. A layout file with a JSON error shows the error and **Open as JSON** instead of an empty canvas.
+
+## Tile map editor
+
+`.tilemap.json` files open in an editor that paints layers of tiles, fits the borders of a terrain, sets what each tile does and places objects with typed properties. The running game follows each edit. [Tile map editor](./tilemap-editor) describes it.
 
 ## UI component preview
 
@@ -245,6 +251,16 @@ Lists every asset of the game (the same files the runtime manifest holds) with a
 
 Click a file to open it. The list follows file changes.
 
+## Translations
+
+In a game with a `locales/` folder, the extension runs the checks of [`blacklight i18n check`](./tooling#i18n-check) 400 ms after an edit, unsaved files included, and lists what they find in the Problems view with the same rule names. Keys that no code asks for are greyed out instead of listed. `possibly-unused-key` is left out, because it is a guess.
+
+- **Completion** offers the keys with their text in the fallback language in `t('…')`, `$t('…')`, `i18n.t('…')`, `i18n.has('…')` and the `key` of a `LocalizedText`, in `.ts`, `.js` and `.vue` files.
+- **Hover** a key to read it in every language, with the missing ones marked. The link opens the table on that key.
+- **Open Translation Table** shows each key next to its text in every language. A missing text is outlined, with the fallback language's text as a hint; a plural message has one field per form the language uses. Leaving a field or pressing Enter writes that one message in its JSON file and saves it (Shift+Enter adds a line). Emptying a field removes the translation, so the fallback language shows. **New key** adds an empty message to the fallback language. Search looks in keys and texts, **Problems only** keeps the rows with something to fix, and the language list narrows the table to one language next to the fallback.
+
+`.vue` files need an extension that gives them the Vue language, such as Vue - Official, for completion and hovers.
+
 ## Debugging
 
 ### Breakpoints
@@ -331,7 +347,8 @@ Games answer with `{ "kind": "response", "id", "client", "result" | "error" }` a
 - Without a dev server, the scene editor draws objects from their sprite image or first animation frame; shapes drawn in code (`Graphics`) and text show as labelled boxes, and the world drawn by the scene's code is not shown.
 - The scene editor's game pictures are taken with the scene paused after `create()`: animations show their first frame, and objects that move in `update()` show where they start.
 - The animation preview reads PNG sizes from the file header; JPEG and WebP sheets are listed but not previewed.
-- Completion and the asset browser read files with patterns, not a type checker: names built at runtime are not resolved, and a string that only looks like an asset key counts as a use.
+- The translation table edits JSON files, not Ink stories, and it has no undo of its own: use undo in the JSON file.
+- Completion, the translation checks and the asset browser read files with patterns, not a type checker: names built at runtime are not resolved, and a string that only looks like an asset key counts as a use.
 - The configuration form edits literal values only; fields computed in code stay read-only in the form. Fields other areas add to `GameConfig` appear in the form once listed in `CONFIG_FIELDS`.
 - Sample preview data is built from the syntax of the prop types, not a type checker: types from packages, classes (a scene, a game object) and computed types (`typeof x`, `T['key']`) get `{}` or `undefined` with a comment saying to fill them in, and conditional or mapped types other than `Partial`, `Required`, `Readonly`, `Pick`, `Omit` and `Record` fall back to the runtime type's value.
 - Variables are edited as JSON values; references to other objects and class instances are shown but cannot be set from the view.

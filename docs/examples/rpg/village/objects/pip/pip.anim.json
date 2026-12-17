@@ -1,0 +1,38 @@
+{
+  "source": "@assets/pip@24x32.png",
+  "default": "idle-down",
+  "pivot": {
+    "x": 12,
+    "y": 24
+  },
+  "hitbox": {
+    "type": "box",
+    "x": -8,
+    "y": -8,
+    "width": 16,
+    "height": 16
+  },
+  "animations": {
+    "idle-down": {
+      "frames": [0]
+    },
+    "idle-up": {
+      "frames": [2]
+    },
+    "idle-side": {
+      "frames": [4]
+    },
+    "walk-down": {
+      "frames": [0, 1],
+      "fps": 6
+    },
+    "walk-up": {
+      "frames": [2, 3],
+      "fps": 6
+    },
+    "walk-side": {
+      "frames": [4, 5],
+      "fps": 6
+    }
+  }
+}
