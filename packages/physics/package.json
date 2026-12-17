@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/physics",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Rigid-body physics (Rapier 2D), buoyancy, animated water and particle fluid for Blacklight Engine.",
   "license": "MIT",
   "type": "module",

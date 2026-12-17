@@ -1,6 +1,6 @@
 {
   "name": "blacklight-hub",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "description": "Blacklight Hub: create and manage Blacklight Engine projects, their plugins, engine versions and builds.",
   "type": "module",

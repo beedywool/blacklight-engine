@@ -3,6 +3,12 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.10.0 (2026-12-17)
+
+### ai, action, sequencer, skeletal, procgen, core, net, vscode, native, docs
+
+- enemy AI, action kit, cutscenes,skeletal animation, generated levels, matchmaking, replays, adaptive music, particle editor, profiler, sign-in popups (3c59c68)
+
 ## 1.9.0 (2026-12-17)
 
 ### core, rpg, lights, physics, ui, cli, vscode, templates, docs
