@@ -180,6 +180,21 @@ this.game.input.player(1).virtual.set('jump', pressed ? 1 : 0);
 
 Gamepads are read through the browser's Gamepad API and normalized to the Xbox layout above. A pad the browser reports with the standard mapping (most Xbox, PlayStation and Switch Pro pads in Chrome, Edge and Firefox) is read directly. Other pads are matched by vendor and product id against [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), bundled with the engine and downloaded as a separate chunk the first time a non-standard pad appears; a pad with no entry for the current platform is read as if it were standard. `input.gamepads` lists the connected pads as `PadState` (`index`, `id`, `buttons` in `PAD_BUTTONS` order, `axes`).
 
+### Remote pads
+
+`input.remotePads` holds gamepads that code feeds: a phone used as a controller, a pad streamed from another machine, a test. Each one is read next to the browser's (or SDL's) pads with the standard layout, so joining, bindings, rebinding and menus need nothing of their own. `connect()` gives the pad the lowest free index from `REMOTE_PAD_BASE` (64), far from the indices browsers and SDL use; `set()` changes its buttons and sticks whenever the device reports them; `disconnect()` removes it and `gamepaddisconnected` fires at the next step. A button pressed and released between two steps still reads as one press, so a quick tap on a phone is never lost. `onRumble` receives the game's `rumble()` calls, for the device to vibrate.
+
+```ts
+const pad = this.game.input.remotePads.connect({
+  name: 'Phone 1',
+  onRumble: (strong, weak, ms) => vibrate(ms),
+});
+channel.onmessage = ({ data }) => pad.set({ buttons: data.buttons, axes: data.axes });
+channel.onclose = () => pad.disconnect();
+```
+
+The transport (WebRTC, WebSocket, LAN) is the game's: the engine only reads what it is given.
+
 ## Limits
 
 - Players 2 to 8 join with a gamepad; keyboard and touch belong to player 1 unless the game sets the flags itself.

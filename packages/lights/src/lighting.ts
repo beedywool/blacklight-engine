@@ -64,6 +64,13 @@ export interface LightingOptions {
    * @defaultValue `'behind'`
    */
   shadowStart?: 'behind' | 'front';
+  /**
+   * How far lights can brighten what they reach, as a multiple of its own colors: `1` lights images
+   * up to their own colors at most, `2` lets lights double them, so a colored light still shows on a
+   * dark wall (neon in a dim room). Above 1, the light map loses as much precision.
+   * @defaultValue `1`
+   */
+  overbright?: number;
   /** Steps of brightness in the pixel look. @defaultValue `4` */
   steps?: number;
   /** Size of the light's pixels in scene pixels, in the pixel look. @defaultValue `1` */
@@ -168,6 +175,7 @@ export class Lighting {
       ambient: given.ambient ?? 0x404040,
       casters: given.casters ?? 'hitboxes',
       shadowStart: given.shadowStart ?? 'behind',
+      overbright: Math.max(1, positive(given.overbright ?? 1, 'overbright')),
       steps: Math.max(1, Math.round(given.steps ?? 4)),
       pixelSize: positive(given.pixelSize ?? 1, 'pixelSize'),
       groundRatio: positive(given.groundRatio ?? 1, 'groundRatio'),

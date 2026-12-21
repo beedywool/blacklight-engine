@@ -8,7 +8,7 @@ import {
   type DestroyOptions,
   type Renderer,
 } from 'pixi.js';
-import { Group, SkinnedMesh, type Euler, type Object3D } from 'three';
+import { Box3, Group, Matrix4, SkinnedMesh, type Euler, type Object3D } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   GameObject,
@@ -25,6 +25,7 @@ import {
   type ModelPlayOptions,
 } from './animator';
 import { drawModel } from './context';
+import { disposeModel, modelResources, type ModelResources } from './dispose';
 import { MODEL_EXTENSIONS, registerModelLoader, type LoadedModel } from './loader';
 import { View3D, view3d, type View3DOptions } from './view';
 
@@ -81,6 +82,20 @@ export class Model3D extends GameObject {
   static pixelsPerUnit = 100;
   /** Draws into a texture shown as a sprite (filters, masks, alpha, tint). @defaultValue `false` */
   static renderToTexture: boolean | RenderToTextureOptions = false;
+  /**
+   * Sharpness of the models, as a share of the screen's resolution: a graphics setting for weak
+   * GPUs. At `1` a model draws straight to the screen; below `1` it draws into a texture that much
+   * coarser, stretched to its size, as in render-to-texture mode. Render-to-texture models scale
+   * their own resolution by it too. Set it on `Model3D` to change every model at once; it applies
+   * from the next frame.
+   *
+   * @example
+   * ```ts
+   * Model3D.resolutionScale = 0.5; // "Low": a quarter of the pixels
+   * ```
+   * @defaultValue `1`
+   */
+  static resolutionScale = 1;
   /** Own camera and lights instead of the layer's (`static layers3d` of the scene). */
   static view: View3DOptions | undefined;
   /** Loop, chaining, speed, cross-fade and events of each animation. */
@@ -103,7 +118,14 @@ export class Model3D extends GameObject {
   private instance: Object3D | undefined;
   private ownView: View3D | undefined;
   private rtt:
-    { root: PixiContainer; sprite: PixiSprite; texture: RenderTexture | undefined } | undefined;
+    | {
+        root: PixiContainer;
+        sprite: PixiSprite;
+        texture: RenderTexture | undefined;
+        /** What the texture covers, in pixels from the model's origin (y down). */
+        area?: PixelRect;
+      }
+    | undefined;
 
   constructor() {
     super();
@@ -113,15 +135,8 @@ export class Model3D extends GameObject {
       render: (renderer) => this.draw3d(renderer),
       addBounds: (bounds) => this.addModelBounds(bounds),
     });
-    if (type.renderToTexture) {
-      const root = new PixiContainer();
-      root.addChild(this.display);
-      const sprite = new PixiSprite();
-      this.addChild(sprite);
-      this.rtt = { root, sprite, texture: undefined };
-    } else {
-      this.addChild(this.display);
-    }
+    this.addChild(this.display);
+    this.useTexture(!!type.renderToTexture || type.resolutionScale < 1);
     this.markEngineKeys();
   }
 
@@ -286,6 +301,7 @@ export class Model3D extends GameObject {
   private clearModel(): void {
     this.animator?.stop();
     if (this.instance) this.root3d.remove(this.instance);
+    if (this.instance && this.file) disposeModel(this.instance, sharedResources(this.file));
     this.instance = undefined;
     this.file = undefined;
     this.animator = undefined;
@@ -334,21 +350,92 @@ export class Model3D extends GameObject {
   /** @internal Also redraws the texture of a render-to-texture model, once per frame. */
   override interpolate(alpha: number, round: boolean): void {
     super.interpolate(alpha, round);
+    const type = this.constructor as typeof Model3D;
+    this.useTexture(!!type.renderToTexture || type.resolutionScale < 1);
     if (this.rtt && this.visible && this.game?.app?.renderer) this.renderTexture();
+  }
+
+  /** Draws through a texture (render-to-texture mode, or a resolution scale below 1) or straight to the screen. */
+  private useTexture(on: boolean): void {
+    if (on === !!this.rtt) return;
+    if (on) {
+      const sprite = new PixiSprite();
+      this.addChildAt(sprite, this.getChildIndex(this.display));
+      const root = new PixiContainer();
+      root.addChild(this.display);
+      this.rtt = { root, sprite, texture: undefined };
+      return;
+    }
+    const rtt = this.rtt!;
+    this.addChildAt(this.display, this.getChildIndex(rtt.sprite));
+    this.display.position.set(0, 0);
+    rtt.texture?.destroy(true);
+    rtt.sprite.destroy();
+    rtt.root.destroy();
+    this.rtt = undefined;
+  }
+
+  /** What the model draws now, in pixels from its origin (y down); `undefined` when empty. */
+  private drawnRect(pixelsPerUnit: number): PixelRect | undefined {
+    this.holder.updateMatrixWorld(true);
+    const box = scratchBox.setFromObject(this.root3d);
+    if (box.isEmpty()) return undefined;
+    // In the holder's units: drawing places the holder on the screen, which is not the model's size.
+    box.applyMatrix4(scratchMatrix.copy(this.holder.matrixWorld).invert());
+    return {
+      x0: box.min.x * pixelsPerUnit,
+      y0: -box.max.y * pixelsPerUnit,
+      x1: box.max.x * pixelsPerUnit,
+      y1: -box.min.y * pixelsPerUnit,
+    };
   }
 
   private renderTexture(): void {
     const rtt = this.rtt!;
     if (!this.ensureModel()) return;
+    const type = this.constructor as typeof Model3D;
+    const options = type.renderToTexture;
+    const scale = Math.max(0.1, type.resolutionScale);
+    const resolution =
+      ((typeof options === 'object' && options.resolution) || this.game.textResolution) * scale;
+    // Drawn through a texture for the resolution scale only, the model is not framed by the game:
+    // the texture follows what it draws (parts added by code, animations reaching out).
+    const drawn = options ? undefined : this.drawnRect(type.pixelsPerUnit);
+    // A new scale (the graphics setting), screen size or a model grown out of it: a new texture.
+    if (
+      rtt.texture &&
+      (rtt.texture.source.resolution !== resolution ||
+        (drawn && rtt.area && !covers(rtt.area, drawn)))
+    ) {
+      rtt.texture.destroy(true);
+      rtt.texture = undefined;
+    }
+    if (!rtt.texture && drawn) {
+      // With a margin, so that an animation does not make a new texture every few frames.
+      const margin = Math.max(drawn.x1 - drawn.x0, drawn.y1 - drawn.y0) * 0.15;
+      const area = {
+        x0: Math.floor(drawn.x0 - margin),
+        y0: Math.floor(drawn.y0 - margin),
+        x1: Math.ceil(drawn.x1 + margin),
+        y1: Math.ceil(drawn.y1 + margin),
+      };
+      rtt.area = area;
+      rtt.texture = RenderTexture.create({
+        width: area.x1 - area.x0,
+        height: area.y1 - area.y0,
+        resolution,
+        antialias: true,
+      });
+      rtt.sprite.texture = rtt.texture;
+      this.display.position.set(-area.x0, -area.y0);
+      rtt.sprite.position.set(area.x0, area.y0);
+    }
     if (!rtt.texture) {
       const sphere = this.file!.sphere;
-      const options = (this.constructor as typeof Model3D).renderToTexture;
-      const k = (this.constructor as typeof Model3D).pixelsPerUnit;
+      const k = type.pixelsPerUnit;
       const side = Math.ceil(sphere.radius * 2.2 * k);
       const width = (typeof options === 'object' && options.width) || side;
       const height = (typeof options === 'object' && options.height) || side;
-      const resolution =
-        (typeof options === 'object' && options.resolution) || this.game.textResolution;
       rtt.texture = RenderTexture.create({ width, height, resolution, antialias: true });
       rtt.sprite.texture = rtt.texture;
       // The bounding sphere's center (or `center`) sits at the middle of the texture.
@@ -391,10 +478,22 @@ export class Model3D extends GameObject {
   override destroy(options?: DestroyOptions): void {
     if (!this.alive) return;
     this.animator?.stop();
+    // What the game gave this copy (materials, geometries, textures) leaves the graphics memory;
+    // the loaded file's own stay for the next copy.
+    if (this.instance && this.file) disposeModel(this.instance, sharedResources(this.file));
     this.rtt?.texture?.destroy(true);
     this.rtt?.root.destroy({ children: true });
     super.destroy(options);
   }
+}
+
+const shared = new WeakMap<LoadedModel, ModelResources>();
+
+/** The loaded file's resources, which every copy of it shares and none frees. */
+function sharedResources(file: LoadedModel): ModelResources {
+  let found = shared.get(file);
+  if (!found) shared.set(file, (found = modelResources(file.scene)));
+  return found;
 }
 
 /** `true` when the model has skinned meshes, which need their skeleton cloned too. */
@@ -404,4 +503,21 @@ export function hasSkin(root: Object3D): boolean {
     if (node instanceof SkinnedMesh) skinned = true;
   });
   return skinned;
+}
+
+/** A rectangle in pixels. */
+interface PixelRect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+const scratchBox = new Box3();
+const scratchMatrix = new Matrix4();
+
+function covers(outer: PixelRect, inner: PixelRect): boolean {
+  return (
+    inner.x0 >= outer.x0 && inner.y0 >= outer.y0 && inner.x1 <= outer.x1 && inner.y1 <= outer.y1
+  );
 }

@@ -232,12 +232,21 @@ export class SheetCache {
 
 function readMask(texture: Texture | undefined): PixelMask | undefined {
   const resource = texture?.source.resource as CanvasImageSource | undefined;
-  if (!texture || !resource || typeof document === 'undefined') return undefined;
+  if (!texture || !resource) return undefined;
   const { x, y, width, height } = texture.frame;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d', { willReadFrequently: true });
+  // A page canvas where there is a page, else an OffscreenCanvas (workers, console runtimes).
+  let canvas: HTMLCanvasElement | OffscreenCanvas;
+  if (typeof document !== 'undefined') {
+    canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+  } else if (typeof OffscreenCanvas !== 'undefined') {
+    canvas = new OffscreenCanvas(width, height);
+  } else {
+    return undefined;
+  }
+  const context = canvas.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!context) return undefined;
   context.drawImage(resource, x, y, width, height, 0, 0, width, height);
   return maskFromRgba(context.getImageData(0, 0, width, height).data, width, height);

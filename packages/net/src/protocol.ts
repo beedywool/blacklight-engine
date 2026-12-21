@@ -43,6 +43,22 @@ export interface RoomMember {
   ready: boolean;
   /** Short text the member's game gave on entering, such as a team. */
   tag?: string;
+  /**
+   * Ready flag of each local player, when the member has more than one: `ready` is true when all are.
+   * Absent for a member with one player.
+   */
+  readyPlayers?: boolean[];
+  /**
+   * A spectator waiting to play: it joined a started room (`spectateIfStarted`) or asked to play again
+   * (`spectate` with `false`) while the match ran. It becomes a player with this many local players when
+   * the match ends, if the room has the places.
+   */
+  waiting?: number;
+  /**
+   * Its connection dropped: the relay keeps its place for a few seconds while it reconnects
+   * ({@link RelayClient} does so by itself). Its players' inputs stop meanwhile.
+   */
+  away?: boolean;
 }
 
 /** A room as every member sees it. */
@@ -61,6 +77,10 @@ export interface RoomState {
   public: boolean;
   /** The match has started: new members join as spectators. */
   started: boolean;
+  /** Display name of the room, given at creation (not the code). */
+  label?: string;
+  /** A password protects the room: joining needs it, or a pass (`createPass`). */
+  locked: boolean;
   /** Free data set by the host at creation (mode, map, settings). */
   data: { [key: string]: JsonValue };
   /** Members in join order, the host included. */
@@ -71,12 +91,20 @@ export interface RoomState {
 export interface RoomSummary {
   /** Code to join it with. */
   code: string;
+  /** Display name of the room, when it has one. */
+  label?: string;
   /** Name of the host. */
   host: string;
   /** Players in the room now. */
   players: number;
   /** Most players the room accepts. */
   maxPlayers: number;
+  /** Spectators in the room now. */
+  spectators: number;
+  /** A password protects the room. */
+  locked: boolean;
+  /** Its match runs: joining now means watching until the next one (`spectateIfStarted`). */
+  started: boolean;
   /** The room's free data (mode, map), to show or filter in a lobby. */
   data: { [key: string]: JsonValue };
 }
@@ -93,6 +121,11 @@ export interface MatchPlayerInfo {
 
 /** What the server sends when the host starts the match. */
 export interface StartInfo {
+  /**
+   * Number of this match in its room (1, 2, … for each start): a client hands each one out once, so a start
+   * received twice (a repeated message, a reconnection) does not start the game twice.
+   */
+  match: number;
   /** Seed for the simulation's random generator, the same on every machine. */
   seed: string;
   /** Player slots, ordered by player number. */
@@ -116,7 +149,10 @@ export type RelayErrorCode =
   | 'started'
   | 'not-host'
   | 'not-ready'
-  | 'server-full';
+  | 'too-few-members'
+  | 'server-full'
+  | 'password-needed'
+  | 'wrong-password';
 
 /**
  * A control message from a client to the relay, sent as a JSON text frame. `id` is a request id
@@ -133,6 +169,8 @@ export type ClientMessage =
       game: string;
       /** {@link PROTOCOL_VERSION} of the client. */
       version: number;
+      /** The `token` of an earlier `welcome`: takes that connection's place back (its room, member id, match). */
+      resume?: string;
     }
   | {
       /** Creates a room and joins it as host. */
@@ -153,6 +191,10 @@ export type ClientMessage =
       tag?: string;
       /** Free room data (mode, map, settings). */
       data?: { [key: string]: JsonValue };
+      /** Display name shown in lists, at most 32 characters; the code stays the way to join. */
+      label?: string;
+      /** Password needed to join, at most 64 characters; the relay keeps only its hash. */
+      password?: string;
     }
   | {
       /** Joins a room by code. */
@@ -167,6 +209,12 @@ export type ClientMessage =
       players?: number;
       /** Short text shown to the others in {@link RoomMember.tag}, at most 32 characters. */
       tag?: string;
+      /** The room's password, when it is locked. */
+      password?: string;
+      /** A pass from a member of the room (`pass`): enters a locked room without its password. */
+      pass?: string;
+      /** A started room: enter as a spectator who plays from the next match instead of failing with `started`. */
+      spectateIfStarted?: boolean;
     }
   | {
       /** Host only: replaces the room's free data, every member gets the new room state. */
@@ -189,16 +237,65 @@ export type ClientMessage =
       t: 'list';
       /** Request id, echoed as `re`. */
       id: number;
+      /** Lists started rooms too (they have `started: true`). */
+      started?: boolean;
     }
   | {
       /** Leaves the current room. */
       t: 'leave';
     }
   | {
-      /** Sets the member's ready flag. */
+      /** Sets the member's ready flag, or one local player's. */
       t: 'ready';
       /** New value of the flag. */
       ready: boolean;
+      /** Local player (0-based) whose flag this is; all of them when absent. */
+      player?: number;
+    }
+  | {
+      /** Changes how many local players the member brings (lobby only; a player leaving, a second joining). */
+      t: 'players';
+      /** Request id, echoed as `re`. */
+      id: number;
+      /** Local players, at least 1. */
+      players: number;
+    }
+  | {
+      /** Host only: removes a member from the room, or one of its local players. */
+      t: 'kick';
+      /** Request id, echoed as `re`. */
+      id: number;
+      /** Member id. */
+      member: number;
+      /** Local player (0-based) to remove, for a member with several; the whole member when absent. */
+      player?: number;
+    }
+  | {
+      /** Host only: gives the host role to another member. */
+      t: 'host';
+      /** Request id, echoed as `re`. */
+      id: number;
+      /** Member id of the new host (a player, not a spectator). */
+      member: number;
+    }
+  | {
+      /**
+       * Switches between playing and watching. Back to playing during a match, the member waits
+       * (`waiting`) and plays from the next one.
+       */
+      t: 'spectate';
+      /** Request id, echoed as `re`. */
+      id: number;
+      /** `true` to watch, `false` to play. */
+      spectator: boolean;
+      /** Local players when going back to playing. @defaultValue the count before watching, or 1 */
+      players?: number;
+    }
+  | {
+      /** Asks for a pass to the room: it lets someone in without the password (an invitation). */
+      t: 'pass';
+      /** Request id, echoed as `re`. */
+      id: number;
     }
   | {
       /** Starts the match (host only). */
@@ -216,6 +313,12 @@ export type ClientMessage =
     };
 
 /**
+ * Why the relay took a machine out of its room: `kicked`, the host removed it; `not-loaded`, it did not join the
+ * running match in time (`loadMs`).
+ */
+export type LeaveReason = 'kicked' | 'not-loaded';
+
+/**
  * A control message from the relay to a client, sent as a JSON text frame. `re` is the `id` of the
  * request it answers; messages without `re` are pushed by the server (room changes, a member left).
  */
@@ -227,6 +330,10 @@ export type ServerMessage =
       server: string;
       /** {@link PROTOCOL_VERSION} of the server. */
       version: number;
+      /** Secret of this connection, to take its place back after a drop (`hello` with `resume`). */
+      token?: string;
+      /** The connection took back the place of the dropped one: `room` (and `start` if a match runs) follow. */
+      resumed?: boolean;
     }
   | {
       /** The room changed (created, joined, a member joined or set ready). */
@@ -249,6 +356,24 @@ export type ServerMessage =
   | {
       /** The receiver is out of its room (left, or the room closed). */
       t: 'left-room';
+      /** Why, when the relay took it out (absent when it left by itself). */
+      reason?: LeaveReason;
+    }
+  | {
+      /** The host removed one of the receiver's local players; the others stay (their indexes shift down). */
+      t: 'kicked-player';
+      /** Local player (0-based) removed. */
+      player: number;
+    }
+  | {
+      /** Answer to `pass`. */
+      t: 'pass';
+      /** Request id this answers. */
+      re: number;
+      /** The pass, for `join`. */
+      pass: string;
+      /** When it stops working, in ms since the epoch. */
+      expires: number;
     }
   | {
       /** The host started the match. */

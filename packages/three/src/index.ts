@@ -20,8 +20,15 @@ export {
   registerModelLoader,
   type LoadedModel,
 } from './loader';
+export { disposeModel, modelResources, type ModelResources } from './dispose';
 export { SharedContext, drawModel, sharedContext, type PixiTarget } from './context';
-export { ModelPreview, unpremultiply, type ModelPreviewOptions } from './preview';
+export { CpuSkinning } from './cpu-skinning';
+export {
+  ModelPreview,
+  unpremultiply,
+  type ModelPreviewOptions,
+  type TextureCanvas,
+} from './preview';
 export {
   eyeDistance,
   placeCamera,

@@ -275,7 +275,7 @@ export class AudioManager {
     const ranked = [...paths].sort(
       (a, b) => AUDIO_EXTENSIONS.indexOf(extension(a)) - AUDIO_EXTENSIONS.indexOf(extension(b)),
     );
-    return ranked.find((p) => probe?.canPlayType(types[extension(p)] ?? '')) ?? ranked[0]!;
+    return ranked.find((p) => probe?.canPlayType?.(types[extension(p)] ?? '')) ?? ranked[0]!;
   }
 
   /** Project paths of a sound key, for preloading. */

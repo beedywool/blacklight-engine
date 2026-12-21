@@ -111,6 +111,7 @@ class Camera
 class CollisionWorld
   constructor(objects: () => Iterable<GameObject>)
   readonly providers: Set<SolidProvider>
+  skipUnused: boolean
   blockedAt(object: GameObject, dx: number, dy: number): boolean
   capture(): CollisionState
   contactsOf(object: GameObject): ReadonlyMap<GameObject, Penetration>
@@ -121,7 +122,7 @@ class CollisionWorld
   raycast(from: Point, to: Point, filter?: (object: GameObject) => boolean): RaycastHit | undefined
   remove(object: GameObject): void
   restore(state: CollisionState, lookup: (id: number) => GameObject | undefined): void
-  step(bounds: Rect): void
+  step(bounds: Rect, synced?: boolean): void
 class ColorFilterControl
   readonly events: EventBus<ColorFilterEvents>
   get filter(): ColorFilter
@@ -158,6 +159,7 @@ class EventBus<Events extends object = EventMap>
   clear(): void
   count(name?: keyof Events): number
   emit<K extends string | number | symbol>(name: K, ...payload: Events[K] extends void ? [] : [Events[K]]): void
+  emitSafely<K extends string | number | symbol>(name: K, payload: Events[K], onError: (error: unknown) => void): void
   off<K extends string | number | symbol>(name: K, listener: Listener<Events[K]>): void
   on<K extends string | number | symbol>(name: K, listener: Listener<Events[K]>): Unsubscribe
   once<K extends string | number | symbol>(name: K, listener: Listener<Events[K]>): Unsubscribe
@@ -195,9 +197,9 @@ class Game
   readonly colorFilter: ColorFilterControl
   readonly config: ResolvedGameConfig
   readonly events: EventBus<GameEvents>
+  readonly host: GameHost
   readonly input: InputManager
   loadingScreen: LoadingScreen
-  readonly mount: HTMLElement
   readonly overlays: ({ pauseBelow: boolean; scene: Scene<never> })[]
   paused: boolean
   platform: Platform
@@ -215,9 +217,11 @@ class Game
   readonly time: GameTime
   readonly transitions: Map<string, Transition>
   ui: UiHost | undefined
+  readonly uiLayer: Container<ContainerChild>
   viewport: Viewport
   readonly world: Container<ContainerChild>
   get modules(): GameModules
+  get mount(): HTMLElement
   get sceneNames(): string[]
   closeOverlay(scene?: Scene<never>): void
   destroy(): Promise<void>
@@ -230,6 +234,7 @@ class Game
   resume(): void
   step(count?: number): void
   toVirtual(clientX: number, clientY: number): Point
+  warmUp(): void
 class GameObject extends Container
   constructor()
   alive: boolean
@@ -261,8 +266,11 @@ class GameObject extends Container
   readonly velocity: Vector2
   get contacts(): GameObject[]
   get input(): PlayerInput
+  get matchCacheable(): boolean
+  static get matchVersion(): number
   get objectName(): string
   get position(): ObservablePoint; set position(value: PointData)
+  get usesContacts(): boolean
   get x(): number; set x(value: number)
   get y(): number; set y(value: number)
   addBehavior<B extends AnyBehavior>(behavior: B | () => B): B
@@ -332,6 +340,7 @@ class InputManager
   lastDevice: Device
   readonly players: PlayerInput[]
   readonly pointer: PointerState
+  readonly remotePads: RemotePads
   readonly touches: Map<number, Point>
   get actions(): string[]
   get gamepads(): PadState[]
@@ -439,6 +448,8 @@ class Platformer extends Behavior<PlatformerOptions>
   swimming: boolean
   jump(strength?: number): void
   update(object: GameObject, dt: number): void
+class PlatformUnavailableError extends Error
+  constructor(message: string)
 class PlayerInput
   constructor(number: number, manager: InputManager)
   joined: boolean
@@ -481,6 +492,21 @@ class Random
   pick<T>(items: readonly T[]): T
   seed(seed: string | number): void
   shuffle<T>(items: readonly T[]): T[]
+class RemotePad
+  constructor(index: number, options: RemotePadOptions, owner: RemotePads)
+  readonly axes: [number, number, number, number]
+  readonly buttons: number[]
+  readonly index: number
+  readonly options: RemotePadOptions
+  get isConnected(): boolean
+  disconnect(): void
+  release(): void
+  set(state: { axes?: number[]; buttons?: number[] | Record<number, number> }): void
+class RemotePads
+  constructor()
+  get list(): RemotePad[]
+  connect(options: RemotePadOptions): RemotePad
+  get(index: number): RemotePad | undefined
 class ReplayError extends Error
   constructor(code: ReplayErrorCode, message: string)
   readonly code: ReplayErrorCode
@@ -543,6 +569,7 @@ abstract class Scene<P = void>
   constructor()
   readonly afterObjects: Set<(dt: number) => void>
   static assets: string[] | undefined
+  static cachedLayers: string[]
   readonly cameras: Camera[]
   readonly collisions: CollisionWorld
   static culling: boolean
@@ -592,12 +619,13 @@ abstract class Scene<P = void>
   load(layout: SceneLayout): GameObject[]
   query(shape: WorldShape, filter?: (object: GameObject) => boolean): GameObject[]
   raycast(from: Point, to: Point, filter?: (object: GameObject) => boolean): RaycastHit | undefined
+  refreshLayer(name: string): void
   refreshTextResolution(): void
   removeCamera(camera: Camera): void
   render(_alpha: number): void
   restore(snapshot: SceneSnapshot, options?: { state?: boolean }): void
   snapshot(previous?: SceneSnapshot): SceneSnapshot
-  spawn<T extends GameObject>(Type: GameObjectClass<T> | () => T, props?: SpawnProps<T>): T; spawn(Type: string, props?: { alive?: boolean; readonly behaviors?: AnyBehavior[]; collision?: CollisionSpec; contacts?: GameObject[]; readonly disposables?: Disposables; elevation?: number; engineKeys?: ReadonlySet<string>; game?: Game; hitbox?: HitboxSpec; holding?: number; id?: number; input?: PlayerInput; objectName?: string; onCollide?: (other: GameObject, contact: Contact) => void; onCollideEnd?: (other: GameObject) => void; onDestroy?: () => void; onLeave?: (side: Side) => void; onRestore?: () => void; player?: number; prevElevation?: number; prevX?: number; prevY?: number; scene?: Scene<never>; sortOffset?: number; readonly tags?: Set<string>; readonly timers?: Timers; readonly velocity?: { x: number; y: number }; x?: number; y?: number } & { layer?: string; position?: { x: number; y: number }; scale?: number | { x: number; y: number } } & Record<string, unknown>): GameObject
+  spawn<T extends GameObject>(Type: GameObjectClass<T> | () => T, props?: SpawnProps<T>): T; spawn(Type: string, props?: { alive?: boolean; readonly behaviors?: AnyBehavior[]; collision?: CollisionSpec; contacts?: GameObject[]; readonly disposables?: Disposables; elevation?: number; engineKeys?: ReadonlySet<string>; game?: Game; hitbox?: HitboxSpec; holding?: number; id?: number; input?: PlayerInput; matchCacheable?: boolean; objectName?: string; onCollide?: (other: GameObject, contact: Contact) => void; onCollideEnd?: (other: GameObject) => void; onDestroy?: () => void; onLeave?: (side: Side) => void; onRestore?: () => void; player?: number; prevElevation?: number; prevX?: number; prevY?: number; scene?: Scene<never>; sortOffset?: number; readonly tags?: Set<string>; readonly timers?: Timers; usesContacts?: boolean; readonly velocity?: { x: number; y: number }; x?: number; y?: number } & { layer?: string; position?: { x: number; y: number }; scale?: number | { x: number; y: number } } & Record<string, unknown>): GameObject
   spawnMany<T extends GameObject>(Type: GameObjectClass<T> | () => T, count: number, props: (index: number) => SpawnProps<T>): T[]
   tween(target: object, to: Record<string, number>, options?: TweenOptions): Tween
   update(): void
@@ -932,8 +960,10 @@ interface Contact
   penetration: Penetration
 interface CreateGameOptions
   assets?: AssetManifest
+  beforeStart?: (game: Game) => void | Promise<void>
+  host?: GameHost
   modules?: ModuleList
-  mount: HTMLElement
+  mount?: HTMLElement
   objects?: ObjectRegistry
   plugins?: ((game: Game) => void | Promise<void>)[]
   release?: boolean
@@ -1044,6 +1074,20 @@ interface GameEvents
   scene: { name: string }
   step: { step: number }
   tamper: TamperEvent
+interface GameHost
+  readonly devicePixelRatio?: number
+  readonly element?: HTMLElement
+  readonly renderer?: Partial<ApplicationOptions>
+  attachCanvas?(canvas: unknown): void
+  attachInput?(input: InputManager, toVirtual: (x: number, y: number) => Point): void
+  canvasOrigin?(): Point
+  keepRunningWhenHidden?(tick: () => void): void
+  onResize?(listener: () => void): void
+  onVisibility?(listener: (hidden: boolean) => void): void
+  safeInsets?(): HostInsets | undefined
+  setState?(key: "scene" | "state", value: string): void
+  setTitle?(title: string): void
+  size(): HostSize
 interface GameTime
   readonly dt: number
   now: number
@@ -1062,6 +1106,14 @@ interface GridOptions
 interface GridSpec
   height: number
   spacing: number
+  width: number
+interface HostInsets
+  bottom: number
+  left: number
+  right: number
+  top: number
+interface HostSize
+  height: number
   width: number
 interface ImportLdtkOptions
   images?: Record<string, string & {}>
@@ -1339,7 +1391,9 @@ interface PixelMask
   height: number
   width: number
 interface Platform
+  readonly builtInControls?: boolean
   readonly files: PlatformFiles
+  readonly lowMemory?: boolean
   readonly name: PlatformName
   readonly steam: boolean
   invoke<T = unknown>(module: string, method: string, ...args: unknown[]): Promise<T>
@@ -1427,6 +1481,9 @@ interface Rect
   x: number
   y: number
 interface Register
+interface RemotePadOptions
+  name: string
+  onRumble?: (strong: number, weak: number, duration: number) => void
 interface Replay
   actions: string[]
   checks: ([step: number, checksum: number])[]
@@ -1959,6 +2016,7 @@ const DEG: number
 const DMath: DeterministicMath
 const PAD_BUTTONS: readonly ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS", "Up", "Down", "Left", "Right", "Home"]
 const QUALITY_LEVELS: readonly [Readonly<QualityLevel>, Readonly<QualityLevel>, Readonly<QualityLevel>, Readonly<QualityLevel>]
+const REMOTE_PAD_BASE: 64
 function angleDelta(from: number, to: number): number
 function applyColorMatrix(target: HTMLElement, matrix: ColorMatrix | null, options?: { id?: string; linear?: boolean }): void
 function approach(from: number, to: number, step: number): number
@@ -1979,6 +2037,7 @@ function defineConfig(config: GameConfig): GameConfig
 function defineModule<Name extends string, Api, Config = undefined, ConfigInput = Config, Platforms extends readonly PlatformName[] = readonly PlatformName[]>(options: ModuleOptions<Name, Config, ConfigInput, Api, Platforms>): ModuleDefinition<Name, Config, Api, ConfigInput, Platforms>
 function didYouMean(name: string, candidates: Iterable<string>): string
 function distance(a: Point, b: Point): number
+function domHost(mount: HTMLElement): GameHost
 function encodeExport(content: SaveExport, password: string): Promise<Uint8Array<ArrayBufferLike>>
 function encodeSave(payload: SavePayload, codec: SaveCodec): Promise<Uint8Array<ArrayBufferLike>>
 function facingOf(x: number, y: number): Facing
@@ -2290,6 +2349,7 @@ class UiRuntime implements UiHost
   readonly game: Game
   readonly global: UiStack
   readonly i18n: I18n
+  readonly mount: HTMLElement
   readonly ready: Promise<void>
   readonly safeArea: { height: number; width: number; x: number; y: number }
   readonly scale: ShallowRef<number, number>
@@ -2666,6 +2726,7 @@ function toast(message: string, options?: { duration?: number; kind?: "error" | 
 function transitionNames(): string[]
 function ui(options?: UiOptions): (game: Game) => Promise<void>
 function uiOf(game: Game): UiRuntime
+function uiSurfaceOf(game: Game): HTMLElement
 function useFocus(items: readonly unknown[] | Ref<readonly unknown[], readonly unknown[]>, options?: { axis?: "y" | "x"; trap?: boolean; wrap?: boolean }): { focus: (index: number) => void; focused: ComputedRef<number>; group: { data-bl-focus-group: string; data-bl-group-id: string }; item: (index: number) => { data-bl-focus: string; data-bl-index: number } }
 function useFx(effect: Filter | FxName, options?: FxOptions): { handle: FxHandle | undefined }
 function useGame(): Game
@@ -2735,6 +2796,10 @@ function installPreview(game: Game, options: { mode?: PreviewMode; path: string;
 
 ## @blacklight/three
 
+class CpuSkinning
+  constructor()
+  begin(scene: Object3D): () => void
+  dispose(): void
 class Model3D extends GameObject
   constructor()
   static animations: Record<string, ModelAnimationSettings> | undefined
@@ -2745,6 +2810,7 @@ class Model3D extends GameObject
   model: string & {} | undefined
   static pixelsPerUnit: number
   static renderToTexture: boolean | RenderToTextureOptions
+  static resolutionScale: number
   static view: View3DOptions | undefined
   z: number
   get animation(): string | undefined
@@ -2776,12 +2842,14 @@ class ModelAnimator
   queue(name: string): void
   step(seconds: number): void
   stop(): void
-class ModelPreview
+class ModelPreview implements LiveSource
   constructor(game: Game, options: ModelPreviewOptions)
   animator: ModelAnimator | undefined
   readonly canvas: HTMLCanvasElement
   frames: number
   readonly game: Game
+  static liveBudget: number | undefined
+  static liveFps: number | undefined
   loaded: LoadedModel | undefined
   readonly object3d: Group<Object3DEventMap>
   readonly ready: Promise<void>
@@ -2790,8 +2858,10 @@ class ModelPreview
   play(name: string, options?: ModelPlayOptions): void
   render(): void
   setSpin(degreesPerSecond: number): void
+  static still(game: Game, options: ModelPreviewOptions): Promise<HTMLCanvasElement>
 class SharedContext
   constructor(pixi: WebGLRenderer, renderer?: WebGLRenderer)
+  static cpuSkinning: boolean
   draws: number
   readonly pixi: WebGLRenderer
   readonly renderer: WebGLRenderer
@@ -2846,14 +2916,21 @@ interface ModelPreviewOptions
   animation?: string
   animations?: Record<string, ModelAnimationSettings>
   canvas?: HTMLCanvasElement
+  center?: { x: number; y: number }
   height: number
-  model: string
+  model?: string
+  object?: Object3D<Object3DEventMap>
   pixelsPerUnit?: number
   resolution?: number
   spin?: number
   view?: View3DOptions
   width: number
   yaw?: number
+interface ModelResources
+  geometries: Set<BufferGeometry<NormalBufferAttributes, BufferGeometryEventMap>>
+  materials: Set<Material<MaterialEventMap>>
+  skeletons: Set<Skeleton>
+  textures: Set<Texture<unknown, TextureEventMap>>
 interface PixiTarget
   group: Affine
   projection: Affine
@@ -2862,6 +2939,8 @@ interface RenderToTextureOptions
   height?: number
   resolution?: number
   width?: number
+interface TextureCanvas
+  showTexture(texture: Texture): void
 interface View3DOptions
   ambient?: number | { color?: ColorRepresentation; intensity?: number }
   camera?: "orthographic" | "perspective"
@@ -2869,10 +2948,12 @@ interface View3DOptions
   sun?: false | { color?: ColorRepresentation; from?: [number, number, number]; intensity?: number }
 type Layers3D = Record<string, View3DOptions>
 const MODEL_EXTENSIONS: string[]
+function disposeModel(root: Object3D, keep?: ModelResources): void
 function drawModel(renderer: Renderer, display: RenderContainer, holder: Object3D, view: View3D, pixelsPerUnit: number, z?: number): void
 function extensionsUsed(data: ArrayBuffer): string[]
 function eyeDistance(height: number, fov: number): number
 function loadModel(path: string, url: string, assets?: AssetStore): Promise<LoadedModel>
+function modelResources(root: Object3D): ModelResources
 function parseModel(data: ArrayBuffer, path: string, assets?: AssetStore): Promise<LoadedModel>
 function placeCamera(camera: PerspectiveCamera | OrthographicCamera, projection: Affine, settings: CameraSettings): void
 function placeModel(holder: Object3D, projection: Affine, transform: Affine, pixelsPerUnit: number, z?: number): void
@@ -2885,6 +2966,7 @@ function view3d(scene: Scene<never> | Scene<unknown>, layer?: string): View3D
 interface ModelViewProps
   animation?: string
   animations?: Record<string, ModelAnimationSettings>
+  center?: { x: number; y: number }
   height?: number
   model: string
   pixelsPerUnit?: number
@@ -3079,6 +3161,7 @@ interface LightingOptions
   layers?: string[]
   look?: "pixel" | "smooth"
   maxLights?: Partial<Record<LightQuality, number>>
+  overbright?: number
   pixelSize?: number
   quality?: "auto" | LightQuality
   shadowStart?: "behind" | "front"
@@ -4682,15 +4765,20 @@ class RelayClient
   room: RoomState | undefined
   close(): void
   static connect(address: string, options: ConnectOptions): Promise<RelayClient>
+  createPass(): Promise<RoomPass>
   createRoom(options?: CreateRoomOptions): Promise<RoomState>
   endMatch(data?: { [key: string]: JsonValue }): Promise<RoomState>
   enterNamedRoom(name: string, options?: CreateRoomOptions): Promise<RoomState>
   joinRoom(code: string, options?: JoinRoomOptions): Promise<RoomState>
+  kick(member: number, player?: number): Promise<RoomState>
   leave(): void
-  listRooms(): Promise<RoomSummary[]>
-  match(): Promise<OnlineMatch>
-  setReady(ready?: boolean): void
+  listRooms(options?: ListRoomsOptions): Promise<RoomSummary[]>
+  makeHost(member: number): Promise<RoomState>
+  match(options?: { signal?: AbortSignal }): Promise<OnlineMatch>
+  setPlayers(players: number): Promise<RoomState>
+  setReady(ready?: boolean, player?: number): void
   setRoomData(data: { [key: string]: JsonValue }): Promise<RoomState>
+  spectate(spectator: boolean, players?: number): Promise<RoomState>
   start(seed?: string): Promise<OnlineMatch>
 class RelayError extends Error
   constructor(code: "timeout" | "closed" | RelayErrorCode, message: string)
@@ -4707,6 +4795,8 @@ class RollbackSession<S>
   replaying: boolean
   readonly spectator: boolean
   readonly stats: RollbackStats
+  get confirmedFrame(): number
+  get waitingToBegin(): number[]
   connected(player: number, frame?: number): boolean
   dispose(): void
   tick(): number
@@ -4716,11 +4806,13 @@ class SceneRollback
   readonly match: OnlineMatch
   readonly scene: Scene<never>
   readonly session: RollbackSession<SceneSnapshot>
+  get confirmedFrame(): number
   get delay(): number; set delay(steps: number)
   get events(): EventBus<RollbackEvents>
   get frame(): number
   get replaying(): boolean
   get stats(): RollbackStats
+  get waitingToBegin(): number[]
   connected(player: number): boolean
   dispose(): void
   player(n: number): PlayerInput
@@ -4732,12 +4824,15 @@ interface ActionState
 interface ConnectOptions
   game: string
   name: string
+  reconnectMs?: number
   timeout?: number
 interface CreateRoomOptions
   data?: { [key: string]: JsonValue }
+  label?: string
   maxPlayers?: number
   maxSpectators?: number
   name?: string
+  password?: string
   players?: number
   public?: boolean
   tag?: string
@@ -4768,13 +4863,18 @@ interface JoinMatchOptions
   name: string
   players?: number
 interface JoinRoomOptions
+  pass?: string
+  password?: string
   players?: number
+  spectateIfStarted?: boolean
   spectator?: boolean
   tag?: string
 interface LanRelay
   local: string
   port: number
   urls: string[]
+interface ListRoomsOptions
+  started?: boolean
 interface LockstepEvents<M extends Move = Move>
   desync: { local: number; member: number; remote: number; turn: number }
   leave: { member: number; players: number[]; turn: number }
@@ -4796,6 +4896,7 @@ interface MatchSearchEvents
   found: FoundMatch
   status: SearchStatus
 interface OnlineMatch
+  id: number
   late: boolean
   local: number[]
   players: MatchPlayerInfo[]
@@ -4805,7 +4906,11 @@ interface OnlineMatch
   transport: Transport
 interface RelayEvents
   close: { code: number; reason: string }
-  leftRoom: void
+  kicked: void
+  kickedPlayer: number
+  leftRoom: { reason?: LeaveReason }
+  reconnected: void
+  reconnecting: void
   room: RoomState
   start: OnlineMatch
 interface RollbackEvents
@@ -4825,6 +4930,7 @@ interface RollbackOptions
   delay?: number
   inputSize: number
   maxRollback?: number
+  waitForPlayers?: boolean
   sample(player: number, frame: number): Uint8Array
 interface RollbackStats
   deepestRollback: number
@@ -4835,6 +4941,9 @@ interface RollbackStats
   rtt: Map<number, number>
   stalls: number
   waits: number
+interface RoomPass
+  expires: number
+  pass: string
 interface SceneRollbackOptions extends Omit<RollbackOptions, "inputSize" | "sample">
   inputs: readonly string[] | InputCodec | InputLayout
   sample?: (player: number, frame: number) => Uint8Array
@@ -4878,6 +4987,7 @@ export DEFAULT_MATCHMAKER_PORT = @blacklight/net/protocol: DEFAULT_MATCHMAKER_PO
 export DEFAULT_RELAY_PORT = @blacklight/net/protocol: DEFAULT_RELAY_PORT
 export FoundMatch = @blacklight/net/protocol: FoundMatch
 export JsonValue = @blacklight/net/protocol: JsonValue
+export LeaveReason = @blacklight/net/protocol: LeaveReason
 export MatchmakingErrorCode = @blacklight/net/protocol: MatchmakingErrorCode
 export MatchPlayerInfo = @blacklight/net/protocol: MatchPlayerInfo
 export MAX_PLAYERS = @blacklight/net/protocol: MAX_PLAYERS
@@ -4909,17 +5019,22 @@ interface MatchPlayerInfo
   name: string
   number: number
 interface RoomMember
+  away?: boolean
   id: number
   name: string
   players: number
   ready: boolean
+  readyPlayers?: boolean[]
   spectator: boolean
   tag?: string
+  waiting?: number
 interface RoomState
   code: string
   data: { [key: string]: JsonValue }
   game: string
   host: number
+  label?: string
+  locked: boolean
   maxPlayers: number
   maxSpectators: number
   members: RoomMember[]
@@ -4929,21 +5044,27 @@ interface RoomSummary
   code: string
   data: { [key: string]: JsonValue }
   host: string
+  label?: string
+  locked: boolean
   maxPlayers: number
   players: number
+  spectators: number
+  started: boolean
 interface StartInfo
   late: boolean
+  match: number
   players: MatchPlayerInfo[]
   seed: string
   spectators: number[]
-type ClientMessage = { game: string; name: string; t: "hello"; version: number } | { data?: { [key: string]: JsonValue }; id: number; maxPlayers?: number; maxSpectators?: number; name?: string; players?: number; public?: boolean; t: "create"; tag?: string } | { code: string; id: number; players?: number; spectator?: boolean; t: "join"; tag?: string } | { data: { [key: string]: JsonValue }; id: number; t: "data" } | { data?: { [key: string]: JsonValue }; id: number; t: "end" } | { id: number; t: "list" } | { t: "leave" } | { ready: boolean; t: "ready" } | { id: number; seed?: string; t: "start" } | { id: number; t: "ping" }
+type ClientMessage = { game: string; name: string; resume?: string; t: "hello"; version: number } | { data?: { [key: string]: JsonValue }; id: number; label?: string; maxPlayers?: number; maxSpectators?: number; name?: string; password?: string; players?: number; public?: boolean; t: "create"; tag?: string } | { code: string; id: number; pass?: string; password?: string; players?: number; spectateIfStarted?: boolean; spectator?: boolean; t: "join"; tag?: string } | { data: { [key: string]: JsonValue }; id: number; t: "data" } | { data?: { [key: string]: JsonValue }; id: number; t: "end" } | { id: number; started?: boolean; t: "list" } | { t: "leave" } | { player?: number; ready: boolean; t: "ready" } | { id: number; players: number; t: "players" } | { id: number; member: number; player?: number; t: "kick" } | { id: number; member: number; t: "host" } | { id: number; players?: number; spectator: boolean; t: "spectate" } | { id: number; t: "pass" } | { id: number; seed?: string; t: "start" } | { id: number; t: "ping" }
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+type LeaveReason = "kicked" | "not-loaded"
 type MatchmakingErrorCode = "bad-request" | "version" | "unknown-game" | "unknown-mode" | "unknown-region" | "latency" | "party-size" | "roles" | "not-accepted" | "penalty" | "refused" | "busy" | "rate-limit"
 type MatchmakingMessage = { regions: { [name: string]: string }; t: "welcome"; version: number } | { left: number; range: number | null; t: "queued"; waited: number; waiting: number } | { accepted: number; bots: number; left: number; players: number; t: "proposal" } | { match: FoundMatch; t: "found" } | { t: "player-left" } | { t: "cancelled" } | { t: "timeout" } | { played: number; rating: number; t: "rated" } | { code: MatchmakingErrorCode; message: string; t: "error"; wait?: number }
 type MatchmakingRequest = { game: string; player: string; report?: boolean; t: "hello"; token?: string; version: number } | { attributes?: PartyAttributes; mode: string; party: number; played?: number; rating?: number; regions: { [name: string]: number }; roles?: string[][]; t: "queue" } | { t: "cancel" } | { t: "accept" } | { t: "started" } | { t: "requeue" } | { match: string; places: number[]; t: "result" }
 type PartyAttributes = { [name: string]: string | number | boolean }
-type RelayErrorCode = "bad-request" | "version" | "no-name" | "in-room" | "not-in-room" | "room-not-found" | "room-taken" | "room-full" | "started" | "not-host" | "not-ready" | "server-full"
-type ServerMessage = { server: string; t: "welcome"; version: number } | { re?: number; room: RoomState; t: "room"; you: number } | { re: number; rooms: RoomSummary[]; t: "rooms" } | { t: "left-room" } | { re?: number; start: StartInfo; t: "start" } | { member: number; t: "left" } | { code: RelayErrorCode; message: string; re?: number; t: "error" } | { re: number; t: "pong" }
+type RelayErrorCode = "bad-request" | "version" | "no-name" | "in-room" | "not-in-room" | "room-not-found" | "room-taken" | "room-full" | "started" | "not-host" | "not-ready" | "too-few-members" | "server-full" | "password-needed" | "wrong-password"
+type ServerMessage = { resumed?: boolean; server: string; t: "welcome"; token?: string; version: number } | { re?: number; room: RoomState; t: "room"; you: number } | { re: number; rooms: RoomSummary[]; t: "rooms" } | { reason?: LeaveReason; t: "left-room" } | { player: number; t: "kicked-player" } | { expires: number; pass: string; re: number; t: "pass" } | { re?: number; start: StartInfo; t: "start" } | { member: number; t: "left" } | { code: RelayErrorCode; message: string; re?: number; t: "error" } | { re: number; t: "pong" }
 const DEFAULT_MATCHMAKER_PORT: 5361
 const DEFAULT_RELAY_PORT: 5360
 const MATCHMAKING_VERSION: 1

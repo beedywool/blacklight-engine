@@ -18,10 +18,12 @@ out vec4 finalColor;
 uniform sampler2D uTexture;
 uniform sampler2D uLightMap;
 uniform mat3 uToLight;
+uniform float uOverbright;
 void main() {
   vec4 color = texture(uTexture, vTextureCoord);
-  vec3 light = texture(uLightMap, (uToLight * vec3(vTextureCoord, 1.0)).xy).rgb;
-  finalColor = vec4(color.rgb * light, color.a);
+  vec3 light = texture(uLightMap, (uToLight * vec3(vTextureCoord, 1.0)).xy).rgb * uOverbright;
+  // Colors are premultiplied: brighter than white would spill out of the alpha.
+  finalColor = vec4(min(color.rgb * light, vec3(color.a)), color.a);
 }`;
 
 /** One pixel of the world: {@link FilterSystem.calculateSpriteMatrix} then gives scene positions. */
@@ -41,6 +43,7 @@ export class LightFilter extends Filter {
       resources: {
         lightUniforms: new UniformGroup({
           uToLight: { value: new Matrix(), type: 'mat3x3<f32>' },
+          uOverbright: { value: lighting.options.overbright, type: 'f32' },
         }),
         uLightMap: Texture.WHITE.source,
         uLightSampler: Texture.WHITE.source.style,

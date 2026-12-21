@@ -161,6 +161,7 @@ export class SimulatedNetwork {
       (_, i) => options.players + i + 1,
     );
     return [...players.map((p) => p.member), ...spectators].map((member) => ({
+      id: 1,
       seed: options.seed ?? 'match',
       players,
       spectators,

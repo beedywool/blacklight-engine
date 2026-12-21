@@ -30,6 +30,194 @@ afterAll(async () => {
   await relay.close();
 });
 
+describe('a match starts once', () => {
+  it('hands each start to live waiters only, once, with its number', async () => {
+    const host = await client('Ana');
+    const guest = await client('Bo');
+    const room = await host.createRoom();
+    await guest.joinRoom(room.code);
+    // A screen that waited, then closed (left the lobby): its wait is cancelled.
+    const closed = new AbortController();
+    const stale = guest.match({ signal: closed.signal });
+    closed.abort(new Error('screen closed'));
+    await expect(stale).rejects.toThrow('screen closed');
+    let starts = 0;
+    guest.events.on('start', () => starts++);
+    const live = guest.match();
+    guest.setReady(true);
+    await wait(50);
+    const first = await host.start();
+    const seen = await live;
+    expect(seen.id).toBe(first.id);
+    expect(first.id).toBe(1);
+    // The same start again (a repeated message) does not start a second game.
+    (guest as unknown as { onStart(start: unknown): void }).onStart({
+      match: first.id,
+      seed: first.seed,
+      players: first.players,
+      spectators: [],
+      late: false,
+    });
+    expect(starts).toBe(1);
+    // The next match has the next number.
+    await host.endMatch();
+    guest.setReady(true);
+    await wait(50);
+    expect((await host.start()).id).toBe(2);
+  });
+
+  it('drops the waits of a member that leaves the room', async () => {
+    const host = await client('Ana');
+    await host.createRoom();
+    const waiting = host.match();
+    host.leave();
+    await expect(waiting).rejects.toMatchObject({ code: 'not-in-room' });
+  });
+});
+
+describe('a machine that never loads the match', () => {
+  it('leaves the room after loadMs, the others play on', async () => {
+    const strict = await startRelay({ port: 0, host: '127.0.0.1', loadMs: 200 });
+    try {
+      const host = await RelayClient.connect(strict.local, { name: 'Ana', game: 'g' });
+      const guest = await RelayClient.connect(strict.local, { name: 'Bo', game: 'g' });
+      const asleep = await RelayClient.connect(strict.local, { name: 'Cy', game: 'g' });
+      clients.push(host, guest, asleep);
+      const room = await host.createRoom();
+      await guest.joinRoom(room.code);
+      await asleep.joinRoom(room.code);
+      const slow = asleep.member!;
+      guest.setReady(true);
+      asleep.setReady(true);
+      await wait(50);
+      const waiting = guest.match();
+      const mine = await host.start();
+      const theirs = await waiting;
+      const left = next<number>((resolve) => mine.transport.onLeave(resolve));
+      const out = next<string | undefined>((resolve) =>
+        asleep.events.on('leftRoom', ({ reason }) => resolve(reason)),
+      );
+      mine.transport.send(new Uint8Array([1]));
+      theirs.transport.send(new Uint8Array([1]));
+      expect(await left).toBe(slow);
+      expect(await out).toBe('not-loaded');
+      expect(host.room!.members).toHaveLength(2);
+    } finally {
+      await strict.close();
+    }
+  });
+});
+
+describe('dropped connections', () => {
+  const drop = (c: RelayClient) => (c as unknown as { socket: WebSocket }).socket.close();
+
+  it('come back to their room and member id; the others see them away meanwhile', async () => {
+    const host = await client('Ana');
+    const guest = await client('Bo');
+    const room = await host.createRoom();
+    await guest.joinRoom(room.code);
+    const member = guest.member;
+    const away = next<void>((resolve) =>
+      host.events.on('room', (state) => {
+        if (state.members.some((m) => m.away)) resolve();
+      }),
+    );
+    const back = next<void>((resolve) => guest.events.on('reconnected', resolve));
+    drop(guest);
+    await away;
+    await back;
+    expect(guest.member).toBe(member);
+    await wait(50);
+    expect(host.room!.members.some((m) => m.away)).toBe(false);
+    expect(host.room!.members).toHaveLength(2);
+  });
+
+  it('come back into a running match without starting it again, and messages flow again', async () => {
+    const host = await client('Ana');
+    const guest = await client('Bo');
+    const room = await host.createRoom();
+    await guest.joinRoom(room.code);
+    guest.setReady(true);
+    await wait(50);
+    const waiting = guest.match();
+    const hostMatch = await host.start();
+    const guestMatch = await waiting;
+    let starts = 0;
+    guest.events.on('start', () => starts++);
+    const back = next<void>((resolve) => guest.events.on('reconnected', resolve));
+    drop(guest);
+    await back;
+    await wait(100);
+    expect(starts).toBe(0);
+    const got = next<number>((resolve) =>
+      hostMatch.transport.onMessage((data) => resolve(data[0]!)),
+    );
+    guestMatch.transport.send(new Uint8Array([42]));
+    expect(await got).toBe(42);
+  });
+
+  it('leave the room for good once the relay stops waiting', async () => {
+    const quick = await startRelay({ port: 0, host: '127.0.0.1', resumeMs: 150 });
+    try {
+      const host = await RelayClient.connect(quick.local, { name: 'Ana', game: 'g' });
+      const guest = await RelayClient.connect(quick.local, {
+        name: 'Bo',
+        game: 'g',
+        reconnectMs: 0,
+      });
+      clients.push(host, guest);
+      const room = await host.createRoom();
+      await guest.joinRoom(room.code);
+      const closed = next<void>((resolve) => guest.events.on('close', () => resolve()));
+      drop(guest);
+      await closed;
+      await wait(300);
+      expect(host.room!.members).toHaveLength(1);
+    } finally {
+      await quick.close();
+    }
+  });
+
+  it('give up after a relay restart: close, the waits for a match dropped', async () => {
+    const lost = await startRelay({ port: 0, host: '127.0.0.1' });
+    const host = await RelayClient.connect(lost.local, {
+      name: 'Ana',
+      game: 'g',
+      reconnectMs: 600,
+    });
+    clients.push(host);
+    await host.createRoom();
+    const waiting = host.match();
+    const events: string[] = [];
+    host.events.on('reconnecting', () => events.push('reconnecting'));
+    const closed = next<void>((resolve) => host.events.on('close', () => resolve()));
+    await lost.close();
+    await closed;
+    expect(events).toEqual(['reconnecting']);
+    await expect(waiting).rejects.toMatchObject({ code: 'closed' });
+  });
+});
+
+describe('a relay that needs two machines to start', () => {
+  it('refuses a match for one, then starts it for two', async () => {
+    const strict = await startRelay({ port: 0, host: '127.0.0.1', minMembersToStart: 2 });
+    try {
+      const host = await RelayClient.connect(strict.local, { name: 'Ana', game: 'g' });
+      const guest = await RelayClient.connect(strict.local, { name: 'Bo', game: 'g' });
+      clients.push(host, guest);
+      // Two players on one machine are still one machine.
+      const room = await host.createRoom({ players: 2 });
+      await expect(host.start()).rejects.toMatchObject({ code: 'too-few-members' });
+      await guest.joinRoom(room.code);
+      await guest.setReady(true);
+      await wait(50);
+      await expect(host.start()).resolves.toBeDefined();
+    } finally {
+      await strict.close();
+    }
+  });
+});
+
 describe('relay server', () => {
   it('answers the health check and lists LAN addresses', async () => {
     const response = await fetch(`http://127.0.0.1:${relay.port}/health`);
@@ -262,5 +450,140 @@ describe('relay server', () => {
     c.close();
     await native.stop();
     expect(await native.status()).toEqual({ running: false, rooms: 0, peers: 0 });
+  });
+});
+
+describe('relay rooms: names, passwords, places and host actions', () => {
+  it('lists a room by its label, locks it with a password and lets a pass in', async () => {
+    const host = await client('Host', 'rooms-game');
+    const guest = await client('Guest', 'rooms-game');
+    const friend = await client('Friend', 'rooms-game');
+    const room = await host.createRoom({
+      maxPlayers: 8,
+      public: true,
+      label: 'Friday cubes',
+      password: 'sesame',
+    });
+    expect(room).toMatchObject({ label: 'Friday cubes', locked: true });
+    const listed = (await guest.listRooms()).find((r) => r.code === room.code);
+    expect(listed).toMatchObject({
+      label: 'Friday cubes',
+      locked: true,
+      started: false,
+      spectators: 0,
+      players: 1,
+    });
+    await expect(guest.joinRoom(room.code)).rejects.toMatchObject({ code: 'password-needed' });
+    await expect(guest.joinRoom(room.code, { password: 'nope' })).rejects.toMatchObject({
+      code: 'wrong-password',
+    });
+    const joined = await guest.joinRoom(room.code, { password: 'sesame', players: 2 });
+    expect(joined.members.find((m) => m.name === 'Guest')).toMatchObject({
+      players: 2,
+      readyPlayers: [false, false],
+    });
+    const { pass, expires } = await guest.createPass();
+    expect(expires).toBeGreaterThan(Date.now());
+    await expect(friend.joinRoom(room.code, { pass: 'forged' })).rejects.toMatchObject({
+      code: 'password-needed',
+    });
+    const withPass = await friend.joinRoom(room.code, { pass });
+    expect(withPass.members.map((m) => m.name)).toEqual(['Host', 'Guest', 'Friend']);
+  });
+
+  it('keeps a ready flag per local player and changes how many play', async () => {
+    const host = await client('Ha', 'rooms-game');
+    const pair = await client('Pair', 'rooms-game');
+    const room = await host.createRoom({ maxPlayers: 3 });
+    await pair.joinRoom(room.code, { players: 2 });
+    const mine = () => pair.room!.members.find((m) => m.id === pair.member)!;
+    const changed = () => next<unknown>((resolve) => pair.events.on('room', resolve));
+    let update = changed();
+    pair.setReady(true, 0);
+    await update;
+    expect(mine()).toMatchObject({ ready: false, readyPlayers: [true, false] });
+    update = changed();
+    pair.setReady(true, 1);
+    await update;
+    expect(mine()).toMatchObject({ ready: true, readyPlayers: [true, true] });
+    await expect(pair.setPlayers(3)).rejects.toMatchObject({ code: 'room-full' });
+    const one = await pair.setPlayers(1);
+    expect(one.members.find((m) => m.id === pair.member)).toMatchObject({
+      players: 1,
+      ready: true,
+    });
+    expect(one.members.find((m) => m.id === pair.member)?.readyPlayers).toBeUndefined();
+  });
+
+  it('lets the host give its role, remove one local player or a whole member', async () => {
+    const host = await client('Boss', 'rooms-game');
+    const pair = await client('Two', 'rooms-game');
+    const solo = await client('Solo', 'rooms-game');
+    const room = await host.createRoom({ maxPlayers: 8 });
+    await pair.joinRoom(room.code, { players: 2 });
+    await solo.joinRoom(room.code);
+    await expect(pair.kick(solo.member!)).rejects.toMatchObject({ code: 'not-host' });
+
+    const removedPlayer = next<number>((resolve) => pair.events.on('kickedPlayer', resolve));
+    const afterKick = await host.kick(pair.member!, 1);
+    expect(await removedPlayer).toBe(1);
+    expect(afterKick.members.find((m) => m.id === pair.member)).toMatchObject({ players: 1 });
+
+    const kicked = next<void>((resolve) => solo.events.on('kicked', resolve));
+    const left = next<object>((resolve) => solo.events.on('leftRoom', resolve));
+    const afterSolo = await host.kick(solo.member!);
+    await Promise.all([kicked, left]);
+    expect(solo.room).toBeUndefined();
+    expect(afterSolo.members.map((m) => m.name)).toEqual(['Boss', 'Two']);
+
+    const handed = await host.makeHost(pair.member!);
+    expect(handed.host).toBe(pair.member);
+    await expect(host.makeHost(host.member!)).rejects.toMatchObject({ code: 'not-host' });
+  });
+
+  it('lists started rooms on demand, lets late comers watch and play from the next match', async () => {
+    const host = await client('Start', 'late-game');
+    const player = await client('Plays', 'late-game');
+    const late = await client('Late', 'late-game');
+    const room = await host.createRoom({ maxPlayers: 4, public: true });
+    await player.joinRoom(room.code);
+    const ready = next<unknown>((resolve) =>
+      host.events.on(
+        'room',
+        (r) => r.members.every((m) => m.ready || m.id === r.host) && resolve(r),
+      ),
+    );
+    player.setReady(true);
+    await ready;
+    await host.start('seed');
+    expect((await late.listRooms()).find((r) => r.code === room.code)).toBeUndefined();
+    expect(
+      (await late.listRooms({ started: true })).find((r) => r.code === room.code),
+    ).toMatchObject({ started: true });
+    await expect(late.joinRoom(room.code)).rejects.toMatchObject({ code: 'started' });
+    const watching = await late.joinRoom(room.code, { spectateIfStarted: true, players: 2 });
+    expect(watching.members.find((m) => m.name === 'Late')).toMatchObject({
+      spectator: true,
+      players: 0,
+      waiting: 2,
+    });
+    await expect(player.spectate(true)).rejects.toMatchObject({ code: 'started' });
+    const back = await host.endMatch();
+    expect(back.members.find((m) => m.name === 'Late')).toMatchObject({
+      spectator: false,
+      players: 2,
+    });
+    // Watching between matches, then playing again with the same local players.
+    const watched = await late.spectate(true);
+    expect(watched.members.find((m) => m.name === 'Late')).toMatchObject({
+      spectator: true,
+      players: 0,
+    });
+    const again = await late.spectate(false);
+    expect(again.members.find((m) => m.name === 'Late')).toMatchObject({
+      spectator: false,
+      players: 2,
+    });
+    await expect(host.spectate(true)).rejects.toMatchObject({ code: 'bad-request' });
   });
 });

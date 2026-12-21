@@ -32,6 +32,7 @@ export {
   type FoundMatch,
   type PartyAttributes,
   type JsonValue,
+  type LeaveReason,
   type MatchmakingErrorCode,
   type MatchPlayerInfo,
   type RelayErrorCode,
@@ -46,7 +47,9 @@ export {
   type ConnectOptions,
   type CreateRoomOptions,
   type JoinRoomOptions,
+  type ListRoomsOptions,
   type RelayEvents,
+  type RoomPass,
 } from './relay-client';
 export {
   RollbackSession,

@@ -46,22 +46,31 @@ The address accepts `host`, `host:port` or a full `ws://` / `wss://` URL; withou
 | `public`            | `false` | Listed by `listRooms()`; private rooms are joined by code only.              |
 | `players`           | `1`     | Local players on this machine (two people on one console joining together).  |
 | `data`              | `{}`    | Free JSON for the other members: mode, map, the two settings of a mini-game. |
+| `label`             | none    | Display name in room lists (32 characters); the code stays the way to join.  |
+| `password`          | none    | Needed to join (64 characters). The relay keeps a salted scrypt hash only.   |
 
-| `RelayClient` member   | What it does                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `joinRoom(code, opts)` | Enters a room. `{ spectator: true }` watches; it is the only way into a started room.                                                                        |
-| `enterNamedRoom(name)` | Enters the room with this name, creating it when nobody has: players only type the same name.                                                                |
-| `setRoomData(data)`    | Host only. Replaces the room's free data; every member gets it in its next `room` event: the chosen mode, settings.                                          |
-| `endMatch(data?)`      | Host only. The match is over: the room goes back to not started, nobody ready, and can start again. `data` replaces the room's data, to say what comes next. |
-| `setReady(ready)`      | Marks this machine ready. The host starts once every other player is ready.                                                                                  |
-| `start(seed?)`         | Host only. Numbers the players in join order and starts the match for everyone.                                                                              |
-| `match()`              | Resolves with the `OnlineMatch` when the match starts (at once if it already started).                                                                       |
-| `leave()`, `close()`   | Leaves the room; closes the connection.                                                                                                                      |
-| `room`, `member`       | Current room state and this machine's member id.                                                                                                             |
-| `ping`                 | Last round trip to the relay in ms, measured every 5 s.                                                                                                      |
-| `events`               | `room` (any change), `start`, `leftRoom`, `close`.                                                                                                           |
+| `RelayClient` member   | What it does                                                                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `joinRoom(code, opts)` | Enters a room. `{ spectator: true }` watches; it is the only way into a started room. `password` or `pass` opens a locked room; `spectateIfStarted` watches a running match and plays from the next one. |
+| `listRooms(opts)`      | Public rooms of the game with `label`, `locked`, `started`, `spectators`. `{ started: true }` lists running rooms too.                                                                                   |
+| `setPlayers(n)`        | Between matches: this machine brings `n` local players now (a second one joins or leaves).                                                                                                               |
+| `setReady(ready, p?)`  | With `p`, only local player `p` (0-based); a member with several players has `readyPlayers` and is `ready` when all are.                                                                                 |
+| `kick(member, p?)`     | Host only. Removes a member (`kicked` then `leftRoom` there), or its local player `p` (`kickedPlayer` there).                                                                                            |
+| `makeHost(member)`     | Host only. Gives the host role to another player.                                                                                                                                                        |
+| `spectate(on, n?)`     | Watches, or plays again; during a match the member waits (`waiting`) and plays from the next one if the room has the places.                                                                             |
+| `createPass()`         | A pass for an invitation: `joinRoom(code, { pass })` enters a locked room without its password for ten minutes.                                                                                          |
+| `enterNamedRoom(name)` | Enters the room with this name, creating it when nobody has: players only type the same name.                                                                                                            |
+| `setRoomData(data)`    | Host only. Replaces the room's free data; every member gets it in its next `room` event: the chosen mode, settings.                                                                                      |
+| `endMatch(data?)`      | Host only. The match is over: the room goes back to not started, nobody ready, and can start again. `data` replaces the room's data, to say what comes next.                                             |
+| `setReady(ready)`      | Marks this machine ready. The host starts once every other player is ready.                                                                                                                              |
+| `start(seed?)`         | Host only. Numbers the players in join order and starts the match for everyone.                                                                                                                          |
+| `match()`              | Resolves with the `OnlineMatch` when the match starts (at once if it already started).                                                                                                                   |
+| `leave()`, `close()`   | Leaves the room; closes the connection.                                                                                                                                                                  |
+| `room`, `member`       | Current room state and this machine's member id.                                                                                                                                                         |
+| `ping`                 | Last round trip to the relay in ms, measured every 5 s.                                                                                                                                                  |
+| `events`               | `room` (any change), `start`, `leftRoom` (`{ reason }`), `kicked`, `kickedPlayer`, `close`.                                                                                                              |
 
-Refusals reject with a `RelayError` whose `code` says why: `room-not-found`, `room-taken`, `room-full`, `started` (join as a spectator), `not-host`, `not-ready` (the message names who), `version` (relay and game use different protocol versions), `server-full`. When the host leaves before the start, the room goes to the next player; an empty room closes.
+Refusals reject with a `RelayError` whose `code` says why: `room-not-found`, `room-taken`, `room-full`, `started` (join as a spectator), `not-host`, `not-ready` (the message names who), `version` (relay and game use different protocol versions), `server-full`, `password-needed`, `wrong-password`. When the host leaves before the start, the room goes to the next player; an empty room closes.
 
 ### LAN hosting
 
@@ -107,6 +116,7 @@ From then on the scene's fixed step runs through the session. Simulation code re
 | `delay`            | `2`           | Steps between pressing a button and its effect. Latency up to that much needs no rollback. Changeable during play.  |
 | `maxRollback`      | `8`           | Most steps simulated ahead of the slowest player. Beyond it the session waits for input (the game freezes briefly). |
 | `checksumInterval` | `30`          | Steps between two checksums of the confirmed state.                                                                 |
+| `waitForPlayers`   | `false`       | Hold the first step until every player's machine has loaded the match. `net.waitingToBegin` lists the missing ones. |
 | `sample`           | local devices | `(player, step) => Uint8Array` for bots, replays and tests.                                                         |
 
 Buttons travel as one bit each, analog actions (`analog: ['throttle']`) as one byte (256 steps), precise actions (`precise: ['aim-x', 'aim-y']`) as two bytes (65536 steps), enough for a pointer position. A value that changes every step makes every other machine roll back: send a position only while it is used, a click for instance. Four directions and a button fit in one byte per player per step. The pointer does not travel: give aiming its own analog actions.
@@ -194,6 +204,7 @@ A match can be recorded and watched again without a connection: see [Replays and
 - Inputs travel over the relay's WebSocket (TCP). Messages are not lost, but a lost TCP packet delays everything behind it; the session would also run on an unreliable transport (the test harness drops 2 % of messages), but none ships in 1.0.
 - The relay is not authoritative: it does not check inputs. A modified client can send any input for its own players (L4: client-side protection deters, it does not guarantee).
 - A late spectator starts from the JSON snapshot, which has no timers: games that keep match logic in timers diverge for that spectator. Disconnected players cannot rejoin a started match.
+- Show a final result (scores, the winner) only once the step it was reached on is confirmed: `net.confirmedFrame` is the last step whose inputs are known from everybody. A result reached on a predicted step may still be undone.
 - A rollback longer than `maxRollback` steps is never done: with a one-way latency above about `(maxRollback + delay)` steps, the game pauses for input regularly.
 - LAN hosting needs the desktop build. Players type the host's address; there is no automatic discovery.
 - After a desync the match keeps running out of sync; the session reports, it does not resynchronize.

@@ -22,6 +22,7 @@ export {
   BAR_LOADING_SCREEN,
   type Transition,
 } from './game';
+export { domHost, type GameHost, type HostInsets, type HostSize } from './host';
 export {
   Scene,
   type ObjectSnapshot,
@@ -179,6 +180,7 @@ export {
 } from './input/input';
 export { DEFAULT_ACTIONS, bindingLabel, parseBinding, type Binding } from './input/bindings';
 export { PAD_BUTTONS, type PadButton, type PadState } from './input/gamepad';
+export { REMOTE_PAD_BASE, RemotePad, RemotePads, type RemotePadOptions } from './input/remote-pads';
 
 // Systems
 export {
@@ -229,6 +231,7 @@ export {
   type SwitchKey,
 } from './state';
 export {
+  PlatformUnavailableError,
   WebPlatform,
   type Platform,
   type PlatformFiles,

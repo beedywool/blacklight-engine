@@ -3,6 +3,7 @@ import { clamp, Vector2, type Point } from '../math';
 import type { ActionName } from '../register';
 import { DEFAULT_ACTIONS, parseBinding, type Binding, type ParsedBinding } from './bindings';
 import { GamepadReader, PAD_BUTTONS, type PadState } from './gamepad';
+import { RemotePads } from './remote-pads';
 
 /** A kind of input device. Button prompts and menus follow the last one used. */
 export type Device = 'keyboard' | 'mouse' | 'touch' | 'gamepad';
@@ -255,6 +256,11 @@ export class InputManager {
   private touchPresses = 0;
   private pads = new Map<number, PadState>();
   private readonly reader = new GamepadReader();
+  /**
+   * Gamepads fed by code (phones used as controllers, pads on another machine), read next to the
+   * browser's or SDL's: see {@link RemotePads}.
+   */
+  readonly remotePads = new RemotePads();
   private readonly warned = new Set<string>();
   private capture: ((binding: Binding) => void) | undefined;
   /** Pad buttons held at the end of the previous step and of this one. */
@@ -462,6 +468,8 @@ export class InputManager {
 
   /** @internal */
   rawPad(index: number): Gamepad | undefined {
+    const remote = this.remotePads.get(index);
+    if (remote) return remote.read(false);
     return this.getGamepads().find((p) => p?.index === index) ?? undefined;
   }
 
@@ -572,26 +580,35 @@ export class InputManager {
     this.pointer.released = this.pointerReleases > 0;
     this.pointerPresses = this.pointerReleases = 0;
 
+    // Per step and player: one map, and a state object only for an action not at rest (most are).
+    // A fresh map each step, as replays and rollback keep the previous ones by reference.
     for (const player of this.players) {
       if (!player.joined) continue;
+      const pads = this.padsOf(player);
       const states = new Map<string, ActionState>();
       for (const [action, bindings] of this.parsed) {
         let value = 0;
         let presses = 0;
         for (const binding of bindings) {
-          const [v, p] = this.read(binding, player);
-          value = Math.max(value, v);
-          presses += p;
+          const v = this.read(binding, player, pads);
+          if (v > value) value = v;
+          presses += this.readPresses;
         }
-        value = Math.max(value, player.virtual.get(action) ?? 0);
+        const virtual = player.virtual.size > 0 ? (player.virtual.get(action) ?? 0) : 0;
+        if (virtual > value) value = virtual;
         const before = player.previous(action);
         const held = value >= 0.5 || presses > 0;
+        const released = !held && before.held;
+        if (value === 0 && !held && !released) {
+          states.set(action, IDLE);
+          continue;
+        }
         states.set(action, {
           // A key tapped between two steps counts as fully pressed for one step.
           value: held && value === 0 ? 1 : value,
           held,
           pressed: (held && !before.held) || presses > 0,
-          released: !held && before.held,
+          released,
         });
       }
       player.setStates(states);
@@ -600,32 +617,47 @@ export class InputManager {
     for (const key of this.keys.values()) key.presses = 0;
     for (const button of this.mouseButtons.values()) button.presses = 0;
     this.touchPresses = 0;
-    this.padsHeld = new Map(
-      [...this.pads].map(([index, pad]) => [
-        index,
-        new Set(pad.buttons.flatMap((v, i) => (v > 0.5 ? [i] : []))),
-      ]),
-    );
+    const padsHeld = new Map<number, Set<number>>();
+    for (const [index, pad] of this.pads) {
+      const down = new Set<number>();
+      const buttons = pad.buttons;
+      for (let i = 0; i < buttons.length; i++) if (buttons[i]! > 0.5) down.add(i);
+      padsHeld.set(index, down);
+    }
+    this.padsHeld = padsHeld;
   }
 
-  /** Value (0–1) and presses since the last step of one binding for one player. */
-  private read(binding: ParsedBinding, player: PlayerInput): [number, number] {
+  /** Presses since the last step of the binding {@link InputManager.read} read last. */
+  private readPresses = 0;
+
+  /**
+   * Value (0–1) of one binding for one player; its presses since the last step go to
+   * `readPresses` (no tuple per read: this runs for every binding of every player each step).
+   */
+  private read(binding: ParsedBinding, player: PlayerInput, pads: readonly number[]): number {
+    this.readPresses = 0;
     switch (binding.device) {
       case 'keyboard': {
-        if (!player.keyboard) return [0, 0];
+        if (!player.keyboard) return 0;
         const key = this.keys.get(binding.code);
-        return key ? [key.down ? 1 : 0, key.presses] : [0, 0];
+        if (!key) return 0;
+        this.readPresses = key.presses;
+        return key.down ? 1 : 0;
       }
       case 'mouse': {
-        if (!player.mouse) return [0, 0];
+        if (!player.mouse) return 0;
         const state = this.mouseButtons.get(binding.button);
-        return state ? [state.down ? 1 : 0, state.presses] : [0, 0];
+        if (!state) return 0;
+        this.readPresses = state.presses;
+        return state.down ? 1 : 0;
       }
       case 'touch':
-        return player.touch ? [this.touches.size > 0 ? 1 : 0, this.touchPresses] : [0, 0];
+        if (!player.touch) return 0;
+        this.readPresses = this.touchPresses;
+        return this.touches.size > 0 ? 1 : 0;
       case 'gamepad': {
         let value = 0;
-        for (const index of this.padsOf(player)) {
+        for (const index of pads) {
           const pad = this.pads.get(index)!;
           if ('button' in binding) value = Math.max(value, pad.buttons[binding.button] ?? 0);
           else {
@@ -636,14 +668,14 @@ export class InputManager {
             );
           }
         }
-        return [value, 0];
+        return value;
       }
     }
   }
 
   private pollPads(): void {
     const seen = new Set<number>();
-    for (const raw of this.getGamepads()) {
+    for (const raw of [...this.getGamepads(), ...this.remotePads.read(true)]) {
       if (!raw || !raw.connected) continue;
       seen.add(raw.index);
       const pad = this.reader.read(raw);

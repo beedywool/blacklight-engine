@@ -32,6 +32,12 @@ export interface RollbackOptions {
   maxRollback?: number;
   /** Steps between two checksums. @defaultValue `30` */
   checksumInterval?: number;
+  /**
+   * Hold the first step until every player's machine runs its session too: a match then opens on the same step
+   * everywhere, once everybody has loaded, instead of a few steps early on the fastest machine. A machine that
+   * leaves meanwhile is not waited for. @defaultValue `false`
+   */
+  waitForPlayers?: boolean;
 }
 
 /** A checksum mismatch: the simulations diverged. */
@@ -188,6 +194,9 @@ export class RollbackSession<S> {
   private advantage = 0;
   private sinceWait = 0;
   private synced: boolean;
+  /** Members whose session was heard from. */
+  private readonly heard = new Set<number>();
+  private begun: boolean;
   private syncTimer = 0;
 
   constructor(
@@ -221,6 +230,7 @@ export class RollbackSession<S> {
     this.lastSampled = this.delay - 1;
     this.nextChecksum = this.checksumInterval;
     this.synced = !match.late;
+    this.begun = !options.waitForPlayers || !!match.late;
     for (const member of this.otherMembers())
       this.acks.set(
         member,
@@ -232,10 +242,31 @@ export class RollbackSession<S> {
     );
   }
 
+  /**
+   * With `waitForPlayers`, before the first step: the player numbers whose machine is not running its session
+   * yet (still loading). Empty once the match began.
+   */
+  get waitingToBegin(): number[] {
+    if (this.begun) return [];
+    return this.memberOf.flatMap((member, i) =>
+      member === this.match.self || this.leftAt[i] !== undefined || this.heard.has(member)
+        ? []
+        : [i + 1],
+    );
+  }
+
   private otherMembers(): number[] {
     const all = new Set([...this.memberOf, ...this.match.spectators]);
     all.delete(this.match.self);
     return [...all];
+  }
+
+  /**
+   * The last step whose inputs are known from every player: up to it the simulation is the same on every machine
+   * and no rollback will change it. Show a final result (scores, a winner) once its step is confirmed.
+   */
+  get confirmedFrame(): number {
+    return Math.min(this.minConfirmed, this.frame - 1);
   }
 
   /** Lowest confirmed step over every player (left players count as confirmed forever). */
@@ -288,7 +319,8 @@ export class RollbackSession<S> {
    */
   tick(): number {
     this.receive();
-    const advanced = this.spectator ? this.tickSpectator() : this.tickPlayer();
+    if (!this.begun && this.waitingToBegin.length === 0) this.begun = true;
+    const advanced = !this.begun ? 0 : this.spectator ? this.tickSpectator() : this.tickPlayer();
     this.computeChecksums();
     this.send();
     this.prune();
@@ -465,15 +497,20 @@ export class RollbackSession<S> {
 
   private post(data: Uint8Array, to?: number): void {
     this.stats.messagesSent++;
-    this.match.transport.send(data, to);
+    const tagged = new Uint8Array(data.length + 1);
+    tagged[0] = this.match.id & 255;
+    tagged.set(data, 1);
+    this.match.transport.send(tagged, to);
   }
 
   private receive(): void {
     while (this.queue.length > 0) {
       const [data, from] = this.queue.shift()!;
       this.stats.messagesReceived++;
+      // The room's previous match, still running on a slower machine: its steps are not ours.
+      if (data[0] !== (this.match.id & 255)) continue;
       try {
-        this.handle(new ByteReader(data), from);
+        this.handle(new ByteReader(data.subarray(1)), from);
       } catch (error) {
         // A malformed message is dropped; the next ones carry the same data again.
         if (!(error instanceof RangeError)) throw error;
@@ -482,6 +519,7 @@ export class RollbackSession<S> {
   }
 
   private handle(r: ByteReader, from: number): void {
+    this.heard.add(from);
     switch (r.u8()) {
       case Message.Input:
         return this.handleInput(r, from);

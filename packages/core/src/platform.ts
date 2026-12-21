@@ -22,6 +22,23 @@ export interface PlatformFiles {
 }
 
 /**
+ * Thrown by a platform's `invoke` for a native module or method it does not have. A game module
+ * whose setup meets it is left out (`unavailable`, as for a module of another platform) instead
+ * of stopping the game.
+ *
+ * @example
+ * ```ts
+ * throw new PlatformUnavailableError('"haptics.vibrate" is not available on this console.');
+ * ```
+ */
+export class PlatformUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PlatformUnavailableError';
+  }
+}
+
+/**
  * What differs between web, Electron and Capacitor. `game.platform` is the web platform unless a
  * platform package (`@blacklight/native`, `@blacklight/mobile`) installs its own as a game plugin.
  *
@@ -37,6 +54,16 @@ export interface Platform {
   readonly name: PlatformName;
   /** Started by the Steam client. */
   readonly steam: boolean;
+  /**
+   * The device always has its own buttons (a console, even with a touch screen): games leave out
+   * on-screen touch controls. Unset on platforms where it depends on the device (web, mobile).
+   */
+  readonly builtInControls?: boolean;
+  /**
+   * The device has a small, fixed memory budget (a console): games load what the current scene
+   * needs and skip optional caches, such as preloading every scene ahead of time.
+   */
+  readonly lowMemory?: boolean;
   /** The game's private data folder. */
   readonly files: PlatformFiles;
   /**
@@ -167,7 +194,7 @@ export class WebPlatform implements Platform {
   async invoke<T = unknown>(module: string, method: string, ...args: unknown[]): Promise<T> {
     const fn = this.fallbacks.get(module)?.[method];
     if (!fn) {
-      throw new Error(
+      throw new PlatformUnavailableError(
         `"${module}.${method}" is not available on the web: it needs the desktop or mobile app.`,
       );
     }

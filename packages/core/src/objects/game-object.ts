@@ -20,10 +20,10 @@ import type { Game } from '../game';
 import type { PlayerInput } from '../input/input';
 import { Vector2 } from '../math';
 import type { ObjectName } from '../register';
-import { nameOf } from '../registry';
+import { nameOf, stamps } from '../registry';
 import type { Encoded } from '../serialize';
 import type { Scene } from '../scene';
-import { TagSet } from '../tags';
+import { matching, TagSet } from '../tags';
 import { TIME_EPSILON_MS } from '../time-epsilon';
 import { Timers } from '../timers';
 import type { Tween, TweenOptions } from '../tween';
@@ -73,6 +73,25 @@ const POSITION_KEYS = ['_lx', '_ly', 'prevX', 'prevY', 'prevElevation'];
 // Symbol key: not a field of the game's data, so snapshots and Object.keys never see it.
 const LOGICAL_POSITION = Symbol('blacklight.position');
 
+/** Registry names of a class and its parents, per class, until a class gets a new name. */
+const namesByClass = new WeakMap<object, { version: number; names: ReadonlySet<string> }>();
+
+/**
+ * The registry names of `type` and of every parent class below `GameObject`. `is('name')` runs in
+ * collision filters and searches many times a step: walking the class chain each time showed as the
+ * top function of an 8-player mini-game's profile.
+ */
+function classNames(type: typeof GameObject): ReadonlySet<string> {
+  const cached = namesByClass.get(type);
+  if (cached && cached.version === stamps.version) return cached.names;
+  const names = new Set<string>();
+  for (let t = type; t && t !== GameObject; t = Object.getPrototypeOf(t) as typeof GameObject) {
+    names.add(nameOf(t));
+  }
+  namesByClass.set(type, { version: stamps.version, names });
+  return names;
+}
+
 /**
  * Base class of everything placed in a scene. Positions are in virtual pixels; speeds in virtual
  * pixels per second. Subclass it (or `Sprite`, `Text`…) and override `update()`.
@@ -101,6 +120,21 @@ export class GameObject extends PixiContainer {
   static sortOffset: number | undefined;
   /** Tags tested by `is()`. */
   static tags: string[] | undefined;
+  /**
+   * A number that changes whenever `is()` may answer differently for an object of any scene: a tag
+   * added or removed, a class given a registry name or replaced by hot reload. Code that keeps what
+   * it derives from `is()` (collision masks, filtered lists) keeps it while this number stays the
+   * same. Objects that override `is()` decide by themselves: their answers cannot be kept this way
+   * (see {@link GameObject.matchCacheable}).
+   *
+   * @example
+   * ```ts
+   * if (cache.version !== GameObject.matchVersion) cache = { version: GameObject.matchVersion, isEnemy: object.is('Enemy') };
+   * ```
+   */
+  static get matchVersion(): number {
+    return matching.version;
+  }
   /** Extra files to preload with the object, relative to its folder. */
   static assets: string[] | undefined;
   /**
@@ -294,14 +328,21 @@ export class GameObject extends PixiContainer {
   is(what: ObjectName | (string & {}) | (abstract new (...args: never[]) => GameObject)): boolean {
     if (typeof what === 'function') return this instanceof what;
     if (this.tags.has(what)) return true;
-    for (
-      let type = this.constructor as typeof GameObject;
-      type && type !== GameObject;
-      type = Object.getPrototypeOf(type)
-    ) {
-      if (nameOf(type) === what) return true;
-    }
-    return false;
+    return classNames(this.constructor as typeof GameObject).has(what);
+  }
+
+  /**
+   * `true` when what `is()` answers for this object can be kept while
+   * {@link GameObject.matchVersion} stays the same: its class does not override `is()` and its tags
+   * are the engine's own set.
+   *
+   * @example
+   * ```ts
+   * const keep = object.matchCacheable; // false: ask `is()` every time
+   * ```
+   */
+  get matchCacheable(): boolean {
+    return this.is === GameObject.prototype.is && this.tags instanceof TagSet;
   }
 
   /** `true` when `other` is inside this object (child, grandchild…). */
@@ -493,6 +534,20 @@ export class GameObject extends PixiContainer {
 
   /** @internal Called after collision detection, with this step's contacts. */
   afterContacts(): void {}
+
+  /**
+   * `true` when the object reacts to collision detection: it has `onCollide`, `onCollideEnd` or
+   * `onLeave`, or its class overrides `afterContacts`. While no object of a scene does, the scene
+   * skips detection (see {@link CollisionWorld.skipUnused}).
+   */
+  get usesContacts(): boolean {
+    return (
+      this.onCollide !== undefined ||
+      this.onCollideEnd !== undefined ||
+      this.onLeave !== undefined ||
+      this.afterContacts !== GameObject.prototype.afterContacts
+    );
+  }
 
   /** @internal Engine subclasses advance their own state here (animations). */
   protected stepInternal(_dt: number): void {}

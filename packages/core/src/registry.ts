@@ -104,9 +104,13 @@ export function nameOf(type: typeof GameObject): string {
   return Object.hasOwn(type, 'objectName') && type.objectName ? type.objectName : type.name;
 }
 
+/** @internal Counts {@link stamp} calls: cached class names are valid while it stays the same. */
+export const stamps = { version: 0 };
+
 /** Gives a discovered class its registry name and folder. */
 export function stamp(type: typeof GameObject, name: string, path: string): void {
   matching.version++;
+  stamps.version++;
   if (!Object.hasOwn(type, 'objectName'))
     Object.defineProperty(type, 'objectName', { value: name, writable: true });
   if (!Object.hasOwn(type, 'objectPath'))

@@ -32,13 +32,14 @@ export default class Cellar extends Scene {
 | `ambient`     | `0x404040`                                   | Light everywhere, when the scene has no `AmbientLight` and no day/night clock             |
 | `casters`     | `'hitboxes'`                                 | `'solids'` limits shadows to objects with `collision.solid`; solid tiles always cast them |
 | `shadowStart` | `'behind'`                                   | `'front'` keeps walls dark inside, for a game seen from the side                          |
+| `overbright`  | `1`                                          | `2` lets lights double the colors they reach: colored light on a dark wall, as neon       |
 | `steps`       | `4`                                          | Levels of brightness in the pixel look                                                    |
 | `pixelSize`   | `1`                                          | Size of the light's pixels in scene pixels, in the pixel look                             |
 | `groundRatio` | `1`                                          | `0.5` draws lights as the ellipses they make on a 2:1 isometric ground                    |
 | `quality`     | `'auto'`                                     | See [Quality on weak devices](#quality-on-weak-devices)                                   |
 | `maxLights`   | 64, 24 and 12 for `high`, `medium` and `low` | Most lights drawn in one view, by quality level                                           |
 
-A light at `intensity: 1` shows an image in its own colors at the center. Lights add up, but an image never gets brighter than it was drawn; a higher intensity widens the bright part instead.
+A light at `intensity: 1` shows an image in its own colors at the center. Lights add up, but an image never gets brighter than it was drawn; a higher intensity widens the bright part instead. With `overbright: 2`, lights can make it up to twice as bright as it was drawn: a red neon then reddens a dark grey wall instead of only keeping it grey.
 
 ## Lights
 

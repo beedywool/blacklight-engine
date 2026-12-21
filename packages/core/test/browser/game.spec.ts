@@ -27,6 +27,19 @@ describe('createGame', () => {
     await until(() => performance.getEntriesByName('blacklight:interactive').length > 0);
   });
 
+  it('keeps running when a frame listener throws (the picture froze on a console)', async () => {
+    const game = await startGame({ scenes: scenes({ main: Counter }), mount: mount() });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    game.events.on('frame', () => {
+      throw new Error('broken frame listener');
+    });
+    const scene = game.scene as Counter;
+    const before = scene.updates;
+    await until(() => scene.updates > before + 10);
+    expect(errors).toHaveBeenCalledTimes(1);
+    errors.mockRestore();
+  });
+
   it('refuses an entry scene that does not exist and names the closest one', async () => {
     await expect(
       createGame({ ...CONFIG, entry: 'mian' }, { scenes: scenes({ main: Empty }), mount: mount() }),

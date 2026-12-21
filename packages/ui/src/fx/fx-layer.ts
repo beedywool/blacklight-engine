@@ -226,8 +226,8 @@ export class FxLayer {
       antialias: true,
       autoDensity: true,
       resolution: globalThis.devicePixelRatio || 1,
-      width: Math.max(1, this.game.mount.clientWidth),
-      height: Math.max(1, this.game.mount.clientHeight),
+      width: Math.max(1, this.host.clientWidth),
+      height: Math.max(1, this.host.clientHeight),
       preference: 'webgl',
     });
     app.canvas.classList.add('bl-fx-overlay');
@@ -242,8 +242,8 @@ export class FxLayer {
     const overlay = this.overlayValue;
     if (!overlay) return;
     overlay.app.renderer.resize(
-      Math.max(1, this.game.mount.clientWidth),
-      Math.max(1, this.game.mount.clientHeight),
+      Math.max(1, this.host.clientWidth),
+      Math.max(1, this.host.clientHeight),
     );
   }
 

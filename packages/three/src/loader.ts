@@ -54,8 +54,24 @@ function ktx2Loader(): Promise<KTX2Loader> {
  * the answer only depends on the GPU and browser, not on the context.
  */
 function detectCompressedFormats(loader: KTX2Loader): void {
-  const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2');
+  let gl: WebGL2RenderingContext | null = null;
+  let probed = false;
+  try {
+    // A page canvas, else an offscreen one (console runtimes without a page).
+    const canvas =
+      typeof document !== 'undefined' && typeof document.createElement === 'function'
+        ? document.createElement('canvas')
+        : new OffscreenCanvas(1, 1);
+    gl = canvas.getContext('webgl2') as WebGL2RenderingContext | null;
+    probed = true;
+  } catch {
+    // Runtimes whose canvases only draw in 2D throw instead of answering null (nx.js).
+  }
+  if (!gl && !probed) {
+    // No way to ask: transcode to plain RGBA, which every WebGL 2 GPU takes.
+    loader.detectSupport({ extensions: { has: () => false, get: () => null } } as never);
+    return;
+  }
   if (!gl) {
     throw new Error(
       'Loading KTX2 textures needs WebGL 2, which this browser does not offer. Use PNG or JPEG textures for this model.',

@@ -272,6 +272,18 @@ export class ModuleHost {
         api = await definition.setup(context);
         entry.setupMs = Math.round((performance.now() - start) * 10) / 10;
       } catch (error) {
+        // The platform lacks something the module needs (checked by name: the error may come
+        // from another copy of the core): the module is left out and the game goes on.
+        if (error instanceof Error && error.name === 'PlatformUnavailableError') {
+          for (const dispose of own.reverse()) await dispose();
+          entry.state = 'unavailable';
+          entry.reason = error.message;
+          unsupported.add(definition.name);
+          log.warn(
+            `not available here (${error.message}); game.modules.${definition.name} is undefined`,
+          );
+          continue;
+        }
         const reason = error instanceof SchemaError ? error.issues.join('; ') : String(error);
         entry.state = 'failed';
         entry.reason = error instanceof Error ? error.message : reason;

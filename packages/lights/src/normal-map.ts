@@ -158,6 +158,8 @@ export class NormalMap extends Behavior<NormalMapOptions, Sprite> {
   }
 
   override detach(object: Sprite): void {
+    // Pixi keeps a mesh's geometry, and its buffers on the graphics card, when the mesh goes.
+    this.drawing?.mesh.geometry.destroy(true);
     this.drawing?.mesh.destroy();
     this.drawing?.shader.destroy();
     this.drawing = undefined;

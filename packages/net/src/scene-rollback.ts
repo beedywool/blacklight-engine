@@ -220,6 +220,19 @@ export class SceneRollback {
     return this.session.replaying;
   }
 
+  /**
+   * The last step every machine agrees on: a result reached on a step up to it is final (see
+   * {@link RollbackSession.confirmedFrame}).
+   */
+  get confirmedFrame(): number {
+    return this.recorder?.playing ? this.recorder.frame : this.session.confirmedFrame;
+  }
+
+  /** Player numbers still loading, before the first step (option `waitForPlayers`). */
+  get waitingToBegin(): number[] {
+    return this.recorder?.playing ? [] : this.session.waitingToBegin;
+  }
+
   /** The session's events: `desync`, `desyncReport`, `leave`, `stall`, `synced`. */
   get events() {
     return this.session.events;

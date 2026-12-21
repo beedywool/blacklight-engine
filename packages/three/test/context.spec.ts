@@ -32,7 +32,12 @@ function fakes(inverted: boolean) {
   };
   const flips: boolean[] = [];
   const three = {
-    state: { setFlipSided: (flip: boolean) => flips.push(flip) },
+    state: {
+      setFlipSided: (flip: boolean) => flips.push(flip),
+      // As Three's own: the material's front face, flipped for a mirrored object.
+      setMaterial: (material: { side: number }, frontFaceCW: boolean) =>
+        flips.push((material.side === 1) !== frontFaceCW),
+    },
     resetState: () => calls.push('three.resetState'),
     setRenderTargetFramebuffer: (target: WebGLRenderTarget, fbo: unknown) =>
       calls.push(`three.framebuffer ${String(fbo)} ${target.viewport.toArray().join(',')}`),
@@ -85,6 +90,22 @@ describe('SharedContext', () => {
     expect(flipped.flips).toEqual([true]);
     const upright = fakes(false);
     upright.context.draw((three) => three.state.setFlipSided(false));
+    expect(upright.flips).toEqual([false]);
+  });
+
+  it('turns the front face around where Three sets it for each material', () => {
+    // Three's renderer calls `setMaterial`, which never goes through `state.setFlipSided`.
+    const front = { side: 0 } as never;
+    const back = { side: 1 } as never;
+    const flipped = fakes(true);
+    flipped.context.draw((three) => {
+      three.state.setMaterial(front, false, 0);
+      three.state.setMaterial(back, false, 0);
+      three.state.setMaterial(front, true, 0);
+    });
+    expect(flipped.flips).toEqual([true, false, false]);
+    const upright = fakes(false);
+    upright.context.draw((three) => three.state.setMaterial(front, false, 0));
     expect(upright.flips).toEqual([false]);
   });
 

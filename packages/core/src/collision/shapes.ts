@@ -136,24 +136,37 @@ export function toWorld(
       radius: local.radius * Math.max(Math.abs(t.scaleX), Math.abs(t.scaleY)),
     };
   }
+  // Pixel masks and unturned boxes stay axis-aligned: their two corners are placed without the
+  // corner arrays and copied transforms of the general case (same arithmetic as applyTransform),
+  // as collision filters place hitboxes thousands of times a step.
   if (local.type === 'pixel') {
-    const a = applyTransform({ ...t, rotation: 0 }, local.rect.x, local.rect.y);
-    const b = applyTransform(
-      { ...t, rotation: 0 },
-      local.rect.x + local.rect.width,
-      local.rect.y + local.rect.height,
-    );
+    const ax = t.x + local.rect.x * t.scaleX;
+    const ay = t.y + local.rect.y * t.scaleY;
+    const bx = t.x + (local.rect.x + local.rect.width) * t.scaleX;
+    const by = t.y + (local.rect.y + local.rect.height) * t.scaleY;
     return {
       kind: 'pixel',
       rect: {
-        x: Math.min(a.x, b.x),
-        y: Math.min(a.y, b.y),
-        width: Math.abs(b.x - a.x),
-        height: Math.abs(b.y - a.y),
+        x: Math.min(ax, bx),
+        y: Math.min(ay, by),
+        width: Math.abs(bx - ax),
+        height: Math.abs(by - ay),
       },
       mask: local.mask,
       flipX: t.scaleX < 0 !== !!local.flipX,
       flipY: t.scaleY < 0 !== !!local.flipY,
+    };
+  }
+  if (local.type === 'box' && t.rotation === 0) {
+    const ax = t.x + (local.x ?? 0) * t.scaleX;
+    const ay = t.y + (local.y ?? 0) * t.scaleY;
+    const bx = t.x + ((local.x ?? 0) + local.width) * t.scaleX;
+    const by = t.y + ((local.y ?? 0) + local.height) * t.scaleY;
+    const minX = Math.min(ax, bx);
+    const minY = Math.min(ay, by);
+    return {
+      kind: 'box',
+      rect: { x: minX, y: minY, width: Math.max(ax, bx) - minX, height: Math.max(ay, by) - minY },
     };
   }
   const points: [number, number][] =

@@ -21,6 +21,23 @@ Its logic, its collisions and its children's `update()` run all the same. The en
 
 `static culling = false` in a scene draws everything, all blocks of its maps included.
 
+## Layers drawn once
+
+A layer that holds a background, decor or a board that stays still can be kept in a texture: the graphics card then draws one picture for it instead of each of its objects, every frame.
+
+```ts
+export default class Arena extends Scene {
+  static override layers = ['board', 'main'];
+  static override cachedLayers = ['board'];
+}
+```
+
+The engine draws the texture again by itself when an object is added to the layer or leaves it, and when one of its objects moves, turns, scales, fades, shows, hides, or changes image or text. A change deeper inside an object, such as a child of its own or a graphic it redraws, is not seen: call `this.refreshLayer('board')` after it. No layer is cached unless the scene lists it, so a scene that does not ask draws as before. Cache only layers that rarely change. A layer that is drawn again every frame costs more than one that is not cached.
+
+## The first frame of a scene
+
+When a scene starts, the engine draws it once into a small hidden texture before showing it. The graphics card prepares the shaders, and the texts and images of the scene are uploaded then, during the loading. Without this, all of it happened during the first visible frame, which then took several frames' worth of time. `game.warmUp()` does it again on demand, for example after a scene adds many new kinds of objects at once.
+
 ## Images in memory
 
 When a scene ends, the images that no other running scene needs leave the graphics card. They stay in the computer's memory, so one that is drawn again comes back by itself and no code has to change.

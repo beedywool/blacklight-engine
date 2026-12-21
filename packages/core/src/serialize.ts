@@ -28,14 +28,25 @@ export function encode(value: unknown, depth = 0): Encoded {
   if (typeof value !== 'object') return undefined;
   if (value instanceof GameObject) return { $ref: value.id };
   if (value instanceof Vector2) return { $v: [value.x, value.y] };
-  if (Array.isArray(value)) return value.map((item) => encode(item, depth + 1) ?? null);
+  // Loops rather than `map` and `Object.entries`: snapshots encode every field of every object at
+  // each step of an online game, and the callbacks and pairs showed in its profile.
+  if (Array.isArray(value)) {
+    const out = new Array<Encoded>(value.length);
+    for (let i = 0; i < value.length; i++) {
+      const item: unknown = value[i];
+      // A hole stays a hole, as with `map`.
+      if (item === undefined && !(i in value)) continue;
+      out[i] = encode(item, depth + 1) ?? null;
+    }
+    return out;
+  }
   if (value instanceof Map)
     return { $map: [...value].map(([k, v]) => [encode(k, depth + 1), encode(v, depth + 1)]) };
   if (value instanceof Set) return { $set: [...value].map((v) => encode(v, depth + 1)) };
   if (!isPlain(value)) return undefined;
   const out: Record<string, Encoded> = {};
-  for (const [key, item] of Object.entries(value)) {
-    const encoded = encode(item, depth + 1);
+  for (const key of Object.keys(value)) {
+    const encoded = encode((value as Record<string, unknown>)[key], depth + 1);
     if (encoded !== undefined) out[key] = encoded;
   }
   return out;

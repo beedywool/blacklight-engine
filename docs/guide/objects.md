@@ -99,6 +99,13 @@ const same = this.scene.byId(12);
 
 `scene.find` and `scene.findAll` accept the same names, tags and classes as `is()`.
 
+Code that asks `is()` about the same objects again and again, a collision filter testing every pair each step for example, can keep the answers. `GameObject.matchVersion` changes whenever any answer may change (a tag added or removed, a class named or reloaded); `object.matchCacheable` is `false` for an object whose class overrides `is()`, whose answers cannot be kept.
+
+```ts
+const kept = masks.get(object);
+if (object.matchCacheable && kept?.version === GameObject.matchVersion) return kept.mask;
+```
+
 ## Timers, tweens and listeners
 
 Timers and listeners created through the object stop when it is destroyed:

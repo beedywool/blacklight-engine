@@ -98,6 +98,8 @@ override onLeave(side: Side) {
 
 The scene bounds used by `onLeave` are the design size, or the scene's `static size = { width, height }`.
 
+While no object of the scene has one of these callbacks (or overrides `afterContacts`), the scene skips collision detection: a game that does its own collisions pays nothing for it. Reading `object.contacts` detects then and there, and from that read on the scene detects every step. Scenes simulated together online (`scene.synced`) always detect, as rollback saves contacts. `scene.collisions.skipUnused = false` turns the skipping off.
+
 ## Checking overlaps in code
 
 | Member                                       | Meaning                                                                                                  |

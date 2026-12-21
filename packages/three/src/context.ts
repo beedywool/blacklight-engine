@@ -13,6 +13,7 @@ import type {
   WebGLRenderer as PixiWebGLRenderer,
 } from 'pixi.js';
 import type { Object3D } from 'three';
+import { CpuSkinning } from './cpu-skinning';
 import { multiply, placeCamera, placeModel, type Affine } from './projection';
 import type { View3D } from './view';
 
@@ -82,8 +83,13 @@ export class SharedContext {
     (this.external as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
     this.external.texture.colorSpace = SRGBColorSpace;
     // Pixi flips render textures vertically, which turns triangle winding around. Three decides
-    // the front face per object, so the flip is applied where it sets it.
+    // the front face per object in `setMaterial`, which sets it through its own closure, not
+    // through `state.setFlipSided`: the flip is applied to what `setMaterial` is told. Direct
+    // calls of `setFlipSided` (games drawing their own objects) are flipped too.
     const state = this.renderer.state;
+    const setMaterial = state.setMaterial.bind(state);
+    state.setMaterial = (material, frontFaceCW, ...rest) =>
+      setMaterial(material, frontFaceCW !== this.invertFrontFace, ...rest);
     const setFlipSided = state.setFlipSided.bind(state);
     state.setFlipSided = (flipSided: boolean) => setFlipSided(flipSided !== this.invertFrontFace);
   }
@@ -136,19 +142,40 @@ export class SharedContext {
       this.draws++;
       three.resetState();
       pixi.resetState();
-      // Pixi forgot its binding in resetState: bind the same target again, without clearing.
-      targets.bind(this.bindState);
+      // Pixi forgot its binding in resetState: bind the same target again. The saved state has no
+      // `clear`, and bind() clears when it is missing: what was drawn before the model would go.
+      targets.bind({ ...this.bindState, clear: false });
     }
   }
 
+  /**
+   * Skins meshes on the CPU instead of the GPU, for every renderer. Platforms whose GPU skinning
+   * draws nothing turn it on (the Switch port: nx.js); see {@link CpuSkinning}.
+   */
+  static cpuSkinning = false;
+
   /** Clears depth, then renders `scene` through `camera` into the current target. */
   static render(renderer: ThreeRenderer, scene: ThreeScene, camera: Camera): void {
+    // A test switch: no three.js rendering (memory and time measured without it).
+    if ((globalThis as { __threeRenderPaused?: boolean }).__threeRenderPaused) return;
     renderer.clearDepth();
-    renderer.render(scene, camera);
+    if (!SharedContext.cpuSkinning) {
+      renderer.render(scene, camera);
+      return;
+    }
+    let skinning = cpuSkinnings.get(renderer);
+    if (!skinning) cpuSkinnings.set(renderer, (skinning = new CpuSkinning()));
+    const restore = skinning.begin(scene);
+    try {
+      renderer.render(scene, camera);
+    } finally {
+      restore();
+    }
   }
 }
 
 const contexts = new WeakMap<object, SharedContext>();
+const cpuSkinnings = new WeakMap<ThreeRenderer, CpuSkinning>();
 
 /**
  * The shared Three.js context of a Pixi renderer, created on first use.

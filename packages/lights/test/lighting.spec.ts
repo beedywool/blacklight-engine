@@ -230,6 +230,23 @@ describe('setup', () => {
     expect(() => lighting(testScene(Hud))).toThrow(/HUD cannot be lit/);
   });
 
+  it('lets lights brighten past the images own colors only when asked', () => {
+    expect(lighting(testScene()).options.overbright).toBe(1);
+    class Neon extends Scene {
+      static lighting: LightingOptions = { overbright: 2 };
+    }
+    expect(lighting(testScene(Neon)).options.overbright).toBe(2);
+    class Dimmer extends Scene {
+      static lighting: LightingOptions = { overbright: 0.5 };
+    }
+    // Below 1 would only darken every light: the ambient light does that.
+    expect(lighting(testScene(Dimmer)).options.overbright).toBe(1);
+    class Wrong extends Scene {
+      static lighting: LightingOptions = { overbright: 0 };
+    }
+    expect(() => lighting(testScene(Wrong))).toThrow(/`overbright`.*above 0/);
+  });
+
   it('gives one lighting per scene, gone with it', () => {
     const scene = testScene();
     const first = lighting(scene);

@@ -237,7 +237,7 @@ export class ColorFilterControl {
 
   /** @internal Created by the game. */
   constructor(
-    private readonly target: HTMLElement,
+    private readonly target: HTMLElement | undefined,
     private readonly settings: Settings,
   ) {
     const filter = settings.get<ColorFilter>(FILTER_SETTING);
@@ -275,6 +275,8 @@ export class ColorFilterControl {
   }
 
   private apply(): void {
+    // Without a page (a console runtime), the filter is the host's to draw; nothing to style here.
+    if (!this.target) return;
     const { current, amount } = this;
     applyColorMatrix(
       this.target,

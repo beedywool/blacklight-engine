@@ -271,6 +271,38 @@ It costs more than it saves except for objects that redraw themselves, so an obj
 
 The whole step of a match gains little (0 to 13 %, within the noise with 8 players): collisions take most of it.
 
+## Hot paths of an 8-player party game (December 2026)
+
+NumX, a party game built on the engine, with 8 players, on a development PC under load (load average about 12): headless Chrome at 1920×1080 with a hardware GPU, CPU slowed 6× to come closer to a weak device. The old and new engines were served side by side and measured in turn, three times each over 6 s. Every screen keeps 60 fps unslowed with both, and the screenshots are the same.
+
+| Measure (6× slower CPU)                               | Before             | After              |
+| ----------------------------------------------------- | ------------------ | ------------------ |
+| Obstacles, 8 players: fps (three runs)                | 49.8 / 58.8 / 58.3 | 59.8 / 58.4 / 58.7 |
+| Survival VS, 8 players: fps                           | 58.7 / 55.9 / 58.7 | 60.0 / 58.2 / 59.8 |
+| Main menu: longest frame while it starts              | 383 ms             | 250 ms             |
+| Player selection: longest start frame, frames > 50 ms | 433 ms, 50         | 267 ms, 28         |
+| `is('name')`, one call (Node)                         | 47–57 ns           | 14–20 ns           |
+| Rollback match (8 peers in one page): `encode` share  | 11.6 %             | 7 %                |
+
+What changed: class names cached for `is()`, the scene drawn once off screen when it starts (`warmUp`), arrays of the step reused, loops in the snapshot encoder. Typed-array snapshots and object pools were measured and not made, see `DECISIONS.md`.
+
+## Collision filter of an arcade game (December 2026)
+
+NumX's mini-games test their collision rules with a game-side filter (its arcade arena) that asked `is()` for every pair of objects at every 8 px of movement. It now gives each kind named by a rule a number and each object a bit mask, kept while `GameObject.matchVersion` stays the same, and places the moving object's hitbox once per loop; `toWorld` places pixel masks and unturned boxes without corner arrays. Measured headless in Chrome on a development PC under load, the mini-game stepped without drawing, CPU players, 1800 steps, best of three, the old and new filter in turn in the same page (both on the new engine, so the `toWorld` change is in both columns). Same handlers, same order, same positions at every step in all six mini-games (NumX `tools/arena-check.mjs check`).
+
+| ms per step (share of the collision code) | Before         | After          | Before, 6× slower CPU | After, 6× slower CPU |
+| ----------------------------------------- | -------------- | -------------- | --------------------- | -------------------- |
+| Fifty-Fifty, 1 player                     | 0.136 (15.0 %) | 0.112 (4.7 %)  | 0.830                 | 0.690                |
+| Fifty-Fifty, 4 players                    | 0.233 (40.6 %) | 0.141 (8.9 %)  | 1.476                 | 0.875                |
+| Fifty-Fifty, 8 players                    | 0.432 (57.2 %) | 0.197 (16.8 %) | 2.700                 | 1.309                |
+| Survival VS, 8 players                    | 0.506          | 0.117          | 3.520                 | 0.695                |
+| Air Hockey, 8 players                     | 0.175          | 0.095          | 1.116                 | 0.596                |
+| Obstacles, 8 players                      | 0.892          | 0.289          | 5.128                 | 1.531                |
+| Hide and Seek, 8 players                  | 0.117          | 0.090          | 0.646                 | 0.466                |
+| Push Push, 8 players                      | 0.055          | 0.045          | 0.317                 | 0.251                |
+
+The 8-player rollback test of NumX (`tools/online-test.mjs 1 8`) still finds no checksum difference in Survival VS (both modes), Air Hockey, Obstacles, Hide and Seek and Push Push; Fifty-Fifty's known desync at frame 630 is unchanged.
+
 ## CI runners
 
 The full tier of CI (`.github/workflows/ci.yml`, nightly and on demand) runs the same specs with `BLACKLIGHT_BENCH_LIMITS_ONLY=1`: they check the spec's absolute limits and record the results as the artifacts `bench-results-<os>` and `bench-results-android`, without comparing them with a baseline. Shared runners vary by more than the 10 % the comparison detects, so that gate runs locally (`DECISIONS.md` 2026-11-02, a deviation from SPEC §11.1). None of these machines has a real GPU: GitHub's Linux runner and its Android emulator draw with SwiftShader on the CPU, and the macOS runner is a virtual machine whose "Apple Paravirtual device" shares the host's GPU. The 60 fps limit of NF-01 is therefore checked only where `isHardwareGpu` (`scripts/bench.mjs`) finds a real GPU, which is none of them; the numbers below show the runners, not the engine on a player's machine.

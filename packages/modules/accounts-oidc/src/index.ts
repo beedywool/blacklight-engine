@@ -137,6 +137,39 @@ interface Pending {
 
 const PENDING_KEY = 'blacklight:oidc:pending';
 const PENDING_TTL = 10 * 60_000;
+/** On the web, the login runs in a popup: the state it waits for (shared storage), and the channel its answer
+ * comes back on. A channel and not `window.opener`: the provider's pages may cut the opener off (COOP). */
+const POPUP_KEY = 'blacklight:oidc:popup';
+const POPUP_CHANNEL = 'blacklight:oidc';
+const POPUP_FEATURES = 'popup,width=520,height=720';
+
+/**
+ * In the login popup, back from the provider on the game page: hands the answer to the game that opened it and
+ * closes, before anything of the game starts here. True when this page is such a popup.
+ */
+function handOffPopupAnswer(): boolean {
+  if (typeof location === 'undefined' || typeof localStorage === 'undefined') return false;
+  const state = new URL(location.href).searchParams.get('state');
+  if (!state || localStorage.getItem(POPUP_KEY) !== state) return false;
+  localStorage.removeItem(POPUP_KEY);
+  const channel = new BroadcastChannel(POPUP_CHANNEL);
+  channel.postMessage({ state, url: location.href });
+  channel.close();
+  history.replaceState(null, '', location.pathname);
+  window.close();
+  // Some browsers refuse to close it: say so instead of starting a second game in it.
+  document.title = '✓';
+  document.body.replaceChildren(
+    Object.assign(document.createElement('p'), {
+      textContent: '✓',
+      style: 'font: 48px sans-serif; text-align: center; margin-top: 30vh',
+    }),
+  );
+  return true;
+}
+
+/** Evaluated as the game's code loads: the popup goes no further. */
+const IN_LOGIN_POPUP = handOffPopupAnswer();
 
 function settings(config: AccountsConfig, gameId: string, web: boolean) {
   const blacklight = config.preset === 'blacklight';
@@ -185,9 +218,10 @@ export interface Accounts {
   /** The reference server account (with `server` set), `undefined` before linking. */
   readonly serverAccount: ServerAccount | undefined;
   /**
-   * Signs the player in through the provider's page in the system browser. On the web the
-   * page leaves for the provider and the login finishes when the game reloads (listen to
-   * `login`); on desktop and mobile the promise resolves with the player.
+   * Signs the player in through the provider's page. On the web it opens in a popup and the
+   * promise resolves with the player, the game still running; when popups are blocked the page
+   * leaves for the provider and the login finishes when the game reloads (listen to `login`). On
+   * desktop and mobile, in the system browser.
    *
    * @throws {@link OidcError} when the provider refuses, the player cancels or nothing comes back.
    */
@@ -236,7 +270,12 @@ function createAccounts(context: ModuleContext<AccountsConfig>) {
     return discovery;
   };
 
-  const linkServer = async (idToken?: string, guest = false): Promise<void> => {
+  /** The access token goes too: the server reads the name and picture from userinfo when the ID token has none. */
+  const linkServer = async (
+    idToken?: string,
+    guest = false,
+    accessToken?: string,
+  ): Promise<void> => {
     if (!config.server) return;
     const base = config.server.replace(/\/+$/, '');
     const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -244,7 +283,7 @@ function createAccounts(context: ModuleContext<AccountsConfig>) {
     const response = await fetch(`${base}/v1/auth/${guest ? 'guest' : 'oidc'}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(guest ? {} : { idToken }),
+      body: JSON.stringify(guest ? {} : { idToken, accessToken }),
     });
     const data = (await response.json().catch(() => ({}))) as {
       token?: string;
@@ -292,7 +331,7 @@ function createAccounts(context: ModuleContext<AccountsConfig>) {
     await storage.set('user', user);
     if (config.server && tokens.id_token) {
       try {
-        await linkServer(tokens.id_token);
+        await linkServer(tokens.id_token, false, tokens.access_token);
       } catch (error) {
         log.warn('could not link the account with the game server:', error);
       }
@@ -408,6 +447,23 @@ function createAccounts(context: ModuleContext<AccountsConfig>) {
     await storage.remove('user');
   };
 
+  /** The popup's answer, through the channel; it gives up after `timeout` (the player closed it, say). */
+  const waitForPopup = (pending: Pending): Promise<URL> =>
+    new Promise((resolve, reject) => {
+      const channel = new BroadcastChannel(POPUP_CHANNEL);
+      const timer = setTimeout(() => {
+        channel.close();
+        localStorage.removeItem(POPUP_KEY);
+        reject(new OidcError('Nothing came back from the login window. Try again.'));
+      }, config.timeout);
+      channel.onmessage = (event: MessageEvent<{ state?: string; url?: string }>) => {
+        if (event.data?.state !== pending.state || !event.data.url) return;
+        clearTimeout(timer);
+        channel.close();
+        resolve(new URL(event.data.url));
+      };
+    });
+
   /** The web redirect came back to the game page: finish that login. */
   const resumeRedirect = async (): Promise<void> => {
     if (!web || typeof location === 'undefined') return;
@@ -452,9 +508,10 @@ function createAccounts(context: ModuleContext<AccountsConfig>) {
       return server?.account;
     },
     /**
-     * Signs the player in through the provider's page in the system browser. On the web the
-     * page leaves for the provider and the login finishes when the game reloads (listen to
-     * `login`); on desktop and mobile the promise resolves with the player.
+     * Signs the player in through the provider's page. On the web it opens in a popup and the
+     * promise resolves with the player, the game still running; when popups are blocked the page
+     * leaves for the provider and the login finishes when the game reloads (listen to `login`). On
+     * desktop and mobile, in the system browser.
      *
      * @throws {@link OidcError} when the provider refuses, the player cancels or nothing comes back.
      */
@@ -468,6 +525,11 @@ function createAccounts(context: ModuleContext<AccountsConfig>) {
       };
       const url = await authorizeUrl(pending);
       if (web) {
+        // In a popup, so that the game keeps running; a full page redirect when popups are blocked.
+        localStorage.setItem(POPUP_KEY, pending.state);
+        const popup = window.open(url, 'blacklight-login', POPUP_FEATURES);
+        if (popup) return complete(await waitForPopup(pending), pending);
+        localStorage.removeItem(POPUP_KEY);
         sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
         location.assign(url);
         // The page is leaving; the login finishes after the redirect back.
@@ -579,6 +641,8 @@ export const accountsOidc = defineModule({
   config,
   dependencies: ['http'],
   async setup(context) {
+    // The login popup handed its answer over: no game starts in it.
+    if (IN_LOGIN_POPUP) await new Promise<never>(() => {});
     const accounts = createAccounts(context);
     await accounts.restore();
     await accounts.resumeRedirect();

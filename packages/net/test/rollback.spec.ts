@@ -25,6 +25,27 @@ describe('rollback session', () => {
     }
   });
 
+  it('stays in sync for 2, 4 and 8 players at 50, 150 and 300 ms with jitter and 2% loss', async () => {
+    for (const latency of [50, 150, 300]) {
+      for (const players of [2, 4, 8]) {
+        const result = await simulateMatch({
+          players,
+          frames: 900,
+          network: {
+            latency,
+            jitter: latency / 3,
+            loss: 0.02,
+            seed: `profile-${latency}-${players}`,
+          },
+          create: (match) => counterInstance(match),
+        });
+        expect(result.desyncs, `${players} players at ${latency} ms`).toEqual([]);
+        // Checksums were compared (fewer at 300 ms, where the session also waits more).
+        expect(result.agreedFrames, `${players} players at ${latency} ms`).toBeGreaterThan(10);
+      }
+    }
+  });
+
   it('rolls back at most maxRollback steps and waits beyond', async () => {
     const result = await simulateMatch({
       players: 2,
@@ -148,6 +169,69 @@ describe('rollback session', () => {
     }
     expect(compared).toBeGreaterThan(10);
     expect(instances[0]!.session.frame).toBeGreaterThan(850);
+  });
+
+  it('waits for every machine to load, then begins on the first step everywhere', () => {
+    const network = new SimulatedNetwork({ latency: 50 });
+    const matches = network.matches({ players: 3 });
+    const early = matches
+      .slice(0, 2)
+      .map((match) => counterInstance(match, { waitForPlayers: true }));
+    for (let f = 0; f < 200; f++) {
+      network.advance(tick);
+      for (const i of early) i.tick();
+    }
+    expect(early.map((i) => i.session.frame)).toEqual([0, 0]);
+    expect(early[0]!.session.waitingToBegin).toEqual([3]);
+    const all = [...early, counterInstance(matches[2]!, { waitForPlayers: true })];
+    for (let f = 0; f < 300; f++) {
+      network.advance(tick);
+      for (const i of all) i.tick();
+    }
+    const frames = all.map((i) => i.session.frame);
+    expect(Math.min(...frames)).toBeGreaterThan(250);
+    expect(Math.max(...frames) - Math.min(...frames)).toBeLessThan(12);
+    expect(all[0]!.session.waitingToBegin).toEqual([]);
+  });
+
+  it('begins without a machine that leaves while it loads', () => {
+    const network = new SimulatedNetwork({ latency: 50 });
+    const two = network
+      .matches({ players: 3 })
+      .slice(0, 2)
+      .map((match) => counterInstance(match, { waitForPlayers: true }));
+    for (let f = 0; f < 400; f++) {
+      network.advance(tick);
+      if (f === 100) network.disconnect(3);
+      for (const i of two) i.tick();
+    }
+    for (const i of two) expect(i.session.frame).toBeGreaterThan(200);
+  });
+
+  it('confirms the steps every machine agrees on, behind the predicted ones', () => {
+    const network = new SimulatedNetwork({ latency: 80 });
+    const all = network.matches({ players: 2 }).map((match) => counterInstance(match));
+    for (let f = 0; f < 300; f++) {
+      network.advance(tick);
+      for (const i of all) i.tick();
+    }
+    for (const { session } of all) {
+      expect(session.confirmedFrame).toBeLessThan(session.frame);
+      expect(session.confirmedFrame).toBeGreaterThan(session.frame - 12);
+    }
+  });
+
+  it('ignores messages of the previous match', () => {
+    const network = new SimulatedNetwork();
+    const [a, b] = network.matches({ players: 2 });
+    const old = counterInstance({ ...b!, id: 1 }, { waitForPlayers: true });
+    const fresh = counterInstance({ ...a!, id: 2 }, { waitForPlayers: true });
+    for (let f = 0; f < 60; f++) {
+      network.advance(tick);
+      old.tick();
+      fresh.tick();
+    }
+    expect(fresh.session.waitingToBegin).toEqual([2]);
   });
 
   it('refuses matches without players numbered 1 to N', () => {

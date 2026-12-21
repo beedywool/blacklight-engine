@@ -63,6 +63,7 @@ import { ModelView } from '@blacklight/three/ui';
 | `yaw`             | `0`                            | Starting turn, in degrees.                                         |
 | `view`            | perspective, fov 30            | Camera and lights ([options](./3d#layers-cameras-and-lights)).     |
 | `pixelsPerUnit`   | model fills 90 % of the height | Scale of the model.                                                |
+| `center`          | the bounds' center             | Point of the model, in model units, at the middle of the canvas.   |
 | `animations`      | none                           | Per-clip settings, as `static animations`.                         |
 
 It emits `ready` with its `ModelPreview` once the model is shown; the preview's `play()` and `object3d` control it from code. The model animates in real time: a pause menu that stops the game still shows it moving. The element is a `<canvas class="bl-model-view">`; CSS filters, `clip-path`, masks and transforms apply to it like to any element.
@@ -80,13 +81,48 @@ preview.play('wave');
 preview.destroy();
 ```
 
+### Objects built by code, and still pictures
+
+`object` replaces `model` with a Three.js object made by the game: a character assembled from parts, recolored or posed by hand. The preview shows it as it is, without cloning it, and leaves it to the game to dispose of. `center` with `pixelsPerUnit` frames a part of it, such as the head and shoulders.
+
+Live previews share a budget per game: `ModelPreview.liveBudget` previews redrawn per frame at most (those waiting longest first) and `ModelPreview.liveFps` frames per second each. Both are unlimited by default and 2 and 15 on platforms short of memory (`game.platform.lowMemory`, consoles); a preview waiting its turn keeps its picture and catches up on its animation when drawn.
+
+A list of portraits does not need live views: `ModelPreview.still` draws one frame into the canvas and frees the texture right away, so the GPU is read once per picture instead of every frame.
+
+```ts
+import { ModelPreview } from '@blacklight/three';
+
+const canvas = await ModelPreview.still(game, {
+  object: character, // posed by the game
+  width: 180,
+  height: 180,
+  yaw: 25, // turned towards the right of the picture
+  pixelsPerUnit: 120,
+  center: { x: 0, y: 1.6 }, // the head and shoulders
+});
+card.querySelector('img')!.src = canvas.toDataURL();
+```
+
+## Resolution scale (a graphics setting)
+
+`Model3D.resolutionScale` sets how sharp every model is, as a share of the screen's resolution. At `1`, the default, a model draws straight to the screen. Below `1`, each model draws into its own texture that much coarser, which a sprite stretches back to its size: at `0.5` a model fills a quarter of the pixels, which is what a weak GPU needs. Render-to-texture models multiply their own `resolution` by it. The change applies from the next frame, so a settings screen can set it while models are on screen.
+
+```ts
+import { Model3D } from '@blacklight/three';
+
+const SCALES = { low: 0.5, medium: 0.75, high: 1 };
+Model3D.resolutionScale = SCALES[settings.graphics];
+```
+
 ## How it works
 
-In a scene, the object holds a Pixi `RenderTexture` with a depth buffer; each frame, before Pixi draws the screen, the model is drawn into it through the [shared context](./3d#shared-webgl-context), and a Pixi sprite shows it. For a Vue screen there is no Pixi sprite to show it: after the model is drawn into the texture, its pixels are read back (`readPixels`) and copied into the canvas, once per frame.
+In a scene, the object holds a Pixi `RenderTexture` with a depth buffer; each frame, before Pixi draws the screen, the model is drawn into it through the [shared context](./3d#shared-webgl-context), and a Pixi sprite shows it. For a Vue screen there is no Pixi sprite to show it: after the model is drawn into the texture, its pixels are read back and copied into the canvas. The live views of a game share one readback a frame: their pictures are put side by side in one texture, their colors made straight on the GPU, and read into a pixel buffer without waiting; the next frame, once the GPU has finished, the pixels go to the canvases. A view therefore shows the model one frame late, and when the GPU falls behind, the views skip a frame rather than the game. Without WebGL 2, each view reads its picture at once, waiting for the GPU.
 
 ## Limits
 
-- The Vue view copies pixels from the GPU every frame, and the main thread waits for the GPU to finish drawing the view before it can read them. The cost grows with the size of the view: keep one or two views on screen, small, and destroy them when hidden (unmounting does it).
+- A still is a picture of one moment: it does not follow later changes of the object. Draw it again when what it shows changes.
+- The Vue views copy pixels from the GPU every frame: one read for all of them (a round trip to the GPU process in Firefox), then a copy into each canvas. The cost grows with their total size: keep them small, and destroy them when hidden (unmounting does it). Eight busts of 260 × 234 cost about 1.5 ms a frame in Firefox, less in Chrome.
 - A texture has a fixed size: parts of the model outside it are cut. Animations that reach far (a sword swing) need a larger `width` / `height` than the rest bounds.
 - Each render-to-texture model has its own texture: memory is `width × height × resolution² × 4` bytes, plus a depth buffer.
 - Pixel-art mode does not apply to the texture's content.
+- Below a resolution scale of `1`, a model drawn in a perspective layer is seen from the middle of its own texture, not from the middle of the screen: a model far from the middle shows a little less of its side than when drawn straight to the screen.

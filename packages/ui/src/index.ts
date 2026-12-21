@@ -5,6 +5,7 @@ import './styles-extra.css';
 export {
   ui,
   uiOf,
+  uiSurfaceOf,
   UiRuntime,
   UiStack,
   type ScreenEntry,

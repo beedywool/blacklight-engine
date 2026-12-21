@@ -256,8 +256,9 @@ export class Sprite extends GameObject {
 
   /** The current frame's rectangle around the anchor (flips included). */
   protected override autoHitbox(): Exclude<HitboxSpec, 'auto' | 'none' | 'pixel'> | undefined {
-    const frame = this.view.texture.orig;
-    if (frame.width <= 1 && frame.height <= 1) return undefined;
+    // A destroyed picture (its scene's assets unloaded) has no frame: no hitbox.
+    const frame = this.view.destroyed ? undefined : this.view.texture?.orig;
+    if (!frame || (frame.width <= 1 && frame.height <= 1)) return undefined;
     const sx = this.view.scale.x;
     const sy = this.view.scale.y;
     const left =

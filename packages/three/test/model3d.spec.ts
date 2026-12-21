@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Sprite as PixiSprite } from 'pixi.js';
-import { SkinnedMesh } from 'three';
+import { Mesh, MeshBasicMaterial, SkinnedMesh } from 'three';
 import { AssetStore, Scene } from '@blacklight/core';
 import { testScene } from './helpers';
-import { Model3D, type Layers3D, type LoadedModel } from '../src/index';
+import { Model3D, modelResources, type Layers3D, type LoadedModel } from '../src/index';
 import { parseModel } from '../src/loader';
 
 let robot: LoadedModel;
@@ -156,6 +156,22 @@ describe('Model3D', () => {
     expect(portrait.animation).toBe('walk');
   });
 
+  it('draws through a coarser texture below a resolution scale of 1, straight again at 1', () => {
+    const bot = sceneWith().spawn(Robot, { x: 50, y: 50 });
+    expect(bot.children[0]).not.toBeInstanceOf(PixiSprite);
+    Model3D.resolutionScale = 0.5;
+    try {
+      bot.interpolate(1, false);
+      expect(bot.children[0]).toBeInstanceOf(PixiSprite);
+      expect(sceneWith().spawn(Robot).children[0]).toBeInstanceOf(PixiSprite);
+    } finally {
+      Model3D.resolutionScale = 1;
+    }
+    bot.interpolate(1, false);
+    expect(bot.children[0]).not.toBeInstanceOf(PixiSprite);
+    expect(bot.children).toHaveLength(1);
+  });
+
   it('explains a missing model', () => {
     class Empty extends Model3D {}
     Empty.objectPath = 'objects/empty';
@@ -164,5 +180,23 @@ describe('Model3D', () => {
     );
     class Unspawned extends Model3D {}
     expect(() => new Unspawned().play('idle')).toThrow(/has no model to animate yet/);
+  });
+
+  it("frees the materials given to its copy when destroyed, never the loaded file's", () => {
+    const scene = sceneWith();
+    const robot3d = scene.spawn(Robot, { x: 0, y: 0 });
+    const loadedMaterials = [...modelResources(robot.scene).materials];
+    const freed: string[] = [];
+    for (const material of loadedMaterials)
+      material.addEventListener('dispose', () => freed.push('loaded'));
+    robot3d.object3d.traverse((node) => {
+      if (!(node instanceof Mesh)) return;
+      const own = new MeshBasicMaterial();
+      own.addEventListener('dispose', () => freed.push('own'));
+      node.material = own;
+    });
+    robot3d.destroy();
+    expect(freed.length).toBeGreaterThan(0);
+    expect(freed.every((who) => who === 'own')).toBe(true);
   });
 });

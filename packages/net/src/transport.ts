@@ -27,6 +27,8 @@ export interface Transport {
  * ```
  */
 export interface OnlineMatch {
+  /** Number of the match in its room ({@link StartInfo.match}): the same on every machine, new at each start. */
+  id: number;
   /** Shared random seed: every member seeds the simulation with it. */
   seed: string;
   /** Player slots, numbered from 1. */

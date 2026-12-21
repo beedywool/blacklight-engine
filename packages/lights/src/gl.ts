@@ -268,7 +268,9 @@ export class LightRenderer {
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, map.columns, map.rows);
     gl.colorMask(true, true, true, true);
-    gl.clearColor(view.ambient[0], view.ambient[1], view.ambient[2], 0);
+    // The map holds light divided by `overbright`; the layers' filter multiplies it back.
+    const over = options.overbright;
+    gl.clearColor(view.ambient[0] / over, view.ambient[1] / over, view.ambient[2] / over, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.clearColor(0, 0, 0, 0);
     gl.enable(gl.BLEND);
@@ -331,7 +333,7 @@ export class LightRenderer {
       gl.uniform2f(uniforms.uOffset!, ...offset);
       gl.uniform4f(uniforms.uPixel!, ...here);
       const [red, green, blue] = active.color;
-      const { strength } = active;
+      const strength = active.strength / over;
       gl.uniform3f(uniforms.uColor!, red * strength, green * strength, blue * strength);
       gl.uniform3f(
         uniforms.uShape!,

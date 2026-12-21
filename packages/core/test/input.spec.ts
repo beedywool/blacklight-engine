@@ -213,3 +213,65 @@ describe('UI input', () => {
     expect(input.pressed('confirm')).toBe(true);
   });
 });
+
+describe('remote pads', () => {
+  it('reads a remote pad next to the browser pads, with its own index', () => {
+    const input = new InputManager({}, undefined, () => [pad(0)]);
+    const phone = input.remotePads.connect({ name: 'Phone 1' });
+    expect(phone.index).toBe(64);
+    input.update();
+    expect(input.gamepads.map((p) => p.index)).toEqual([0, 64]);
+    expect(input.gamepads[1]!.id).toBe('Phone 1');
+    phone.set({ axes: [1, 0] });
+    input.update();
+    expect(input.axis('left', 'right')).toBeGreaterThan(0.9);
+  });
+
+  it('joins a player and reads only its pad', () => {
+    const input = new InputManager({}, undefined, () => []);
+    const phone = input.remotePads.connect({ name: 'Phone' });
+    input.assignPad(2, phone.index);
+    phone.set({ buttons: { 0: 1 } });
+    input.update();
+    expect(input.player(2).pressed('confirm')).toBe(true);
+    phone.set({ buttons: { 0: 0 } });
+    input.update();
+    expect(input.player(2).held('confirm')).toBe(false);
+  });
+
+  it('keeps a tap shorter than a step as one press', () => {
+    const input = new InputManager({}, undefined, () => []);
+    const phone = input.remotePads.connect({ name: 'Phone' });
+    input.update();
+    phone.set({ buttons: { 0: 1 } });
+    phone.set({ buttons: { 0: 0 } });
+    input.update();
+    expect(input.gamepads[0]!.buttons[0]).toBe(1);
+    input.update();
+    expect(input.gamepads[0]!.buttons[0]).toBe(0);
+  });
+
+  it('clamps values, forwards rumble and reports disconnection', () => {
+    const rumbles: number[][] = [];
+    const disconnected: number[] = [];
+    const input = new InputManager({}, undefined, () => []);
+    input.events.on('gamepaddisconnected', ({ index }) => disconnected.push(index));
+    const phone = input.remotePads.connect({
+      name: 'Phone',
+      onRumble: (strong, weak, ms) => rumbles.push([strong, weak, ms]),
+    });
+    phone.set({ axes: [5, -5], buttons: { 1: 3, 99: 1 } });
+    expect(phone.axes).toEqual([1, -1, 0, 0]);
+    expect(phone.buttons[1]).toBe(1);
+    input.assignPad(2, phone.index);
+    input.update();
+    input.player(2).rumble(2, 0.5, 120);
+    expect(rumbles).toEqual([[1, 0.5, 120]]);
+    const second = input.remotePads.connect({ name: 'Phone 2' });
+    expect(second.index).toBe(65);
+    phone.disconnect();
+    input.update();
+    expect(disconnected).toEqual([64]);
+    expect(input.remotePads.connect({ name: 'Phone 3' }).index).toBe(64);
+  });
+});

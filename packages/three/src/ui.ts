@@ -34,6 +34,13 @@ export interface ModelViewProps {
   view?: View3DOptions;
   /** Scale of the model: pixels per model unit. Fits the model in the canvas when absent. */
   pixelsPerUnit?: number;
+  /** Point of the model, in model units, at the middle of the canvas. @defaultValue its bounds' center */
+  center?: {
+    /** Units to the right of the model's origin. */
+    x: number;
+    /** Units above the model's origin. */
+    y: number;
+  };
   /** Per-animation settings (speed, loop), as in `static animations` of a `Model3D`. */
   animations?: Record<string, ModelAnimationSettings>;
 }
@@ -59,6 +66,7 @@ const component = defineComponent({
     yaw: { type: Number, default: 0 },
     view: { type: Object as PropType<View3DOptions>, default: undefined },
     pixelsPerUnit: { type: Number, default: undefined },
+    center: { type: Object as PropType<{ x: number; y: number }>, default: undefined },
     animations: {
       type: Object as PropType<Record<string, ModelAnimationSettings>>,
       default: undefined,
@@ -84,6 +92,7 @@ const component = defineComponent({
         yaw: props.yaw,
         view: props.view,
         pixelsPerUnit: props.pixelsPerUnit,
+        center: props.center,
         animations: props.animations,
         canvas: canvas.value,
       });
@@ -95,7 +104,10 @@ const component = defineComponent({
     };
 
     onMounted(create);
-    watch(() => [props.model, props.width, props.height, props.view, props.pixelsPerUnit], create);
+    watch(
+      () => [props.model, props.width, props.height, props.view, props.pixelsPerUnit, props.center],
+      create,
+    );
     watch(
       () => props.animation,
       (name) => {

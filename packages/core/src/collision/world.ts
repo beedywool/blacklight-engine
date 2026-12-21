@@ -132,6 +132,18 @@ export class CollisionWorld {
   private readonly outside = new Map<GameObject, Side>();
   /** Static solids that are not game objects (tilemap layers add themselves). */
   readonly providers = new Set<SolidProvider>();
+  /**
+   * Skips detection in steps where no object {@link GameObject.usesContacts | uses contacts} and
+   * the scene is not synced (rollback saves contacts). Contacts asked for after skipped steps
+   * (`contactsOf`, `object.contacts`) are detected then, at the objects' current places, and
+   * detection runs every step from then on; `capture()` keeps none. Set it to `false` to always
+   * detect.
+   */
+  skipUnused = true;
+  /** The last steps were skipped: `contacts` is out of date. */
+  private stale = false;
+  /** Contacts were asked for: detection no longer skips. */
+  private queried = false;
 
   constructor(private readonly objects: () => Iterable<GameObject>) {}
 
@@ -167,37 +179,19 @@ export class CollisionWorld {
   /**
    * Detects overlaps, then calls `onCollide` for new contacts, `onCollideEnd` for ended ones and
    * `onLeave` for objects that went fully outside `bounds`.
+   *
+   * @param synced - The scene is simulated by several machines: never skip (see {@link skipUnused}).
    */
-  step(bounds: Rect): void {
-    const { hash, bodies, shapes, areas, freeMaps } = this;
-    hash.clear();
-    bodies.length = shapes.length = areas.length = 0;
-    for (const object of this.objects()) {
-      if (!object.alive) continue;
-      const shape = object.worldShape();
-      if (!shape) continue;
-      const area = shapeBounds(shape);
-      bodies.push(object);
-      shapes.push(shape);
-      areas.push(area);
-      hash.insert(object, area);
+  step(bounds: Rect, synced = false): void {
+    if (this.skipUnused && !synced && !this.queried && !this.needed()) {
+      // An object that reacts later sees the contacts it is in as new ones.
+      if (!this.stale) this.swap(this.spare);
+      this.stale = true;
+      return;
     }
-
-    const current = this.spare;
-    const add = (a: GameObject, b: GameObject, p: Penetration) => {
-      let map = current.get(a);
-      if (!map) current.set(a, (map = freeMaps.pop() ?? new Map()));
-      map.set(b, p);
-    };
-    hash.pairs((a, b, i, j) => {
-      if (apart(areas[i]!, areas[j]!, ROUNDING)) return;
-      if (!this.interacts(a, b) || a.isAncestorOf(b) || b.isAncestorOf(a)) return;
-      const p = collide(shapes[i]!, shapes[j]!);
-      if (!p) return;
-      add(a, b, p);
-      add(b, a, { nx: -p.nx, ny: -p.ny, depth: p.depth });
-    });
-
+    this.stale = false;
+    const current = this.detect();
+    const { hash, bodies, shapes, areas } = this;
     const began: [GameObject, GameObject, Penetration][] = [];
     const ended: [GameObject, GameObject][] = [];
     for (const [a, map] of current) {
@@ -208,13 +202,7 @@ export class CollisionWorld {
       const now = current.get(a);
       for (const b of map.keys()) if (!now?.has(b)) ended.push([a, b]);
     }
-    for (const map of this.contacts.values()) {
-      map.clear();
-      freeMaps.push(map);
-    }
-    this.contacts.clear();
-    this.spare = this.contacts;
-    this.contacts = current;
+    this.swap(current);
 
     // Once the game's code has run, an object may be somewhere else than at the start of the step.
     let moved = began.length > 0 || ended.length > 0;
@@ -258,8 +246,73 @@ export class CollisionWorld {
     bodies.length = shapes.length = areas.length = 0;
   }
 
+  /** `true` when an object reacts to this step's detection. */
+  private needed(): boolean {
+    for (const object of this.objects()) if (object.alive && object.usesContacts) return true;
+    return false;
+  }
+
+  /**
+   * Finds the overlaps at the objects' current places into the spare map, which it returns;
+   * `bodies`, `shapes` and `areas` hold the objects with a shape until the caller clears them.
+   */
+  private detect(): Contacts {
+    const { hash, bodies, shapes, areas, freeMaps } = this;
+    hash.clear();
+    bodies.length = shapes.length = areas.length = 0;
+    for (const object of this.objects()) {
+      if (!object.alive) continue;
+      const shape = object.worldShape();
+      if (!shape) continue;
+      const area = shapeBounds(shape);
+      bodies.push(object);
+      shapes.push(shape);
+      areas.push(area);
+      hash.insert(object, area);
+    }
+
+    const current = this.spare;
+    const add = (a: GameObject, b: GameObject, p: Penetration) => {
+      let map = current.get(a);
+      if (!map) current.set(a, (map = freeMaps.pop() ?? new Map()));
+      map.set(b, p);
+    };
+    hash.pairs((a, b, i, j) => {
+      if (apart(areas[i]!, areas[j]!, ROUNDING)) return;
+      if (!this.interacts(a, b) || a.isAncestorOf(b) || b.isAncestorOf(a)) return;
+      const p = collide(shapes[i]!, shapes[j]!);
+      if (!p) return;
+      add(a, b, p);
+      add(b, a, { nx: -p.nx, ny: -p.ny, depth: p.depth });
+    });
+
+    return current;
+  }
+
+  /** Makes `current` the contacts, recycling the old ones. */
+  private swap(current: Contacts): void {
+    for (const map of this.contacts.values()) {
+      map.clear();
+      this.freeMaps.push(map);
+    }
+    this.contacts.clear();
+    this.spare = this.contacts;
+    this.contacts = current;
+  }
+
+  /** After skipped steps: detects the contacts now, without events, and stops skipping (the game reads them). */
+  private refresh(): void {
+    if (!this.stale) return;
+    this.queried = true;
+    this.stale = false;
+    this.swap(this.detect());
+    this.hash.clear();
+    this.bodies.length = this.shapes.length = this.areas.length = 0;
+  }
+
   /** Objects currently overlapping `object`, as of the last step; copy the map to keep it longer. */
   contactsOf(object: GameObject): ReadonlyMap<GameObject, Penetration> {
+    this.refresh();
     return this.contacts.get(object) ?? NO_CONTACTS;
   }
 
@@ -268,6 +321,8 @@ export class CollisionWorld {
    * step would not report `onCollide` for a contact that began in a step that was undone.
    */
   capture(): CollisionState {
+    // After skipped steps there are none to keep (nothing reacts to them): detecting here would
+    // read the objects' pictures, which a snapshot taken while a scene ends may have freed already.
     const contacts: [number, number, Penetration][] = [];
     for (const [a, map] of this.contacts)
       for (const [b, p] of map) contacts.push([a.id, b.id, { ...p }]);
@@ -276,6 +331,7 @@ export class CollisionWorld {
 
   /** Returns to a state from {@link capture}; `lookup` finds objects by id. */
   restore(state: CollisionState, lookup: (id: number) => GameObject | undefined): void {
+    this.stale = false;
     this.contacts.clear();
     this.outside.clear();
     for (const [aId, bId, p] of state.contacts) {

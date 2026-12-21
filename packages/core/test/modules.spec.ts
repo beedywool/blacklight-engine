@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { Game } from '../src/game';
+import { PlatformUnavailableError } from '../src/platform';
 import {
   DropItem,
   ModuleHost,
@@ -218,6 +219,30 @@ describe('ModuleHost', () => {
         reason: 'its dependency "tray" is not available on web',
       },
     ]);
+  });
+
+  it('leaves out a module whose platform feature is missing, and its dependents', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const keys = defineModule({
+      name: 'keys',
+      version: '1.0.0',
+      setup() {
+        throw new PlatformUnavailableError('"secure-storage.get" is not available here.');
+      },
+    });
+    const login = defineModule({
+      name: 'login',
+      version: '1.0.0',
+      dependencies: ['keys'],
+      setup: () => ({}),
+    });
+    const host = new ModuleHost(fakeGame());
+    await host.install({ definitions: [keys, login] });
+    expect(host.report).toMatchObject([
+      { name: 'keys', state: 'unavailable', reason: '"secure-storage.get" is not available here.' },
+      { name: 'login', state: 'unavailable' },
+    ]);
+    warn.mockRestore();
   });
 
   it('names the module whose setup failed', async () => {

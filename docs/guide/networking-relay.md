@@ -53,15 +53,18 @@ console.log(relay.urls); // ['ws://192.168.1.20:5360', …] LAN addresses first
 await relay.close();
 ```
 
-| `startRelay` option | Default     | Meaning                                                        |
-| ------------------- | ----------- | -------------------------------------------------------------- |
-| `port`              | `5360`      | `0` picks a free port (tests).                                 |
-| `host`              | `'0.0.0.0'` | Interface.                                                     |
-| `keepalive`         | `20000`     | Ms between pings; a connection silent for two pings is closed. |
-| `maxRooms`          | `1000`      | Rooms open at once.                                            |
-| `maxPeers`          | `5000`      | Connections at once.                                           |
-| `spectatorLimit`    | `32`        | Most spectator places a room may ask for.                      |
-| `log`               | none        | Receives one line per room created, started and closed.        |
+| `startRelay` option | Default     | Meaning                                                                                                  |
+| ------------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| `port`              | `5360`      | `0` picks a free port (tests).                                                                           |
+| `host`              | `'0.0.0.0'` | Interface.                                                                                               |
+| `keepalive`         | `20000`     | Ms between pings; a connection silent for two pings is closed.                                           |
+| `maxRooms`          | `1000`      | Rooms open at once.                                                                                      |
+| `maxPeers`          | `5000`      | Connections at once.                                                                                     |
+| `spectatorLimit`    | `32`        | Most spectator places a room may ask for.                                                                |
+| `minMembersToStart` | `1`         | Machines with players a room needs before its host may start (`too-few-members` otherwise).              |
+| `resumeMs`          | `10000`     | Ms a member whose connection dropped keeps its place (room, member id, match) to come back.              |
+| `loadMs`            | `0`         | Ms a machine has to send its first match message after a start before it leaves the room; `0`: no limit. |
+| `log`               | none        | Receives one line per room created, started and closed.                                                  |
 
 ## LAN hosting from the desktop app
 
@@ -74,6 +77,22 @@ await relay.close();
 | `relay.status` | none                | `{ running, port?, rooms, peers }`.                                                          |
 
 Arguments come from the renderer and are validated before use. The OS firewall may ask the player to allow incoming connections the first time.
+
+## Dropped connections and comebacks
+
+`RelayClient` comes back by itself when its connection drops while it is in a room: it emits `reconnecting`,
+tries again after 0.25 s, 0.5 s, 1 s, 2 s… for `reconnectMs` (10 s by default, its `connect` option), and
+introduces itself with the secret `token` the relay gave it in `welcome`. The relay kept the member's place for
+`resumeMs` meanwhile (the others see the member `away` in the room), so it gets the same member id, the room, and
+the running match back: `reconnected`, then `room` and `start` again. A start it already had (same
+`StartInfo.match` number) is not handed out a second time, so the game does not restart; the rollback session
+resends the inputs the others did not acknowledge, and the match goes on.
+
+Too late (or the relay restarted): a connection that comes back as someone new is out of the room (`leftRoom`);
+no connection at all within `reconnectMs` ends with `close`. `close()` on purpose leaves the room at once.
+
+Each start reaches a waiting `match()` once: give it an `AbortSignal` (`match({ signal })`) from the screen
+that waits, so a screen that closed does not start the next match too.
 
 ## Protocol
 

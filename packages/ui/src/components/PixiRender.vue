@@ -92,7 +92,7 @@ function place() {
   const element = host.value;
   if (!element || !sprite || state.value !== 'rendered') return;
   const rect = element.getBoundingClientRect();
-  const mount = game.mount.getBoundingClientRect();
+  const mount = (game.host.element ?? document.documentElement).getBoundingClientRect();
   const visible = element.checkVisibility?.({ visibilityProperty: true } as never) ?? true;
   sprite.visible = visible && rect.width > 0;
   sprite.position.set(rect.left - mount.left, rect.top - mount.top);

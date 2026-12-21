@@ -399,9 +399,19 @@ export class AssetStore {
         await this.loadBitmapFont(path, url);
         return;
       case 'font': {
-        const face = new FontFace(assetKey(path), `url(${url})`);
-        await face.load();
-        document.fonts.add(face);
+        let face: FontFace;
+        try {
+          face = new FontFace(assetKey(path), `url(${url})`);
+        } catch {
+          // Runtimes without CSS `url()` sources (nx.js) take the font's bytes.
+          face = new FontFace(assetKey(path), await (await fetch(url)).arrayBuffer());
+        }
+        // A face made from bytes may be loaded already (nx.js has no `load()` for them).
+        if (face.status !== 'loaded') await face.load();
+        // A page's font set, or the runtime's own where there is no page (nx.js: `fonts`).
+        (globalThis.document?.fonts ?? (globalThis as unknown as { fonts: FontFaceSet }).fonts).add(
+          face,
+        );
         return;
       }
       default: {

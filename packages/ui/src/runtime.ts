@@ -223,6 +223,11 @@ export class UiRuntime implements UiHost {
   readonly entries: ScreenEntry[] = shallowReactive([]);
   /** Root element of the layer, placed over the canvas in the game's mount. */
   readonly element: HTMLElement;
+  /**
+   * Element the layer is added to: the host's page element, or on hosts without a page (a console
+   * runtime) the surface the document offers (see {@link uiSurfaceOf}).
+   */
+  readonly mount: HTMLElement;
   /** Focus and spatial navigation of the screens (`current`, `focus`, `move`, `confirm`). */
   readonly focus: FocusManager;
   /** Player-adjustable UI scale (0.75–1.5), saved in settings. */
@@ -340,8 +345,9 @@ export class UiRuntime implements UiHost {
       overflow: 'hidden',
       pointerEvents: 'none',
     });
-    if (getComputedStyle(game.mount).position === 'static') game.mount.style.position = 'relative';
-    game.mount.append(this.element);
+    this.mount = pageElement(game) ?? uiSurfaceOf(game);
+    if (getComputedStyle(this.mount).position === 'static') this.mount.style.position = 'relative';
+    this.mount.append(this.element);
     // Clicks and taps on screens never reach the canvas: report the device for prompts.
     this.element.addEventListener(
       'pointerdown',
@@ -363,7 +369,8 @@ export class UiRuntime implements UiHost {
     this.fx = new FxLayer(game, this.element);
     this.registerSceneTransitions();
     bindColorFilter(
-      (game as Partial<Game>).colorFilter ?? new ColorFilterControl(game.mount, game.settings),
+      (game as Partial<Game>).colorFilter ??
+        new ColorFilterControl(pageElement(game), game.settings),
     );
 
     this.app = createApp(UiRoot, { runtime: this });
@@ -573,8 +580,11 @@ export class UiRuntime implements UiHost {
   }
 
   private layout(viewport: Viewport): void {
-    const canvas = this.game.app.canvas.getBoundingClientRect();
-    const mount = this.game.mount.getBoundingClientRect();
+    const mount = this.mount.getBoundingClientRect();
+    // Without a page element the surface is the canvas: same place, same size.
+    const canvas = pageElement(this.game)
+      ? this.game.app.canvas.getBoundingClientRect()
+      : { left: mount.left, top: mount.top, width: mount.width, height: mount.height };
     const left = canvas.left - mount.left;
     const top = canvas.top - mount.top;
     // Screens bleed past the design area (skewed bands, `inset: -20%`): the game's canvas is where
@@ -684,6 +694,36 @@ export class UiRuntime implements UiHost {
     this.app.unmount();
     this.element.remove();
   }
+}
+
+/**
+ * The game's page element, if it has one. Games made by hand (tests, tools) may give `mount` alone.
+ */
+function pageElement(game: Game): HTMLElement | undefined {
+  if (game.host) return game.host.element ?? undefined;
+  return (game as { mount?: HTMLElement }).mount;
+}
+
+/**
+ * The element a UI layer mounts into on a host without a page element: a DOM implementation for
+ * such runtimes (like `@blacklight/ui-canvas`) offers one through `document.createUiSurface(game)`.
+ *
+ * @throws When the document offers no surface.
+ *
+ * @example
+ * ```ts
+ * const mount = game.host.element ?? uiSurfaceOf(game);
+ * ```
+ */
+export function uiSurfaceOf(game: Game): HTMLElement {
+  const doc = (typeof document === 'undefined' ? undefined : document) as
+    (Document & { createUiSurface?: (game: Game) => HTMLElement }) | undefined;
+  if (!doc?.createUiSurface) {
+    throw new Error(
+      'This host has no page element and no document offers a UI surface. On a platform without a page, import "@blacklight/ui-canvas/globals" before anything that imports Vue.',
+    );
+  }
+  return doc.createUiSurface(game);
 }
 
 /**

@@ -56,6 +56,26 @@ export class EventBus<Events extends object = EventMap> {
     for (const listener of [...set]) (listener as Listener<unknown>)(payload[0]);
   }
 
+  /**
+   * Like {@link emit}, but a listener that throws does not stop the others: its error goes to
+   * `onError` and the next listener runs. For events the game loop sends every frame.
+   */
+  emitSafely<K extends keyof Events>(
+    name: K,
+    payload: Events[K],
+    onError: (error: unknown) => void,
+  ): void {
+    const set = this.listeners.get(name);
+    if (!set) return;
+    for (const listener of [...set]) {
+      try {
+        (listener as Listener<unknown>)(payload);
+      } catch (error) {
+        onError(error);
+      }
+    }
+  }
+
   /** Number of listeners for `name`, or for every event. */
   count(name?: keyof Events): number {
     if (name !== undefined) return this.listeners.get(name)?.size ?? 0;

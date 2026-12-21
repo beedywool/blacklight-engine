@@ -333,6 +333,29 @@ function isInside(node: PixiContainer, root: PixiContainer): boolean {
 }
 
 /**
+ * What a cached layer's picture is drawn from: the count of its objects and, for each, its place,
+ * turn, scale, opacity, visibility, child count and picture (texture or text). Equal keys, equal
+ * pictures.
+ */
+function layerKey(layer: PixiContainer): string {
+  let key = `${layer.children.length}`;
+  for (const child of layer.children) {
+    // `_position` is Pixi's drawn point: a game object's `x` is its logical place, which stays
+    // put while the display slides toward it between two steps.
+    const c = child as PixiContainer & {
+      _position: { x: number; y: number };
+      texture?: { uid: number };
+      text?: unknown;
+    };
+    const { x, y } = c._position;
+    key += `|${c.uid}:${x},${y},${c.rotation},${c.scale.x},${c.scale.y},${c.alpha},${c.visible ? 1 : 0},${c.children.length}`;
+    if (c.texture) key += `,t${c.texture.uid}`;
+    if (c.text !== undefined) key += `,${String(c.text)}`;
+  }
+  return key;
+}
+
+/**
  * Base class of every scene. A scene lives in `scenes/<name>/<name>.scene.ts` and is the default
  * export of that file; `P` types the parameters passed by `goto(name, params)`.
  *
@@ -357,6 +380,21 @@ export abstract class Scene<P = void> {
   static assets: string[] | undefined;
   /** Draw layers of the world, back to front. `'hud'` is always available and ignores cameras. */
   static layers: string[] = ['main'];
+  /**
+   * Layers whose picture is kept in a texture and drawn again only when it changes: backgrounds,
+   * decor, boards that stay still while the game moves above them. A cached layer is redrawn when
+   * an object is added to it or leaves it, when one of its objects moves, turns, scales, fades,
+   * shows, hides or changes picture or text, when the text resolution changes (window, zoom), and
+   * when {@link Scene.refreshLayer} asks. A change deeper inside an object (a child of its own, a
+   * redrawn graphic) needs `refreshLayer`. Empty by default: no layer is cached.
+   *
+   * @example
+   * ```ts
+   * static layers = ['board', 'main'];
+   * static cachedLayers = ['board'];
+   * ```
+   */
+  static cachedLayers: string[] = [];
   /**
    * Layers that draw their objects by depth instead of spawn order, so a character walks behind a
    * tree and in front of it: `{ actors: 'y' }`. See {@link LayerSort}.
@@ -954,6 +992,15 @@ export abstract class Scene<P = void> {
       this.layerMap.set(layer, container);
       this.world.addChild(container);
     }
+    for (const name of (this.constructor as typeof Scene).cachedLayers) {
+      const container = this.layerMap.get(name);
+      if (!container) {
+        throw new Error(
+          `\`static cachedLayers\` of this scene caches the layer "${name}", which \`static layers\` does not declare.${didYouMean(name, layers)}`,
+        );
+      }
+      this.cached.set(container, { key: '', resolution: 0 });
+    }
     this.view.addChild(this.world);
     this.stage.addChild(this.view, this.hud);
     this.cameras.push(this.makeCamera());
@@ -997,7 +1044,7 @@ export abstract class Scene<P = void> {
   /** @internal One fixed step. */
   step(dt: number): void {
     this.steps++;
-    this.cameraPrev = this.cameras.map((c) => ({ x: c.x, y: c.y }));
+    this.keepCameraPositions();
     for (const object of this.objectList) {
       object.prevX = object.x;
       object.prevY = object.y;
@@ -1005,18 +1052,40 @@ export abstract class Scene<P = void> {
     }
     this.timers.advance(dt * 1000);
     this.update();
-    for (const object of [...this.objectList]) if (object.alive) object.step(dt);
+    // The objects of the step's start: those spawned during it wait for the next. One array is
+    // reused (a rollback runs several steps a frame); a nested step of this scene cannot happen.
+    const list = this.stepList;
+    for (const object of this.objectList) list.push(object);
+    try {
+      for (const object of list) if (object.alive) object.step(dt);
+    } finally {
+      list.length = 0;
+    }
     for (const hook of this.afterObjects) hook(dt);
-    this.collisions.step(this.bounds);
+    this.collisions.step(this.bounds, this.synced);
     this.tweens.step(dt * 1000);
     for (const camera of this.cameras) camera.step(dt * 1000);
     this.game.audio.updateListener({ x: this.camera.x, y: this.camera.y });
     for (const scene of [...this.hosted]) scene.step(dt);
   }
 
+  private readonly stepList: GameObject[] = [];
+
+  /** Camera positions at the start of the step, for interpolation; the points are reused. */
+  private keepCameraPositions(): void {
+    const prev = this.cameraPrev;
+    prev.length = this.cameras.length;
+    for (let i = 0; i < this.cameras.length; i++) {
+      const camera = this.cameras[i]!;
+      const point = (prev[i] ??= { x: 0, y: 0 });
+      point.x = camera.x;
+      point.y = camera.y;
+    }
+  }
+
   /** @internal Shows the scene where it is, without sliding from the step before: it stands still. */
   settle(): void {
-    this.cameraPrev = this.cameras.map((c) => ({ x: c.x, y: c.y }));
+    this.keepCameraPositions();
     for (const object of this.objectList) {
       object.prevX = object.x;
       object.prevY = object.y;
@@ -1045,6 +1114,41 @@ export abstract class Scene<P = void> {
 
   private sortLayers(): void {
     for (const layer of this.layerMap.values()) if (layer instanceof DepthLayer) layer.refresh();
+    if (this.cached.size > 0) this.updateCachedLayers();
+  }
+
+  /** Cached layers (`static cachedLayers`) and what their texture was last drawn from. */
+  private readonly cached = new Map<PixiContainer, { key: string; resolution: number }>();
+
+  /**
+   * Draws a cached layer's texture again at the next frame (see `static cachedLayers`), after a
+   * change inside one of its objects that the scene cannot see. Does nothing for other layers.
+   *
+   * @example
+   * ```ts
+   * this.boardTitle.text = 'Round 2';
+   * this.refreshLayer('board');
+   * ```
+   */
+  refreshLayer(name: string): void {
+    const state = this.cached.get(this.layer(name));
+    if (state) state.key = '';
+  }
+
+  /** Redraws the textures of cached layers whose content changed since they were drawn. */
+  private updateCachedLayers(): void {
+    const resolution = this.textResolution * (this.game.app?.renderer?.resolution ?? 1);
+    for (const [layer, state] of this.cached) {
+      const key = layerKey(layer);
+      if (key === state.key && resolution === state.resolution) continue;
+      if (resolution !== state.resolution || !layer.isCachedAsTexture) {
+        layer.cacheAsTexture({ resolution, antialias: true });
+      } else {
+        layer.updateCacheTexture();
+      }
+      state.key = key;
+      state.resolution = resolution;
+    }
   }
 
   /** Draws the parts of the maps that are about to show; all of them without views. */

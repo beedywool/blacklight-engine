@@ -1,5 +1,5 @@
-import { GameObject } from './objects/game-object';
-import { matching, TagSet } from './tags';
+import type { GameObject } from './objects/game-object';
+import { matching } from './tags';
 
 type What = string | (abstract new (...args: never[]) => GameObject);
 
@@ -26,8 +26,7 @@ export class ObjectIndex {
   add(object: GameObject): void {
     if (this.ids.has(object.id)) this.shared = true;
     else this.ids.set(object.id, object);
-    if (object.is !== GameObject.prototype.is || !(object.tags instanceof TagSet))
-      this.custom = true;
+    if (!object.matchCacheable) this.custom = true;
     for (const [what, found] of this.answers) if (object.is(what as string)) found.push(object);
   }
 
