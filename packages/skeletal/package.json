@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/skeletal",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Characters animated with bones for Blacklight Engine.",
   "license": "MIT",
   "type": "module",

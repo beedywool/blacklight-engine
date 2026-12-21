@@ -3,6 +3,12 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.11.0 (2026-12-21)
+
+### core, net, relay, three, lights, ui, modules, docs
+
+- rollback confirmed frame and start barrier, relay rooms with resume and host migration, 3D memory freeing, CPU skinning, shared preview readback, game hosts and remote pads, scene warm-up, cached layers, faster collisions, sign-in popup on the web (f74bdd1)
+
 ## 1.10.0 (2026-12-17)
 
 ### ai, action, sequencer, skeletal, procgen, core, net, vscode, native, docs

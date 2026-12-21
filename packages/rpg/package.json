@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/rpg",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "RPG kit for Blacklight Engine: map events, items, party, quests and turn-based battles.",
   "license": "MIT",
   "type": "module",
