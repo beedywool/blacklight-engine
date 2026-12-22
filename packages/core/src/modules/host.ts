@@ -110,6 +110,10 @@ function order(definitions: AnyModuleDefinition[]): AnyModuleDefinition[] {
       }
       visit(target, [...chain, definition.name]);
     }
+    for (const name of definition.after ?? []) {
+      const target = byName.get(name);
+      if (target) visit(target, [...chain, definition.name]);
+    }
     state.set(definition.name, 'done');
     sorted.push(definition);
   };

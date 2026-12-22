@@ -111,6 +111,12 @@ const b64 = {
   },
 };
 
+/** What cloud-save reads from the accounts-oidc module, without depending on it. */
+interface SessionSource {
+  serverToken(): Promise<string | undefined>;
+  on(event: 'server', listener: () => void): Unsubscribe;
+}
+
 /** Where copies live: the reference server or Steam Cloud. */
 interface Store {
   list(): Promise<Remote[]>;
@@ -203,7 +209,8 @@ export interface CloudSave {
   readonly pending: number;
   /**
    * Syncs every slot: uploads local changes, downloads remote ones, resolves slots changed on
-   * both sides with the `conflict` policy.
+   * both sides with the `conflict` policy. Does nothing while the player is signed out of
+   * accounts-oidc; signing in syncs on its own.
    */
   sync(): Promise<void>;
   /** Queues an upload of a slot (done automatically after each save with `autoUpload`). */
@@ -243,6 +250,33 @@ function createCloudSave(context: ModuleContext<CloudSaveConfig>) {
         );
   let synced: Record<string, Synced> = {};
   let resolver: ((conflict: SaveConflict) => Resolution | Promise<Resolution>) | undefined;
+  /** Slot the queue is uploading right now: its item may carry bytes older than the last save. */
+  let sending: string | undefined;
+  let watching = false;
+
+  // When accounts-oidc holds the session for this server, a signed-out player has nothing to send:
+  // asking the server anyway only collects a 401 per save. `after` sets accounts-oidc up first.
+  const usesAccountSession =
+    config.backend === 'server' &&
+    accounts !== undefined &&
+    (config.server === undefined || accounts.server?.replace(/\/+$/, '') === server);
+  const session = (): SessionSource | undefined => {
+    if (!usesAccountSession) return undefined;
+    const found = (context.modules as Record<string, unknown>)['accounts-oidc'] as
+      SessionSource | undefined;
+    if (found && !watching) {
+      watching = true;
+      // Signing in (or playing as guest) releases what waited for a session.
+      context.onDispose(found.on('server', () => onSession()));
+    }
+    return found;
+  };
+  /** `false` only when the accounts module is there and has no server session. */
+  const signedIn = async (): Promise<boolean> => {
+    const source = session();
+    return !source || (await source.serverToken()) !== undefined;
+  };
+  let onSession = (): void => undefined;
 
   const saves = (): ModuleSaves => {
     const found = context.saves;
@@ -327,18 +361,34 @@ function createCloudSave(context: ModuleContext<CloudSaveConfig>) {
   const queue = context.network.queue<{ slot: string }>(
     'uploads',
     async ({ slot }) => {
+      // Kept without a request; the `server` event of accounts-oidc flushes it after sign-in.
+      if (!(await signedIn())) throw new Error('cloud-save: waiting for the player to sign in');
+      sending = slot;
       try {
         // Upload what the slot holds now: several saves while offline send one copy.
         const copy = await localCopy(slot);
         if (copy) await push(copy);
       } catch (error) {
-        if (error instanceof HttpError && error.status === 401) throw error; // waits for a session
+        if (error instanceof HttpError && error.status === 401) throw error; // session expired
         if (error instanceof HttpError && error.status === 413) throw new DropItem(error.message);
         throw error;
+      } finally {
+        sending = undefined;
       }
     },
     { retryDelay: 2000 },
   );
+
+  /**
+   * Queues a slot after the game saved it. An item already waiting covers the new save (it reads
+   * the slot when it is sent), so nothing is pushed and the retry backoff stays in force: a game
+   * saving every second must not turn into a request every second. Only an item being sent right
+   * now may hold older bytes, and then one more item is queued behind it.
+   */
+  const queueUpload = async (slot: string): Promise<void> => {
+    const waiting = queue.pending().slice(sending === undefined ? 0 : 1);
+    if (!waiting.some((item) => item.slot === slot)) await queue.push({ slot });
+  };
 
   const api: CloudSave = {
     /** Backend in use. */
@@ -349,9 +399,11 @@ function createCloudSave(context: ModuleContext<CloudSaveConfig>) {
     },
     /**
      * Syncs every slot: uploads local changes, downloads remote ones, resolves slots changed on
-     * both sides with the `conflict` policy.
+     * both sides with the `conflict` policy. Does nothing while the player is signed out of
+     * accounts-oidc; signing in syncs on its own.
      */
     async sync(): Promise<void> {
+      if (!(await signedIn())) return;
       const remote = await store.list();
       const local = (await saves().slots()).map((s) => s.slot);
       const slots = new Set([...local, ...remote.map((r) => r.slot)]);
@@ -402,12 +454,16 @@ function createCloudSave(context: ModuleContext<CloudSaveConfig>) {
         log.debug('no save system: automatic sync is off');
         return;
       }
-      if (config.autoUpload) context.onDispose(found.onSaved((slot) => void api.upload(slot)));
+      if (config.autoUpload) context.onDispose(found.onSaved((slot) => void queueUpload(slot)));
+      const run = () =>
+        api.sync().catch((error: unknown) => {
+          events.emit('error', error instanceof Error ? error : new Error(String(error)));
+        });
+      onSession = () => {
+        if (config.syncOnStart) void run();
+        void queue.flush();
+      };
       if (config.syncOnStart) {
-        const run = () =>
-          api.sync().catch((error: unknown) => {
-            events.emit('error', error instanceof Error ? error : new Error(String(error)));
-          });
         void run();
         context.onDispose(context.platform.on('resume', () => void run()));
       }
@@ -444,6 +500,8 @@ export const cloudSave = defineModule({
   version: '0.0.0',
   config,
   dependencies: ['http'],
+  // Its session decides whether there is anything to send; set up first so the startup sync sees it.
+  after: ['accounts-oidc'],
   async setup(context) {
     const created = createCloudSave(context);
     await created.start();

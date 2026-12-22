@@ -33,6 +33,7 @@ import {
 import { directionOf, type Direction } from './spatial';
 import { activeTheme, defineTheme, getTheme, resolveTheme, type Theme } from './theme';
 import UiRoot from './components/UiRoot.vue';
+import { SCREEN_READY_TIMEOUT } from './screen-ready';
 import ConfirmDialog from './widgets/ConfirmDialog.vue';
 
 /** How a screen is shown. */
@@ -47,6 +48,12 @@ export interface ScreenOptions {
   blockInput?: boolean;
   /** The `back` action closes the screen. Default: on for `push` and modals. */
   closeOnBack?: boolean;
+  /**
+   * The screen stays invisible until the pictures and fonts it shows are ready (`<img>`, CSS
+   * backgrounds, also in what it teleports), then enters whole; at most this many ms. `false`
+   * shows it at once, pictures appearing as they load. @defaultValue `3000`
+   */
+  waitForAssets?: number | false;
 }
 
 /**
@@ -66,6 +73,8 @@ export interface ScreenEntry {
   readonly mode: 'open' | 'push' | 'modal';
   /** Enter transition name. */
   enter: string;
+  /** Longest wait in ms for the screen's pictures and fonts before it shows; `false`: none. */
+  waitForAssets: number | false;
   /** Leave transition name, read when the screen closes. */
   leave: string;
   /** Game code reads input as idle while the screen is open. */
@@ -490,6 +499,7 @@ export class UiRuntime implements UiHost {
       mode,
       enter: options.enter ?? (mode === 'modal' ? 'zoom' : 'fade'),
       leave: options.leave ?? 'fade',
+      waitForAssets: options.waitForAssets ?? SCREEN_READY_TIMEOUT,
       blockInput: options.blockInput ?? menu,
       closeOnBack: options.closeOnBack ?? menu,
       closing: false,
@@ -503,9 +513,13 @@ export class UiRuntime implements UiHost {
       this.update();
     };
     // A named screen loads first, so it enters with its content (and its useScreen() settings).
+    // The loaded component replaces the async wrapper: the wrapper renders its content a tick after
+    // it mounts, too late for the screen to wait for the pictures in it.
     if (named && !named.loaded) {
-      void named.load().then(() => {
+      void named.load().then((loaded) => {
         named.loaded = true;
+        named.component = markRaw(moduleComponent(loaded) ?? named.component);
+        (entry as { component: Component }).component = named.component;
         show();
       });
     } else {
@@ -702,6 +716,18 @@ export class UiRuntime implements UiHost {
 function pageElement(game: Game): HTMLElement | undefined {
   if (game.host) return game.host.element ?? undefined;
   return (game as { mount?: HTMLElement }).mount;
+}
+
+/** The component a screen file exports: its default export, or the module itself. */
+function moduleComponent(loaded: unknown): Component | undefined {
+  if (!loaded || typeof loaded !== 'object') return undefined;
+  const module = loaded as {
+    default?: Component;
+    __esModule?: boolean;
+    [Symbol.toStringTag]?: string;
+  };
+  if (module.default) return module.default;
+  return module[Symbol.toStringTag] === 'Module' ? undefined : (loaded as Component);
 }
 
 /**

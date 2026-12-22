@@ -89,6 +89,12 @@ const NATIVE = {
   playgames: { unlock: 'unlock', score: 'submitScore', scores: 'scores' },
 } as const;
 
+/** What achievements reads from the accounts-oidc module, without depending on it. */
+interface SessionSource {
+  serverToken(): Promise<string | undefined>;
+  on(event: 'server', listener: () => void): Unsubscribe;
+}
+
 function serverOf(context: ModuleContext<AchievementsConfig>): string | undefined {
   const accounts = (
     context.game.config.modules as Record<string, { server?: string }> | undefined
@@ -146,7 +152,8 @@ export interface Achievements {
   leaderboard(board: string, options?: LeaderboardOptions): Promise<LeaderboardEntry[]>;
   /**
    * Merges unlocks from the backend (another device) and resends the queue. The server backend
-   * only; platform services sync themselves.
+   * only; platform services sync themselves. While the player is signed out of accounts-oidc the
+   * backend is not asked; signing in sends the queue.
    */
   sync(): Promise<void>;
   /** Clears the achievements recorded on this device (development builds only). */
@@ -173,9 +180,25 @@ function createAchievements(context: ModuleContext<AchievementsConfig>) {
   let unlocked: Record<string, number> = {};
   let progress: Record<string, { current: number; max: number }> = {};
 
+  // When accounts-oidc holds the session for this server, unlocks of a signed-out player wait on
+  // the device instead of collecting a 401 per retry; signing in sends them. `after` sets
+  // accounts-oidc up first.
+  const accountsServer = (
+    context.game.config.modules as Record<string, { server?: string }> | undefined
+  )?.['accounts-oidc']?.server?.replace(/\/+$/, '');
+  const session =
+    backend === 'server' && accountsServer !== undefined && accountsServer === server
+      ? ((context.modules as Record<string, unknown>)['accounts-oidc'] as SessionSource | undefined)
+      : undefined;
+  /** `false` only when the accounts module is there and has no server session. */
+  const signedIn = async (): Promise<boolean> =>
+    !session || (await session.serverToken()) !== undefined;
+
   const deliver = async (job: Job): Promise<void> => {
     if (backend === 'local') return;
     if (backend === 'server') {
+      // Kept without a request; the `server` event of accounts-oidc flushes it after sign-in.
+      if (!(await signedIn())) throw new Error('achievements: waiting for the player to sign in');
       try {
         if (job.kind === 'unlock') {
           await http.post(`${base}/achievements/${encodeURIComponent(job.id)}`, {
@@ -187,7 +210,7 @@ function createAchievements(context: ModuleContext<AchievementsConfig>) {
           });
         }
       } catch (error) {
-        // Not signed in yet: keep the job until a session exists.
+        // The session expired: keep the job until there is a new one.
         if (error instanceof HttpError && error.status === 401) throw error;
         if (
           error instanceof HttpError &&
@@ -210,6 +233,7 @@ function createAchievements(context: ModuleContext<AchievementsConfig>) {
     retryDelay: 2000,
   });
   queue.events.on('drained', () => events.emit('synced'));
+  if (session) context.onDispose(session.on('server', () => void queue.flush()));
   queue.events.on('failed', ({ item, error, willRetry }) => {
     if (!willRetry) log.warn(`dropped ${item.kind} ${'id' in item ? item.id : item.board}:`, error);
   });
@@ -299,10 +323,11 @@ function createAchievements(context: ModuleContext<AchievementsConfig>) {
     },
     /**
      * Merges unlocks from the backend (another device) and resends the queue. The server backend
-     * only; platform services sync themselves.
+     * only; platform services sync themselves. While the player is signed out of accounts-oidc the
+     * backend is not asked; signing in sends the queue.
      */
     async sync(): Promise<void> {
-      if (backend === 'server') {
+      if (backend === 'server' && (await signedIn())) {
         const remote = await http.get<{ achievements: Unlocked[] }>(`${base}/achievements`);
         let changed = false;
         for (const { id, unlockedAt } of remote.achievements) {
@@ -374,6 +399,8 @@ export const achievements = defineModule({
   version: '0.0.0',
   config,
   dependencies: ['http'],
+  // Its session decides whether unlocks can be sent; set up first so it is there at setup.
+  after: ['accounts-oidc'],
   async setup(context) {
     const created = createAchievements(context);
     await created.load();

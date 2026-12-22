@@ -10,7 +10,12 @@ import { DESKTOP_TARGETS, RELEASE_FUSES, builderConfig } from '../src/build/pack
 import { signingPlan } from '../src/build/sign';
 import { UNIVERSAL_X64_ARCH_FILES, machOKind, sdlPrebuildUrl } from '../src/build/universal';
 import { depotId, steamUploadCommand, writeSteamScripts } from '../src/build/steam';
-import { DiscordClient, startDiscord, toDiscordActivity } from '../src/main/discord';
+import {
+  DiscordClient,
+  discordLaunchPlan,
+  startDiscord,
+  toDiscordActivity,
+} from '../src/main/discord';
 import { addEventSink, callNative } from '../src/main/registry';
 import {
   mappingsFor,
@@ -109,6 +114,8 @@ describe('Discord Rich Presence (SVC-03)', () => {
     expect(discord.frames.filter((f) => f.body.cmd === 'SUBSCRIBE').map((f) => f.body.evt)).toEqual(
       ['ACTIVITY_JOIN', 'ACTIVITY_JOIN_REQUEST'],
     );
+    // The page listens for joins (discord(game).onJoin): nothing was waiting.
+    expect(await callNative('discord', 'takeJoin', [])).toBeNull();
     discord.send(1, {
       cmd: 'DISPATCH',
       evt: 'ACTIVITY_JOIN_REQUEST',
@@ -127,6 +134,92 @@ describe('Discord Rich Presence (SVC-03)', () => {
       callNative('discord', 'setActivity', [{ details: 'x'.repeat(200) }]),
     ).rejects.toThrow(/details/);
     expect(await callNative('discord', 'connected', [])).toBe(true);
+  });
+
+  it('keeps a join that arrives before the game listens (Discord started the game)', async () => {
+    if (process.platform === 'win32') return;
+    const path = join(tempDir(), 'discord-ipc-0');
+    const discord = await fakeDiscord(path);
+    const events: unknown[] = [];
+    cleanups.push(startDiscord('123456789012345678', (e, p) => events.push([e, p]), [path]));
+    await vi.waitFor(() => expect(discord.frames[0]).toBeDefined());
+    discord.send(1, {
+      cmd: 'DISPATCH',
+      evt: 'READY',
+      data: { user: { id: '42', username: 'ann' } },
+    });
+    discord.send(1, { cmd: 'DISPATCH', evt: 'ACTIVITY_JOIN', data: { secret: 'ROOM-7' } });
+    await vi.waitFor(() => expect(events).toContainEqual(['discord:ready', expect.anything()]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(events.some((e) => (e as unknown[])[0] === 'discord:join')).toBe(false);
+    expect(await callNative('discord', 'takeJoin', [])).toBe('ROOM-7');
+    expect(await callNative('discord', 'takeJoin', [])).toBeNull(); // handed out once
+    discord.send(1, { cmd: 'DISPATCH', evt: 'ACTIVITY_JOIN', data: { secret: 'ROOM-8' } });
+    await vi.waitFor(() => expect(events).toContainEqual(['discord:join', { secret: 'ROOM-8' }]));
+  });
+
+  it('registers the game so Discord can start it from Join, like the Discord SDK', () => {
+    const launch = { appId: '123456789012345678', name: 'NumX', command: '/opt/NumX/numx' };
+    const linux = discordLaunchPlan(launch, 'linux', '/home/ann', '');
+    expect(linux.files[0]!.path).toBe(
+      '/home/ann/.local/share/applications/discord-123456789012345678.desktop',
+    );
+    expect(linux.files[0]!.content).toContain('Exec="/opt/NumX/numx" %u');
+    expect(linux.files[0]!.content).toContain(
+      'MimeType=x-scheme-handler/discord-123456789012345678;',
+    );
+    expect(linux.commands).toEqual([
+      [
+        'xdg-mime',
+        [
+          'default',
+          'discord-123456789012345678.desktop',
+          'x-scheme-handler/discord-123456789012345678',
+        ],
+      ],
+    ]);
+    expect(discordLaunchPlan(launch, 'linux', '/home/ann', '/data')!.files[0]!.path).toBe(
+      '/data/applications/discord-123456789012345678.desktop',
+    );
+    const steam = discordLaunchPlan({ ...launch, steamAppId: 480 }, 'linux', '/home/ann');
+    expect(steam.files[0]!.content).toContain('Exec=xdg-open steam://rungameid/480');
+
+    const windows = discordLaunchPlan({ ...launch, command: 'C:\\Games\\NumX\\NumX.exe' }, 'win32');
+    expect(windows.commands.at(-1)).toEqual([
+      'reg',
+      [
+        'add',
+        'HKCU\\Software\\Classes\\discord-123456789012345678\\shell\\open\\command',
+        '/ve',
+        '/d',
+        '"C:\\Games\\NumX\\NumX.exe" "%1"',
+        '/f',
+      ],
+    ]);
+    expect(windows.commands).toContainEqual([
+      'reg',
+      [
+        'add',
+        'HKCU\\Software\\Classes\\discord-123456789012345678',
+        '/v',
+        'URL Protocol',
+        '/d',
+        '',
+        '/f',
+      ],
+    ]);
+
+    const mac = discordLaunchPlan(
+      { ...launch, command: '/Applications/NumX.app', steamAppId: 480 },
+      'darwin',
+      '/Users/ann',
+    );
+    expect(mac.files).toEqual([
+      {
+        path: '/Users/ann/Library/Application Support/discord/games/123456789012345678.json',
+        content: '{"command":"steam://rungameid/480"}',
+      },
+    ]);
   });
 
   it('clips texts and keeps retrying while Discord is closed', () => {
@@ -554,5 +647,36 @@ describe('builds (PF-03, PF-05, PF-07)', () => {
     expect(steamUploadCommand(app, { dryRun: true, cwd: dir }).display).toBe(
       `steamcmd +login $STEAM_USERNAME +run_app_build -preview ${join('scripts', 'app_build_480.vdf')} +quit`,
     );
+  });
+});
+
+describe('discord(game) in the page', () => {
+  it('hands the join that started the game to the first onJoin listener, then live joins', async () => {
+    const { discord } = await import('../src/renderer/services');
+    const listeners = new Map<string, (payload: unknown) => void>();
+    let waiting: string | null = 'ROOM-7';
+    const game = {
+      platform: {
+        name: 'desktop',
+        invoke: async (module: string, method: string) => {
+          expect(module).toBe('discord');
+          if (method !== 'takeJoin') return undefined;
+          const secret = waiting;
+          waiting = null;
+          return secret;
+        },
+        on: (event: string, listener: (payload: unknown) => void) => {
+          listeners.set(event, listener);
+          return () => listeners.delete(event);
+        },
+      },
+    } as unknown as Parameters<typeof discord>[0];
+    const joins: string[] = [];
+    const off = discord(game).onJoin((secret) => joins.push(secret));
+    await vi.waitFor(() => expect(joins).toEqual(['ROOM-7']));
+    listeners.get('discord:join')!({ secret: 'ROOM-8' });
+    expect(joins).toEqual(['ROOM-7', 'ROOM-8']);
+    off();
+    expect(listeners.has('discord:join')).toBe(false);
   });
 });

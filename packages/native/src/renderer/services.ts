@@ -21,7 +21,12 @@ export interface DiscordPresence {
   accept(userId: string): Promise<void>;
   /** Declines a join request (see {@link onJoinRequest}). */
   reject(userId: string): Promise<void>;
-  /** The player joined a friend's party from Discord: connect to the game the secret names. */
+  /**
+   * The player joined a friend's party from Discord: connect to the game the secret names. When
+   * Discord started the game for that join, the secret came before the game listened: the first
+   * listener receives it as soon as it subscribes, so subscribe once the game can join (after the
+   * title or intro), not in a scene that may never run.
+   */
   onJoin(listener: (secret: string) => void): Unsubscribe;
   /** Someone asks to join the player's party. */
   onJoinRequest(listener: (user: DiscordUser) => void): Unsubscribe;
@@ -69,7 +74,18 @@ export function discord(game: Game): DiscordPresence {
     clearActivity: () => call('clearActivity'),
     accept: (userId) => call('accept', userId),
     reject: (userId) => call('reject', userId),
-    onJoin: listen('join', (p) => String(p.secret)),
+    onJoin: (listener) => {
+      const off = listen('join', (p) => String(p.secret))(listener);
+      if (available) {
+        void platform.invoke<string | null>('discord', 'takeJoin').then(
+          (secret) => {
+            if (secret) listener(secret);
+          },
+          () => undefined, // no Discord module: nothing waits
+        );
+      }
+      return off;
+    },
     onJoinRequest: listen('joinRequest', (p) => p.user as DiscordUser),
     onReady: listen('ready', (p) => p.user as DiscordUser | undefined),
   };

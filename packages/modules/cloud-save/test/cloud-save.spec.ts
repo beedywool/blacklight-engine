@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EventBus, ModuleHost, type Game, type ModuleSaves, type Platform } from '@blacklight/core';
 import { http } from '@blacklight/module-http';
 import { accountsOidc, type Accounts } from '../../accounts-oidc/src/index';
@@ -53,6 +53,7 @@ async function device(
   const game = { config: { id: GAME_ID, modules }, platform, save: saves } as unknown as Game;
   const host = new ModuleHost(game);
   hosts.push(host);
+  // cloud-save listed first on purpose: `after` must still set accounts-oidc up before it.
   const definitions = [http, cloudSave, ...('accounts-oidc' in modules ? [accountsOidc] : [])];
   await host.install({ definitions });
   return {
@@ -115,6 +116,39 @@ describe('cloud saves on the reference server', () => {
     await sent;
     await a.cloud.sync();
     expect(savesA.read('slot1')).toBe('level 4');
+  });
+
+  it('sends nothing while signed out, however often the game saves', async () => {
+    const requests: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/saves'))
+        requests.push(`${init?.method ?? 'GET'} ${String(input)}`);
+      return realFetch(input, init);
+    }) as typeof fetch;
+    try {
+      const saves = new FakeSaves();
+      const a = await device(desktop(GAME_ID), saves, modules());
+      for (let i = 0; i < 5; i++) {
+        await saves.save('slot1', `level ${i}`);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(requests).toEqual([]);
+      expect(a.cloud.pending).toBe(1); // one item covers every save of the slot
+
+      // Signing in releases the queue with the last save.
+      const uploaded = next(a.cloud, 'uploaded');
+      await a.accounts!.login();
+      await uploaded;
+      await vi.waitFor(() => expect(a.cloud.pending).toBe(0));
+      const b = new FakeSaves();
+      const other = await device(desktop(GAME_ID), b, modules());
+      await other.accounts!.login();
+      await other.cloud.sync();
+      expect(b.read('slot1')).toBe('level 4');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   it('resolves slots changed on both devices: newest by default, the player with "ask"', async () => {

@@ -1287,6 +1287,7 @@ interface ModuleContext<Config = unknown>
   readonly storage: ModuleStorage
   onDispose(dispose: () => void | Promise<void>): void
 interface ModuleDefinition<Name extends string = string, Config = unknown, Api = unknown, ConfigInput = Config, Platforms extends readonly PlatformName[] = readonly PlatformName[]>
+  readonly after?: readonly string[]
   readonly config?: Schema<Config, ConfigInput>
   readonly dependencies?: readonly string[]
   readonly name: Name
@@ -1304,6 +1305,7 @@ interface ModuleLogger
   info(...args: unknown[]): void
   warn(...args: unknown[]): void
 interface ModuleOptions<Name extends string, Config, ConfigInput, Api, Platforms extends readonly PlatformName[]>
+  after?: readonly string[]
   config?: Schema<Config, ConfigInput>
   dependencies?: readonly string[]
   name: Name
@@ -2547,6 +2549,7 @@ interface ScreenEntry
   readonly mode: "open" | "push" | "modal"
   readonly owner: Scene<never> | null
   props: Record<string, unknown>
+  waitForAssets: number | false
 interface ScreenHandle<R = unknown>
   readonly id: number
   readonly result: Promise<R | undefined>
@@ -2557,6 +2560,7 @@ interface ScreenOptions
   enter?: string
   leave?: string
   modal?: boolean
+  waitForAssets?: number | false
 interface ScreenTransition
   enter(element: HTMLElement): Promise<void>
   leave(element: HTMLElement): Promise<void>

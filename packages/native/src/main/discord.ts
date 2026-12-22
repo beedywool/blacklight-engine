@@ -2,9 +2,11 @@
 // a named pipe on Windows), frames of [opcode u32le, length u32le, JSON]. Presence, party and
 // join / ask-to-join. When Discord is not running the client retries quietly.
 
+import { execFile } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { createConnection, type Socket } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { method, registerNative } from './registry';
 import { v } from './validate';
 
@@ -304,11 +306,18 @@ export function startDiscord(
   emit: (event: string, payload: unknown) => void,
   paths?: string[],
 ): () => void {
+  // A game Discord launched from Join gets the secret right after the handshake, before its page
+  // listens: the last one waits here until the page asks (`takeJoin`, done by `onJoin`).
+  let pendingJoin: string | undefined;
+  let listening = false;
   const client = new DiscordClient(
     appId,
     {
       ready: (user) => emit('discord:ready', { user }),
-      join: (secret) => emit('discord:join', { secret }),
+      join: (secret) => {
+        if (listening) emit('discord:join', { secret });
+        else pendingJoin = secret;
+      },
       joinRequest: (user) => emit('discord:joinRequest', { user }),
     },
     paths,
@@ -321,9 +330,126 @@ export function startDiscord(
     accept: method([userId], (id) => client.accept(id)),
     reject: method([userId], (id) => client.reject(id)),
     connected: method([], () => client.connected),
+    takeJoin: method([], () => {
+      listening = true;
+      const secret = pendingJoin;
+      pendingJoin = undefined;
+      return secret ?? null;
+    }),
   });
   return () => {
     unregister();
     client.close();
   };
+}
+
+/** What a packaged game registers so Discord can start it from Join. */
+export interface DiscordLaunch {
+  /** Discord application ID. */
+  appId: string;
+  /** Game name, shown by the desktop entry on Linux. */
+  name: string;
+  /** Executable to start (the AppImage on Linux when there is one, the `.app` on macOS). */
+  command: string;
+  /** Steam app ID of a Steam build: Discord starts the game through Steam instead. */
+  steamAppId?: number;
+}
+
+/**
+ * @internal The files and commands that register the game with Discord, the way Discord's own
+ * SDK does (`RegisterCommand`): a `discord-<appId>` URL handler on Windows (registry, current
+ * user) and Linux (desktop entry), a `games/<appId>.json` file in Discord's folder on macOS.
+ * Pure, so tests read what would be written.
+ */
+export function discordLaunchPlan(
+  launch: DiscordLaunch,
+  platform: NodeJS.Platform = process.platform,
+  home = homedir(),
+  dataHome = process.env.XDG_DATA_HOME,
+): { files: { path: string; content: string }[]; commands: [string, string[]][] } {
+  const scheme = `discord-${launch.appId}`;
+  const steam =
+    launch.steamAppId === undefined ? undefined : `steam://rungameid/${launch.steamAppId}`;
+  if (platform === 'win32') {
+    const key = `HKCU\\Software\\Classes\\${scheme}`;
+    const command = steam ?? `"${launch.command}" "%1"`;
+    return {
+      files: [],
+      commands: [
+        ['reg', ['add', key, '/ve', '/d', `URL:Run game ${launch.appId} protocol`, '/f']],
+        ['reg', ['add', key, '/v', 'URL Protocol', '/d', '', '/f']],
+        ['reg', ['add', `${key}\\DefaultIcon`, '/ve', '/d', launch.command, '/f']],
+        ['reg', ['add', `${key}\\shell\\open\\command`, '/ve', '/d', command, '/f']],
+      ],
+    };
+  }
+  if (platform === 'darwin') {
+    return {
+      files: [
+        {
+          path: join(
+            home,
+            'Library',
+            'Application Support',
+            'discord',
+            'games',
+            `${launch.appId}.json`,
+          ),
+          content: JSON.stringify({ command: steam ?? launch.command }),
+        },
+      ],
+      commands: [],
+    };
+  }
+  const file = `${scheme}.desktop`;
+  const exec = steam ? `xdg-open ${steam}` : `${quoteExec(launch.command)} %u`;
+  return {
+    files: [
+      {
+        // XDG: $XDG_DATA_HOME/applications, ~/.local/share when it is unset.
+        path: join(dataHome || join(home, '.local', 'share'), 'applications', file),
+        content: [
+          '[Desktop Entry]',
+          `Name=${launch.name.replace(/[\r\n]/g, ' ')}`,
+          `Exec=${exec}`,
+          'Type=Application',
+          'NoDisplay=true',
+          'Categories=Discord;Games;',
+          `MimeType=x-scheme-handler/${scheme};`,
+          '',
+        ].join('\n'),
+      },
+    ],
+    commands: [['xdg-mime', ['default', file, `x-scheme-handler/${scheme}`]]],
+  };
+}
+
+/** A path for a desktop entry's `Exec`: quoted, with the characters the spec reserves escaped. */
+function quoteExec(path: string): string {
+  return `"${path.replace(/(["`$\\])/g, '\\$1')}"`;
+}
+
+/**
+ * Registers the game so that Discord can start it when a friend clicks Join while it is closed.
+ * Failures are logged and ignored: presence and joins of a running game work without it.
+ */
+export async function registerDiscordLaunch(launch: DiscordLaunch): Promise<void> {
+  const plan = discordLaunchPlan(launch);
+  try {
+    for (const file of plan.files) {
+      await mkdir(dirname(file.path), { recursive: true });
+      await writeFile(file.path, file.content);
+    }
+    for (const [command, args] of plan.commands) {
+      await new Promise<void>((resolve, reject) =>
+        execFile(command, args, { windowsHide: true }, (error) =>
+          error ? reject(error) : resolve(),
+        ),
+      );
+    }
+  } catch (error) {
+    console.warn(
+      `[blacklight] Discord cannot start the game from Join (${(error as Error).message}); joining a running game still works.`,
+    );
+  }
 }

@@ -238,15 +238,14 @@ test('modules run in the browser: SQLite persists, OIDC login links the account'
     { name: 'bob', points: 900 },
   ]);
 
-  // Login: the page leaves for the provider and comes back with a code.
+  // Login: on the web the provider opens in a popup (Playwright allows popups) that hands the code
+  // back and closes; the game keeps running.
   expect(await page.evaluate(() => window.blacklight.modules['accounts-oidc'].loggedIn)).toBe(
     false,
   );
-  await Promise.all([
-    page.waitForURL(/[?&]code=/, { waitUntil: 'commit' }),
-    page.evaluate(() => void window.blacklight.modules['accounts-oidc'].login()),
-  ]);
-  await ready();
+  const popup = page.waitForEvent('popup');
+  await page.evaluate(async () => void (await window.blacklight.modules['accounts-oidc'].login()));
+  expect((await popup).isClosed()).toBe(true);
   await expect
     .poll(() => page.evaluate(() => window.blacklight.modules['accounts-oidc'].user?.sub))
     .toBe('user-1');
@@ -279,13 +278,7 @@ test('offline unlocks and queued requests replay when the network returns', asyn
   await expect(page.locator('#game')).toHaveAttribute('data-blacklight-state', 'running', {
     timeout: 30_000,
   });
-  await Promise.all([
-    page.waitForURL(/[?&]code=/, { waitUntil: 'commit' }),
-    page.evaluate(() => void window.blacklight.modules['accounts-oidc'].login()),
-  ]);
-  await expect(page.locator('#game')).toHaveAttribute('data-blacklight-state', 'running', {
-    timeout: 30_000,
-  });
+  await page.evaluate(async () => void (await window.blacklight.modules['accounts-oidc'].login()));
   await expect
     .poll(() => page.evaluate(() => window.blacklight.modules['accounts-oidc'].loggedIn))
     .toBe(true);

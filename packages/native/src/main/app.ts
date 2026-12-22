@@ -27,7 +27,7 @@ import type { NativeModule } from '../define-native';
 // Bundled from source (like the controller database): the relay is a server package, not built
 // with the engine packages.
 import { relayNativeModule } from '../../../../servers/relay/src/native';
-import { startDiscord } from './discord';
+import { registerDiscordLaunch, startDiscord } from './discord';
 import {
   DeepLinks,
   registerNativeExports,
@@ -166,7 +166,21 @@ export function startApp(options: StartOptions = {}): void {
     registerBuiltins();
     if (steamworks && manifest.steam)
       info.steam = startSteam(steamworks, manifest.steam.appId) !== undefined;
-    if (manifest.discord) startDiscord(manifest.discord.appId, emitToGame);
+    if (manifest.discord) {
+      startDiscord(manifest.discord.appId, emitToGame);
+      // An unpackaged run would register the bare Electron binary.
+      if (app.isPackaged) {
+        void registerDiscordLaunch({
+          appId: manifest.discord.appId,
+          name: manifest.name,
+          command:
+            process.platform === 'darwin'
+              ? resolve(process.execPath, '../../..') // the .app bundle
+              : (process.env.APPIMAGE ?? process.execPath),
+          ...(manifest.steam ? { steamAppId: manifest.steam.appId } : {}),
+        });
+      }
+    }
     startSdl();
     startSecureStorage(join(app.getPath('userData'), 'secure-storage.bin'), safeStorage);
     startLanRelay();

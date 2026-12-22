@@ -169,6 +169,22 @@ describe('ModuleHost', () => {
     ]);
   });
 
+  it('sets up `after` modules first when they are listed and ignores them otherwise', async () => {
+    const log: string[] = [];
+    const module = (name: string, after?: string[]) =>
+      defineModule({
+        name,
+        version: '1.0.0',
+        ...(after && { after }),
+        setup: () => void log.push(name),
+      });
+    const saves = module('saves', ['accounts', 'absent']);
+    const host = new ModuleHost(fakeGame({ saves: {}, accounts: {} }));
+    await host.install({ definitions: [saves, module('accounts')] });
+    expect(log).toEqual(['accounts', 'saves']);
+    expect(host.report.map((r) => r.state)).toEqual(['ready', 'ready']);
+  });
+
   it('reports invalid options, unknown and missing modules before any setup', async () => {
     const setup = vi.fn(() => ({}));
     const a = defineModule({

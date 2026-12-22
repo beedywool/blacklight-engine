@@ -167,15 +167,18 @@ const order = await (this.ui as UiStack).modal<string>('Tactics'); // string | u
 
 ### Screen options
 
-| Option        | Default                                     | Meaning                                                                                                            |
-| ------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `enter`       | `'fade'`, `'zoom'` for `modal`              | Enter transition name. See [transitions](./ui-style#screen-transitions). `'none'` shows the screen at once.        |
-| `leave`       | `'fade'`                                    | Leave transition name.                                                                                             |
-| `blockInput`  | `true` for `push` and `modal`, else `false` | Game code reads every action as idle while the screen is open.                                                     |
-| `closeOnBack` | `true` for `push` and `modal`, else `false` | The `back` action closes the screen when no `onBack` handler consumed it.                                          |
-| `modal`       | `false`                                     | With `open`, `push` or `replace`, shows the screen as a modal (scrim, `zoom` enter, input blocked, `back` closes). |
+| Option          | Default                                     | Meaning                                                                                                            |
+| --------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `enter`         | `'fade'`, `'zoom'` for `modal`              | Enter transition name. See [transitions](./ui-style#screen-transitions). `'none'` shows the screen at once.        |
+| `leave`         | `'fade'`                                    | Leave transition name.                                                                                             |
+| `blockInput`    | `true` for `push` and `modal`, else `false` | Game code reads every action as idle while the screen is open.                                                     |
+| `closeOnBack`   | `true` for `push` and `modal`, else `false` | The `back` action closes the screen when no `onBack` handler consumed it.                                          |
+| `modal`         | `false`                                     | With `open`, `push` or `replace`, shows the screen as a modal (scrim, `zoom` enter, input blocked, `back` closes). |
+| `waitForAssets` | `3000`                                      | Longest wait in ms for the screen's pictures and fonts before it shows. `false` shows it at once.                  |
 
 A screen can set its own transitions with `useScreen({ enter, leave })`; they replace the caller's.
+
+A screen enters whole: it is laid out but kept invisible until the pictures it shows are decoded and its fonts are loaded, then its enter transition plays. The wait covers `<img>` and SVG `<image>` sources, CSS `background-image` and `mask-image` of every element and of its `::before` and `::after`, and the same in what the screen teleports elsewhere (`<Teleport to="body">`). Pictures already decoded once cost nothing, so a screen seen before shows in the same frame. Past `waitForAssets` ms the screen shows anyway, so a slow or missing file never leaves the game blank. Pictures that appear later (a `v-if` that turns on after a request answers) are not waited for: preload them with `new Image()` and `decode()` before switching the condition.
 
 ### Drawing order and covered screens
 

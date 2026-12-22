@@ -88,6 +88,7 @@ const reached = await this.game.modules.score.submit(6200); // boolean
 | `config`       | none     | Schema of the options (`t.object({...})`). Options are checked at startup and defaults filled in; without a schema the entry is `{}`. |
 | `platforms`    | all      | `['web', 'desktop', 'android', 'ios']` subset. Elsewhere `setup` does not run, `game.modules.<name>` is `undefined` and typed so.     |
 | `dependencies` | `[]`     | Modules set up before this one. A missing one stops the game with the `blacklight add` command to run.                                |
+| `after`        | `[]`     | Modules set up before this one when the game lists them; a missing one is ignored. For modules that use another one only if present.  |
 | `setup`        | required | Receives the [context](#context); its return value (or the value its promise resolves to) becomes `game.modules.<name>`.              |
 | `dispose`      | none     | Called with the API on shutdown, after the `onDispose` callbacks.                                                                     |
 

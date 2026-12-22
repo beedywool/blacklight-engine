@@ -137,6 +137,8 @@ export interface ModuleDefinition<
   readonly config?: Schema<Config, ConfigInput>;
   /** Modules set up before this one; a missing one stops the game with an error. */
   readonly dependencies?: readonly string[];
+  /** Modules set up before this one when the game has them; a missing one is ignored. */
+  readonly after?: readonly string[];
   /** Builds the module; the returned object becomes `game.modules.<name>`. */
   setup(context: ModuleContext<Config>): Api | Promise<Api>;
   /** Called on shutdown with the API `setup` returned. */
@@ -224,6 +226,12 @@ export interface ModuleOptions<
   config?: Schema<Config, ConfigInput>;
   /** Names of modules to set up before this one. */
   dependencies?: readonly string[];
+  /**
+   * Names of modules to set up before this one when the game lists them, without requiring them:
+   * a module that reads another one's state when it is there (cloud saves and the accounts
+   * module) sees it from its own `setup`, whatever order `game.config.ts` uses.
+   */
+  after?: readonly string[];
   /** Builds the module; the returned object becomes `game.modules.<name>`. */
   setup(context: ModuleContext<Config>): Api | Promise<Api>;
   /** Called on shutdown with the API `setup` returned: close connections, flush queues. */

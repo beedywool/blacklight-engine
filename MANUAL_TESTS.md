@@ -334,6 +334,9 @@ Use the test app id 480 ("Spacewar") unless the step needs your own. Start the g
 2. From a second account (a friend), click "Ask to join". Expected: the game receives `onJoinRequest` with the friend's name; `accept(user.id)` sends the invite.
 3. The friend clicks "Join". Expected: the friend's game receives `onJoin('code')`.
 4. Quit Discord, start it again while the game runs. Expected: the presence comes back within 15 seconds.
+5. Invite from a chat: with the party of step 1, open a direct message with account B, click "+" > "Invite to join" (or the Invite button). Expected: B sees an invite message with the game's invite image and a Join button; B clicking Join (game running on B's machine) fires `onJoin` with `code`.
+6. Join a closed game, on each of Windows, macOS and Linux, with a packaged build (`blacklight build --target win|mac|linux`) started once and then quit on B's machine: B clicks Join on A's profile. Expected: Discord starts the game, and once the game subscribes `onJoin` receives `code` (the secret arrived before the page listened and was kept). Repeat with a Steam build (`--target steam`, Steam running): Discord starts it through Steam.
+7. Check the registration on each OS after one start of the packaged game. Expected: Windows `reg query HKCU\Software\Classes\discord-<appId>\shell\open\command` shows the game's exe (Steam build: `steam://rungameid/<id>`); Linux `~/.local/share/applications/discord-<appId>.desktop` exists and `xdg-mime query default x-scheme-handler/discord-<appId>` names it; macOS `~/Library/Application Support/discord/games/<appId>.json` holds the `.app` path or the Steam URL.
 
 ## Signing and notarization (your credentials)
 

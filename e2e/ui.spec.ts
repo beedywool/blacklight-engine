@@ -151,6 +151,39 @@ test('the pause menu is fully navigable with a gamepad', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('a screen appears with its pictures, not before them', async ({ page }) => {
+  // Slow pictures: the prompt glyphs (SVG) answer 800 ms late.
+  await page.route(/\.svg(\?|$)/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.continue();
+  });
+  // Every frame: is the title screen showing while one of its glyphs cannot paint yet?
+  await page.addInitScript(() => {
+    const seen = { early: 0, shown: 0 };
+    Object.assign(window, { __seen: seen });
+    const sample = () => {
+      const title = document.querySelector('.title');
+      if (title?.checkVisibility({ visibilityProperty: true })) {
+        seen.shown++;
+        const glyphs = [...title.querySelectorAll('img')];
+        if (glyphs.some((img) => !img.complete || img.naturalWidth === 0)) seen.early++;
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.goto(`http://localhost:${port}/`);
+  await expect(page.locator('.title')).toBeVisible({ timeout: 30_000 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { __seen: { shown: number } }).__seen.shown),
+    )
+    .toBeGreaterThan(5);
+  expect(
+    await page.evaluate(() => (window as unknown as { __seen: { early: number } }).__seen.early),
+  ).toBe(0);
+});
+
 test('the pause menu fits a phone screen', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 844, height: 390 });

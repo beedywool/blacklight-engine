@@ -114,12 +114,23 @@ describe('achievements on the reference server', () => {
   });
 
   it('keeps unlocks until the player signs in, then delivers them and syncs other devices', async () => {
+    const requests: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/v1/games/')) requests.push(String(input));
+      return realFetch(input, init);
+    }) as typeof fetch;
     const device = await start(desktop(GAME_ID), modules());
     expect(device.achievements.backend).toBe('server');
-    await device.achievements.unlock('win');
-    await device.achievements.submitScore('top', 1200);
-    await device.achievements.sync().catch(() => undefined);
-    expect(device.achievements.pending).toBe(2); // no session yet: the server answers 401
+    try {
+      await device.achievements.unlock('win');
+      await device.achievements.submitScore('top', 1200);
+      await device.achievements.sync();
+      expect(device.achievements.pending).toBe(2); // no session yet: kept on the device
+      expect(requests).toEqual([]); // and the server is not asked
+    } finally {
+      globalThis.fetch = realFetch;
+    }
 
     await device.accounts!.login();
     await device.achievements.sync();

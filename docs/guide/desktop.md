@@ -123,6 +123,12 @@ presence.onJoinRequest((user) => presence.accept(user.id)); // "Ask to join"
 
 The app speaks Discord's local RPC protocol directly (no Discord SDK). When Discord is not running it retries every 15 seconds and sends the last presence once connected. On the web and without `discord.appId`, every call does nothing.
 
+The Join button appears on the player's profile and in Discord's invite messages ("Invite to join" in a chat) only while the activity has a `party` with a `joinSecret`; "Ask to join" sends `onJoinRequest` to the host, whose `accept` lets the friend in. The secret is what a friend's game receives, so it should be enough to join (a room code) and nothing more: no session token, no address of a player's machine.
+
+When a friend clicks Join while the game is closed, Discord starts it. A packaged build registers itself for that at every start, the way Discord's SDK does: a `discord-<appId>` URL handler for the current user (registry key on Windows, desktop entry and `xdg-mime` on Linux) and `games/<appId>.json` in Discord's folder on macOS. A Steam build (`steam` in the config) registers `steam://rungameid/<steam appId>`, so the game starts through Steam. Discord then hands the join secret right after the game connects, before its scenes run: the app keeps it, and the first `onJoin` listener receives it as soon as it subscribes. Subscribe where the game can act on it (after the intro and sign-in), not in a scene that may not run. Development runs (`blacklight dev`) do not register, to keep the bare Electron binary out of the handler.
+
+In the Discord developer portal, under Rich Presence > Art Assets, upload every image key the game uses (`largeImageKey`, `smallImageKey`) and the invite image shown in invite messages.
+
 ## What you need to provide
 
 Certificates, keys and store accounts always come from you, the game developer; the engine ships none and never refers to anyone else's. Without them every desktop build still works: it is unsigned, and the CLI says what is missing (`Windows: unsigned …`, `macOS: unsigned …`).
