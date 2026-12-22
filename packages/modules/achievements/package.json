@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/module-achievements",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Achievements and leaderboards for Blacklight Engine games: Steam, Game Center, Google Play Games or the reference server.",
   "license": "MIT",
   "type": "module",

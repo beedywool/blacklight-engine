@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/ai",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Enemy AI for Blacklight Engine.",
   "license": "MIT",
   "type": "module",

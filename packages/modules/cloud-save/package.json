@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/module-cloud-save",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Cloud saves for Blacklight Engine games: reference server or Steam Cloud, with conflict resolution.",
   "license": "MIT",
   "type": "module",

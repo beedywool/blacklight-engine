@@ -3,6 +3,12 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.12.0 (2026-12-22)
+
+### modules, core, ui, native, docs
+
+- signed-out players send no saves or achievements, module after option, screens appear with their pictures, Discord joins from a closed game (9fedbd1)
+
 ## 1.11.0 (2026-12-21)
 
 ### core, net, relay, three, lights, ui, modules, docs
