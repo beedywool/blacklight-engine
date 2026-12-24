@@ -4,7 +4,7 @@
 
 import { createConnection, type Socket } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { applyRegistration, execWithUrl, schemeEntryPlan, type RegistrationPlan } from './launch';
 import { method, registerNative } from './registry';
 import { v } from './validate';
@@ -386,7 +386,7 @@ export function discordLaunchPlan(
     return {
       files: [
         {
-          path: join(
+          path: posix.join(
             home,
             'Library',
             'Application Support',

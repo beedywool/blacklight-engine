@@ -26,9 +26,9 @@ export default defineConfig({
         },
       },
     ],
-    // NF-07 gate: `pnpm test:coverage` runs the core, core-browser, net and relay projects (the
-    // relay's tests drive net's RelayClient against the real server) with coverage and fails under
-    // these thresholds. Node and Chromium runs of the same file are merged into one report.
+    // NF-07 gate: `pnpm test:coverage` runs the core, core-browser, net, relay and
+    // matchmaker projects (the servers' tests drive net's clients against the real servers) with
+    // coverage and fails under these thresholds. Node and Chromium runs of the same file are merged into one report.
     coverage: {
       provider: 'v8',
       // With `--project`, Vitest matches `include` against paths relative to each project's root.

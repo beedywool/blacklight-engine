@@ -291,7 +291,8 @@ describe('Links of an AppImage', () => {
     expect(runningAppImage({}, '/opt/Game/game')).toBeUndefined();
   });
 
-  it('finds the entry a deb package installed', () => {
+  // `XDG_DATA_DIRS` is cut at colons, which Windows paths hold.
+  it.skipIf(process.platform === 'win32')('finds the entry a deb package installed', () => {
     const system = tempDir();
     const env = { XDG_DATA_HOME: tempDir(), XDG_DATA_DIRS: `/nowhere:${system}` };
     expect(hasDesktopEntry(links.id, env)).toBe(false);
