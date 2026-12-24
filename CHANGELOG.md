@@ -3,6 +3,20 @@
 Generated from the git history by `pnpm changelog` (`scripts/changelog.mjs`); do not edit by hand.
 Versions follow [semantic versioning](https://semver.org) as described in `CONTRIBUTING.md`.
 
+## 1.13.0 (2026-12-24)
+
+### ci, native
+
+- coverage counts the matchmaker's tests, macOS launch file keeps its path when planned on Windows (b19ce9c)
+
+### native, ci
+
+- Linux link entries keep their paths when planned on Windows, the relay is built for the type check (ef5f71e)
+
+### net, core, ui, mobile, native, cli, docs
+
+- late spectators and leaves stay in sync, finished rollback sessions retire, display-only state out of checksums, screens say when they are ready, Android full screen that stays, .gz files on Android, sign-in links of AppImages, Windows installer and uninstaller (a6bf32b)
+
 ## 1.12.0 (2026-12-22)
 
 ### modules, core, ui, native, docs

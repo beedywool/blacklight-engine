@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/matchmaker",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "Matchmaking server for Blacklight Engine online games: a queue by mode, party size, region and skill, ending in a relay room. Runs in Docker or in Node.",
   "license": "MIT",
   "type": "module",

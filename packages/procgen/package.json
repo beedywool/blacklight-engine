@@ -1,6 +1,6 @@
 {
   "name": "@blacklight/procgen",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "Levels generated from a seed for Blacklight Engine.",
   "license": "MIT",
   "type": "module",
