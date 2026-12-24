@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join, posix, sep } from 'node:path';
 
 /** @internal Files to write, then commands to run. */
 export interface RegistrationPlan {
@@ -40,7 +40,7 @@ export function schemeEntryPlan(
   return {
     files: [
       {
-        path: join(dataHome || join(home, '.local', 'share'), 'applications', file),
+        path: posix.join(dataHome || posix.join(home, '.local', 'share'), 'applications', file),
         content: [
           '[Desktop Entry]',
           `Name=${launch.name.replace(/[\r\n]/g, ' ')}`,
