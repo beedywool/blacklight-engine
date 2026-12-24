@@ -7,6 +7,7 @@ import {
   ENGINE_PLUGINS,
   SQLITE_PLUGIN,
   iosAuthenticationArgs,
+  mobileAssetFileName,
   pluginList,
 } from '../src/targets/mobile';
 import { runners } from '../src/targets/runners';
@@ -105,7 +106,10 @@ describe('capacitor.config.json', () => {
       webDir: 'www',
       android: { webContentsDebuggingEnabled: true, includePlugins: ['a'] },
       ios: { webContentsDebuggingEnabled: true },
-      plugins: { SystemBars: { hidden: true } },
+      plugins: {
+        SystemBars: { hidden: true, insetsHandling: 'disable' },
+        BlacklightFullScreen: { hidden: true },
+      },
     });
     expect(release).toMatchObject({
       loggingBehavior: 'none',
@@ -116,7 +120,9 @@ describe('capacitor.config.json', () => {
       { ...game, mobile: { statusBar: 'visible' } },
       { release: true, plugins: [] },
     );
-    expect(visible).toMatchObject({ plugins: { SystemBars: { hidden: false } } });
+    expect(visible).toMatchObject({
+      plugins: { SystemBars: { hidden: false }, BlacklightFullScreen: { hidden: false } },
+    });
   });
 });
 
@@ -277,5 +283,12 @@ describe('iOS release signing', () => {
     // Nothing of the engine's own: without the developer's key, Xcode's signed-in account signs.
     expect(iosAuthenticationArgs({})).toEqual([]);
     expect(iosAuthenticationArgs({ ...env, APPLE_API_ISSUER: '' })).toEqual([]);
+  });
+});
+
+describe('files of the mobile bundle', () => {
+  it('hides gzipped files from Android, which would unpack and rename them', () => {
+    expect(mobileAssetFileName({ names: ['moves.json.gz'] })).toBe('assets/[name]-[hash].gz.bin');
+    expect(mobileAssetFileName({ names: ['hero.png'] })).toBe('assets/[name]-[hash][extname]');
   });
 });

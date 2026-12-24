@@ -114,7 +114,7 @@ test('touch, back button and a save that survives a restart', async ({ page }) =
       ((window as unknown as { __nativeCalls: [string][] }).__nativeCalls ?? []).map(([n]) => n),
     );
   expect(await calls()).toEqual(
-    expect.arrayContaining(['KeepAwake.keepAwake', 'SystemBars.hide', 'App.addListener']),
+    expect.arrayContaining(['KeepAwake.keepAwake', 'BlacklightFullScreen.hide', 'App.addListener']),
   );
 
   const size = page.viewportSize()!;

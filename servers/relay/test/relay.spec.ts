@@ -31,6 +31,38 @@ afterAll(async () => {
 });
 
 describe('a match starts once', () => {
+  it('tells a session opened late who left meanwhile', async () => {
+    const host = await client('Ana');
+    const guest = await client('Bo');
+    const other = await client('Cy');
+    const room = await host.createRoom();
+    await guest.joinRoom(room.code);
+    await other.joinRoom(room.code);
+    guest.setReady(true);
+    other.setReady(true);
+    await wait(50);
+    const started = guest.match();
+    const mine = await host.start();
+    await started;
+    // The game still loads its scene here while a player leaves.
+    other.leave();
+    await wait(50);
+    const theirs = await guest.match();
+    const sessions = [mine, theirs].map((match) =>
+      counterInstance(match, { waitForPlayers: true }),
+    );
+    for (let i = 0; i < 60; i++) {
+      for (const one of sessions) one.tick();
+      await wait(2);
+    }
+    for (const { session } of sessions) {
+      expect(session.waitingToBegin).toEqual([]);
+      expect(session.frame).toBeGreaterThan(10);
+    }
+    host.leave();
+    guest.leave();
+  });
+
   it('hands each start to live waiters only, once, with its number', async () => {
     const host = await client('Ana');
     const guest = await client('Bo');

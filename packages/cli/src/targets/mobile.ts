@@ -202,6 +202,15 @@ function edit(file: string, change: (text: string) => string): void {
   if (after !== before) writeFileSync(file, after);
 }
 
+/**
+ * @internal Where the mobile builds put an imported file. Android's packaging unpacks assets ending in
+ * `.gz` and drops the extension, so their URLs would lead nowhere: they get another one.
+ */
+export function mobileAssetFileName(asset: { names: readonly string[] }): string {
+  const gzipped = asset.names.some((name) => /\.gz$/i.test(name));
+  return `assets/[name]-[hash]${gzipped ? '.gz.bin' : '[extname]'}`;
+}
+
 /** Builds the game's web bundle with the mobile plugin into `outDir`. */
 async function buildMobileWeb(root: string, outDir: string): Promise<void> {
   const entry = join(mobilePackageDir(root), 'dist', 'index.js');
@@ -215,7 +224,11 @@ async function buildMobileWeb(root: string, outDir: string): Promise<void> {
       plugins: [mobileEntry()],
       // Games need not depend on @blacklight/mobile: the CLI's copy is used then.
       resolve: { alias: [{ find: /^@blacklight\/mobile$/, replacement: entry }] },
-      build: { outDir, emptyOutDir: true },
+      build: {
+        outDir,
+        emptyOutDir: true,
+        rollupOptions: { output: { assetFileNames: mobileAssetFileName } },
+      },
       // Production even when an earlier config load in this process set NODE_ENV=development.
       mode: 'production',
       define: { 'import.meta.env.DEV': 'false', 'import.meta.env.PROD': 'true' },

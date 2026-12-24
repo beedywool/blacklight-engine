@@ -1,10 +1,12 @@
-// Android side of @blacklight/mobile: the BlacklightGames plugin (Google Play Games Services v2).
+// Android side of @blacklight/mobile: BlacklightFullScreen (no system bars) and BlacklightGames
+// (Google Play Games Services v2).
 // Included by `cap sync` like any Capacitor plugin; versions follow the app's variables.gradle.
 // Google's SDK is proprietary: it is compiled in only when the app sets the Gradle property
 // blacklightPlayGames=true (the CLI does when game.config.ts has mobile.playGamesAppId).
 def playGames = (rootProject.findProperty('blacklightPlayGames') ?: 'false').toString().toBoolean()
 ext {
     androidxAppCompatVersion = project.hasProperty('androidxAppCompatVersion') ? rootProject.ext.androidxAppCompatVersion : '1.7.1'
+    androidxCoreVersion = project.hasProperty('androidxCoreVersion') ? rootProject.ext.androidxCoreVersion : '1.17.0'
     playGamesVersion = project.hasProperty('playGamesVersion') ? rootProject.ext.playGamesVersion : '22.1.0'
 }
 
@@ -60,6 +62,7 @@ repositories {
 dependencies {
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.core:core:$androidxCoreVersion"
     if (playGames) {
         implementation "com.google.android.gms:play-services-games-v2:$playGamesVersion"
     }

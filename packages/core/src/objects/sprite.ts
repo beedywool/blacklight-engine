@@ -1,4 +1,4 @@
-import { Sprite as PixiSprite, type Texture } from 'pixi.js';
+import { Sprite as PixiSprite, type Texture, type TextureSource } from 'pixi.js';
 import { Animator, type AnimationFileInput, type AnimationFrameEvent } from '../anim/animator';
 import type { LoadedSheet } from '../anim/sheet-cache';
 import { IMAGE_EXTENSIONS } from '../assets';
@@ -85,6 +85,11 @@ export class Sprite extends GameObject {
   /** Animation names this sprite has. */
   get animationNames(): string[] {
     return [...(this.loaded?.animations.keys() ?? [])];
+  }
+
+  /** The picture an animation of this sprite begins with, to draw it without playing it. */
+  firstTexture(name: AnimationName): Texture<TextureSource<Record<string, unknown>>> | undefined {
+    return this.loaded?.textures[this.loaded.animations.get(name)?.frames[0] ?? -1];
   }
 
   /**

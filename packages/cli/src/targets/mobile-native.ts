@@ -90,6 +90,7 @@ export function capacitorConfig(
   options: { release: boolean; plugins: string[] },
 ): Record<string, unknown> {
   const settings = mobileSettings(game);
+  const hidden = settings.statusBar === 'hidden';
   // SEC-07: the WebView is inspectable in debug builds only (unless `security.webview` is false).
   const blocked = options.release && game.security !== false && game.security?.webview !== false;
   const platform = {
@@ -105,7 +106,9 @@ export function capacitorConfig(
     android: { path: 'android', ...platform },
     ios: { path: 'ios', ...platform },
     plugins: {
-      SystemBars: { hidden: settings.statusBar === 'hidden', insetsHandling: 'css', style: 'DARK' },
+      // Android's insets belong to BlacklightFullScreen: with both, the last one loaded wins.
+      SystemBars: { hidden, insetsHandling: 'disable', style: 'DARK' },
+      BlacklightFullScreen: { hidden },
       CapacitorSQLite: { iosDatabaseLocation: 'Library/CapacitorDatabase' },
     },
   };

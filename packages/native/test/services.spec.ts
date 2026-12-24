@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +16,13 @@ import {
   startDiscord,
   toDiscordActivity,
 } from '../src/main/discord';
+import {
+  appImageLinksPlan,
+  applyRegistration,
+  execWithUrl,
+  hasDesktopEntry,
+  runningAppImage,
+} from '../src/main/launch';
 import { addEventSink, callNative } from '../src/main/registry';
 import {
   mappingsFor,
@@ -164,7 +171,7 @@ describe('Discord Rich Presence (SVC-03)', () => {
     expect(linux.files[0]!.path).toBe(
       '/home/ann/.local/share/applications/discord-123456789012345678.desktop',
     );
-    expect(linux.files[0]!.content).toContain('Exec="/opt/NumX/numx" %u');
+    expect(linux.files[0]!.content).toContain('Exec=/opt/NumX/numx %u');
     expect(linux.files[0]!.content).toContain(
       'MimeType=x-scheme-handler/discord-123456789012345678;',
     );
@@ -228,6 +235,69 @@ describe('Discord Rich Presence (SVC-03)', () => {
     client.connect();
     expect(client.connected).toBe(false);
     client.close();
+  });
+});
+
+describe('Links of an AppImage', () => {
+  const links = { id: 'fr.example.game', name: 'My Game', appImage: '/home/ann/My Game.AppImage' };
+
+  it('writes a hidden entry for the current user and makes it the default of the scheme', () => {
+    const plan = appImageLinksPlan(links, '/home/ann', '');
+    expect(plan.files).toEqual([
+      {
+        path: '/home/ann/.local/share/applications/fr.example.game-links.desktop',
+        content: [
+          '[Desktop Entry]',
+          'Name=My Game',
+          'Exec="/home/ann/My Game.AppImage" %u',
+          'Type=Application',
+          'NoDisplay=true',
+          'Categories=Game;',
+          'MimeType=x-scheme-handler/fr.example.game;',
+          '',
+        ].join('\n'),
+      },
+    ]);
+    expect(plan.commands).toEqual([
+      [
+        'xdg-mime',
+        ['default', 'fr.example.game-links.desktop', 'x-scheme-handler/fr.example.game'],
+      ],
+    ]);
+    expect(appImageLinksPlan(links, '/home/ann', '/data').files[0]!.path).toBe(
+      '/data/applications/fr.example.game-links.desktop',
+    );
+  });
+
+  it('quotes a path that needs it, escaping what desktop entries reserve', () => {
+    expect(execWithUrl('/home/zoé/NumX-6.2.AppImage')).toBe('/home/zoé/NumX-6.2.AppImage %u');
+    expect(execWithUrl('/a/50% "$x".AppImage')).toBe(String.raw`"/a/50%% \\"\\$x\\".AppImage" %u`);
+  });
+
+  it('follows the AppImage when it moves', async () => {
+    const data = tempDir();
+    for (const appImage of ['/old/game.AppImage', '/new/game.AppImage']) {
+      const { files } = appImageLinksPlan({ ...links, appImage }, '/home/ann', data);
+      await applyRegistration({ files, commands: [] });
+      expect(readFileSync(files[0]!.path, 'utf8')).toContain(`Exec=${appImage} %u\n`);
+    }
+  });
+
+  it('knows the AppImage it runs from, not one that started it', () => {
+    const mount = realpathSync(tempDir());
+    const env = { APPIMAGE: '/home/ann/game.AppImage', APPDIR: mount };
+    expect(runningAppImage(env, join(mount, 'game'))).toBe('/home/ann/game.AppImage');
+    expect(runningAppImage(env, '/opt/Game/game')).toBeUndefined();
+    expect(runningAppImage({}, '/opt/Game/game')).toBeUndefined();
+  });
+
+  it('finds the entry a deb package installed', () => {
+    const system = tempDir();
+    const env = { XDG_DATA_HOME: tempDir(), XDG_DATA_DIRS: `/nowhere:${system}` };
+    expect(hasDesktopEntry(links.id, env)).toBe(false);
+    mkdirSync(join(system, 'applications'));
+    writeFileSync(join(system, 'applications', `${links.id}.desktop`), '');
+    expect(hasDesktopEntry(links.id, env)).toBe(true);
   });
 });
 
@@ -509,6 +579,13 @@ describe('builds (PF-03, PF-05, PF-07)', () => {
     });
     expect(win.win).not.toHaveProperty('azureSignOptions');
     expect(win.win).toMatchObject({ target: DESKTOP_TARGETS.win });
+    // The installer looks for the game by its .exe name, not by the folder it was itself started from.
+    const include = (win.nsis as { include: string }).include;
+    const nsh = readFileSync(include, 'utf8');
+    expect(nsh).toContain('!macro customCheckAppRunning');
+    // Uninstalling leaves no link that opens a program that is gone.
+    expect(nsh).toContain('!macro customUnInstall');
+    expect(nsh).toContain('"$INSTDIR\\${APP_EXECUTABLE_FILENAME}"');
     expect(DESKTOP_TARGETS.win.map((t) => t.target)).toEqual(['nsis', 'portable']);
     expect(DESKTOP_TARGETS.mac).toEqual([
       { target: 'dmg', arch: ['x64', 'arm64'] },

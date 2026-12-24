@@ -42,6 +42,24 @@ describe('Scene with a renderer', () => {
     expect(scene.world.parent).toBe(view);
   });
 
+  it('keeps a scene out of the picture until its create has finished', async () => {
+    let finish!: () => void;
+    let stage: Scene['stage'] | undefined;
+    class Slow extends Scene {
+      override async create(): Promise<void> {
+        stage = this.stage;
+        await new Promise<void>((resolve) => (finish = resolve));
+      }
+    }
+    const game = await startGame({ scenes: scenes({ main: Empty, slow: Slow }) });
+    const change = game.goto('slow' as never);
+    await expect.poll(() => stage).toBeDefined();
+    expect(stage!.renderable).toBe(false);
+    finish();
+    await change;
+    expect(stage!.renderable).toBe(true);
+  });
+
   it('hosts another scene in a masked rectangle of its HUD and steps it', async () => {
     class Mini extends Scene {
       steps2 = 0;

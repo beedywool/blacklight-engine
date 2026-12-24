@@ -1,8 +1,8 @@
 // NET-02 rollback and NET-05 harness on a small deterministic simulation.
 import { describe, expect, it } from 'vitest';
-import type { DesyncReport } from '../src/rollback';
+import { RollbackSession, type DesyncReport } from '../src/rollback';
 import { SimulatedNetwork, simulateMatch } from '../src/testing';
-import { counterInstance } from './helpers';
+import { bot, counterInstance } from './helpers';
 
 const tick = 1000 / 60;
 
@@ -171,6 +171,102 @@ describe('rollback session', () => {
     expect(instances[0]!.session.frame).toBeGreaterThan(850);
   });
 
+  it('removes a player that left on the same step everywhere, even when its input was guessed right', () => {
+    const network = new SimulatedNetwork({ latency: 90 });
+    const instances = network.matches({ players: 3 }).map((match) => {
+      // The state counts the steps each player is there, as a game that removes who left.
+      const states: { there: number[] } = { there: [0, 0, 0] };
+      const session: RollbackSession<number[]> = new RollbackSession(
+        match,
+        {
+          save: () => [...states.there],
+          load: (state) => void (states.there = [...state]),
+          step: (_inputs, _previous, frame) =>
+            states.there.forEach((_, i) => {
+              if (session.connected(i + 1, frame)) states.there[i]!++;
+            }),
+          serialize: (state) => JSON.stringify(state),
+          deserialize: (text) => JSON.parse(text) as number[],
+        },
+        { inputSize: 1, sample: () => new Uint8Array(1) },
+      );
+      return { session, states };
+    });
+    const leaves: number[] = [];
+    instances[0]!.session.events.on('leave', ({ frame }) => leaves.push(frame));
+    for (let f = 0; f < 600; f++) {
+      network.advance(tick);
+      if (f === 300) network.disconnect(3);
+      // The second machine runs behind: it hears of the leave at another step than the first one.
+      instances.forEach(({ session }, i) => {
+        if ((i === 2 && f >= 300) || (i === 1 && f < 4)) return;
+        session.tick();
+      });
+    }
+    for (const { states } of instances.slice(0, 2)) expect(states.there[2]).toBe(leaves[0]);
+  });
+
+  it('lets a late spectator in with a state every machine agrees on, and past a leave', () => {
+    for (const leaveAt of [Infinity, 400, 401, 402, 403, 404, 405, 406, 407, 408]) {
+      const network = new SimulatedNetwork({ latency: 60 });
+      const matches = network.matches({ players: 3 });
+      // Inputs that change at every step: each guess is wrong.
+      const sample = (player: number, frame: number) => bot(player, frame * 11);
+      const players = matches.map((match) => counterInstance(match, { sample }));
+      const run = (from: number, to: number, all: { tick: () => void }[]) => {
+        for (let f = from; f < to; f++) {
+          network.advance(tick);
+          if (f === leaveAt) network.disconnect(2);
+          for (const one of all) if (one !== players[1] || f < leaveAt) one.tick();
+        }
+      };
+      run(0, 396, players);
+      const late = counterInstance({
+        ...matches[0]!,
+        self: 4,
+        local: [],
+        late: true,
+        transport: network.connect(4),
+      });
+      run(396, 900, [...players, late]);
+      const mine = [...late.session.checksums];
+      expect(mine.length).toBeGreaterThan(8);
+      for (const [frame, hash] of mine)
+        expect([leaveAt, frame, hash]).toEqual([
+          leaveAt,
+          frame,
+          players[0]!.session.checksums.get(frame),
+        ]);
+    }
+  });
+
+  it('keeps a late spectator waiting while the game says its state cannot be handed over', () => {
+    const network = new SimulatedNetwork({ latency: 30 });
+    const matches = network.matches({ players: 2 });
+    const players = matches.map((match) => {
+      const instance = counterInstance(match);
+      Object.assign(instance.game, { canSync: () => instance.session.frame > 260 });
+      return instance;
+    });
+    const late = counterInstance({
+      ...matches[0]!,
+      self: 3,
+      local: [],
+      late: true,
+      transport: network.connect(3),
+    });
+    const synced: number[] = [];
+    late.session.events.on('synced', ({ frame }) => synced.push(frame));
+    for (let f = 0; f < 400; f++) {
+      network.advance(tick);
+      for (const one of [...players, late]) one.tick();
+    }
+    expect(synced).toHaveLength(1);
+    // Answered on the first step it can be, not at the next request.
+    expect(synced[0]!).toBeGreaterThan(250);
+    expect(synced[0]!).toBeLessThan(265);
+  });
+
   it('waits for every machine to load, then begins on the first step everywhere', () => {
     const network = new SimulatedNetwork({ latency: 50 });
     const matches = network.matches({ players: 3 });
@@ -206,6 +302,45 @@ describe('rollback session', () => {
       for (const i of two) i.tick();
     }
     for (const i of two) expect(i.session.frame).toBeGreaterThan(200);
+  });
+
+  it('gives its last inputs to a machine that was away as the match ended', () => {
+    const network = new SimulatedNetwork({ latency: 40 });
+    let cut = false;
+    const all = network.matches({ players: 3 }).map((match, i) => {
+      if (i < 2) return counterInstance(match);
+      const { transport } = match;
+      return counterInstance({
+        ...match,
+        transport: {
+          ...transport,
+          send: (data, to) => void (cut || transport.send(data, to)),
+          onMessage: (listener) =>
+            transport.onMessage((data, from) => void (cut || listener(data, from))),
+        },
+      });
+    });
+    const run = (steps: number, machines: typeof all) => {
+      for (let f = 0; f < steps; f++) {
+        network.advance(tick);
+        for (const one of machines) one.tick();
+      }
+    };
+    run(300, all);
+    const away = all[2]!;
+    cut = true;
+    run(6, all);
+    // The two others know enough to end the match, and simulate no further.
+    const end = Math.min(...all.slice(0, 2).map(({ session }) => session.confirmedFrame));
+    expect(end).toBeGreaterThan(away.session.confirmedFrame);
+    for (const { session } of all.slice(0, 2)) session.retire();
+    run(60, [away]);
+    cut = false;
+    run(60, [away]);
+    expect(away.session.confirmedFrame).toBeGreaterThanOrEqual(end);
+    const { messagesSent } = all[0]!.session.stats;
+    run(60, [away]);
+    expect(all[0]!.session.stats.messagesSent).toBe(messagesSent);
   });
 
   it('confirms the steps every machine agrees on, behind the predicted ones', () => {

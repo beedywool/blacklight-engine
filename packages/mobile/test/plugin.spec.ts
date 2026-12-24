@@ -150,16 +150,14 @@ describe('mobile() plugin', () => {
     expect(presses).toBe(2);
   });
 
-  it('stops the game in the background and restores the bars on return', async () => {
+  it('stops the game in the background and wakes it on return', async () => {
     const dispatch = vi.fn();
     vi.stubGlobal('dispatchEvent', dispatch);
     const device = fakeDevice();
     await mobile({ plugins: device.plugins })(fakeGame());
-    device.calls.length = 0;
     device.fire('pause');
     device.fire('resume');
     expect(dispatch.mock.calls.map(([event]) => (event as Event).type)).toEqual(['blur', 'focus']);
-    expect(device.calls.map(([name]) => name)).toEqual(['systemBars.hide']);
   });
 
   it('starts even when keep-awake or system bars fail', async () => {

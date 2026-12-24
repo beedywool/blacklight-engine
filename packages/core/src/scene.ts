@@ -38,7 +38,7 @@ import {
 } from './serialize';
 import { ObjectIndex } from './object-index';
 import { didYouMean } from './suggest';
-import { Timers, type TimersState } from './timers';
+import { Timers, type TimerOptions, type TimersState } from './timers';
 import { Tweens, type Tween, type TweenOptions } from './tween';
 
 /** Events the engine emits on {@link Scene.events}; a game's own events have any name. */
@@ -726,8 +726,8 @@ export abstract class Scene<P = void> {
   }
 
   /** Runs `callback` after `ms` of game time, unless the scene ends first. */
-  after(ms: number, callback: () => void): Unsubscribe {
-    return this.timers.after(ms, callback);
+  after(ms: number, callback: () => void, options?: TimerOptions): Unsubscribe {
+    return this.timers.after(ms, callback, options);
   }
 
   /** Runs `callback` every `ms` of game time while the scene runs. */

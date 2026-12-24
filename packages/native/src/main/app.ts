@@ -36,6 +36,7 @@ import {
 } from './modules';
 import { dataFolder, defaultDataDir } from './files';
 import { loadSaveKey } from './keystore';
+import { hasDesktopEntry, registerAppImageLinks, runningAppImage } from './launch';
 import { APP_HOST, APP_ORIGIN, APP_SCHEME, type AppManifest } from './manifest';
 import { allowPopups } from './popups';
 import { addEventSink, callNative, emitToGame, method, registerNative } from './registry';
@@ -176,7 +177,7 @@ export function startApp(options: StartOptions = {}): void {
           command:
             process.platform === 'darwin'
               ? resolve(process.execPath, '../../..') // the .app bundle
-              : (process.env.APPIMAGE ?? process.execPath),
+              : (runningAppImage() ?? process.execPath),
           ...(manifest.steam ? { steamAppId: manifest.steam.appId } : {}),
         });
       }
@@ -216,7 +217,13 @@ export function startApp(options: StartOptions = {}): void {
   // OAuth redirects and invitations come back as `<game id>:/…` URLs (macOS: open-url; Windows
   // and Linux: the command line of a second instance, or of this one).
   const links = new DeepLinks(manifest.id);
-  app.setAsDefaultProtocolClient(manifest.id);
+  const appImage = app.isPackaged ? runningAppImage() : undefined;
+  // Electron would make `<id>.desktop` the default, which only the deb package installs.
+  if (appImage && !hasDesktopEntry(manifest.id)) {
+    void registerAppImageLinks({ id: manifest.id, name: manifest.name, appImage });
+  } else {
+    app.setAsDefaultProtocolClient(manifest.id);
+  }
   app.on('open-url', (event, url) => {
     event.preventDefault();
     links.receive(url);

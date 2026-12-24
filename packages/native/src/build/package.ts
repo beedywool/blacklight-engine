@@ -81,6 +81,67 @@ export interface PackageOptions {
 }
 
 /**
+ * NSIS include of the Windows installer. electron-builder looks for the running game by path: any
+ * program under a path that starts with the install folder counts, the installer itself included when
+ * it was downloaded there, and it then closes itself. Looking for the game's own .exe name avoids it.
+ *
+ * The installer keeps a copy of itself for electron-updater, which these games do not use: it is as
+ * big as the game, so it goes. The links the game registers for itself at each start (its id,
+ * `discord-<appId>`) are unknown to the uninstaller, which finds them by the program they open.
+ */
+const INSTALLER_NSH = `!include "getProcessInfo.nsh"
+Var pid
+
+!macro customCheckAppRunning
+  Var /GLOBAL IsPowerShellAvailable
+  StrCpy $IsPowerShellAvailable 1
+  !insertmacro _CHECK_APP_RUNNING
+!macroend
+
+!macro dropInstallerCopy
+  \${if} $installMode == "all"
+    SetShellVarContext current
+  \${endif}
+  Delete "$LOCALAPPDATA\\\${APP_INSTALLER_STORE_FILE}"
+  \${GetParent} "$LOCALAPPDATA\\\${APP_INSTALLER_STORE_FILE}" $R0
+  RMDir $R0
+  \${if} $installMode == "all"
+    SetShellVarContext all
+  \${endif}
+!macroend
+
+!macro customInstall
+  !insertmacro dropInstallerCopy
+!macroend
+
+!macro customUnInstall
+  \${ifNot} \${isUpdated}
+    !insertmacro dropInstallerCopy
+    StrCpy $R0 0
+    StrCpy $R1 '"$INSTDIR\\\${APP_EXECUTABLE_FILENAME}"'
+    StrLen $R2 $R1
+    \${do}
+      EnumRegKey $R3 HKCU "Software\\Classes" $R0
+      \${if} $R3 == ""
+        \${break}
+      \${endif}
+      ReadRegStr $R4 HKCU "Software\\Classes\\$R3\\shell\\open\\command" ""
+      StrCpy $R4 $R4 $R2
+      \${if} $R4 == $R1
+        ClearErrors
+        DeleteRegKey HKCU "Software\\Classes\\$R3"
+        \${if} \${errors}
+          IntOp $R0 $R0 + 1
+        \${endif}
+      \${else}
+        IntOp $R0 $R0 + 1
+      \${endif}
+    \${loop}
+  \${endif}
+!macroend
+`;
+
+/**
  * electron-builder configuration of a Blacklight game: targets per OS, ASAR with native addons
  * unpacked, release fuses, signing as {@link signingPlan} reports it, and the deep-link scheme.
  *
@@ -107,6 +168,8 @@ export function builderConfig(options: PackageOptions): Configuration {
     : DESKTOP_TARGETS[options.os].map((t) => ({ ...t, arch: options.arch ?? t.arch }));
   const entitlements = join(options.appDir, '..', 'entitlements.mac.plist');
   if (options.os === 'mac') writeFileSync(entitlements, MAC_ENTITLEMENTS);
+  const installer = join(options.appDir, '..', 'installer.nsh');
+  if (options.os === 'win') writeFileSync(installer, INSTALLER_NSH);
   return {
     appId: options.id,
     productName: options.name,
@@ -140,7 +203,12 @@ export function builderConfig(options: PackageOptions): Configuration {
           }
         : {}),
     },
-    nsis: { oneClick: false, allowToChangeInstallationDirectory: true, perMachine: false },
+    nsis: {
+      oneClick: false,
+      allowToChangeInstallationDirectory: true,
+      perMachine: false,
+      include: installer,
+    },
     portable: { artifactName: '${productName}-${version}-portable.${ext}' },
     mac: {
       target: targets,

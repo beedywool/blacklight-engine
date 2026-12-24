@@ -84,6 +84,7 @@ export function installFakeNative(appId: string): void {
     KeepAwake: { keepAwake: ok, allowSleep: ok, isSupported: () => ({ isSupported: true }) },
     ScreenOrientation: { lock: ok, unlock: ok, orientation: () => ({ type: 'landscape-primary' }) },
     SystemBars: { hide: ok, show: ok, setStyle: ok, setAnimation: ok },
+    BlacklightFullScreen: { hide: ok, show: ok },
     Browser: { open: ok, close: ok },
     BlacklightGames: {
       signIn: () => ({ authenticated: true, playerId: 'fake', displayName: 'Fake Player' }),

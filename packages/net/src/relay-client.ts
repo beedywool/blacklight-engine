@@ -14,6 +14,9 @@ import {
 } from './protocol';
 import type { OnlineMatch, Transport, Unlisten } from './transport';
 
+/** Messages kept for a session that does not listen yet: later ones say again what they said. */
+const EARLY_KEPT = 2000;
+
 /**
  * A refusal or failure reported by the relay, thrown by the {@link RelayClient} methods. Branch on
  * `code` to show the player a useful message.
@@ -185,6 +188,8 @@ export class RelayClient {
   private readonly messageListeners = new Set<(data: Uint8Array, from: number) => void>();
   private readonly leaveListeners = new Set<(member: number) => void>();
   private started: OnlineMatch | undefined;
+  /** What the others said since the start, until this machine's session listens (the game may load meanwhile). */
+  private early: { from: number; data?: Uint8Array }[] | undefined;
   private matchWaiters = new Set<{
     resolve: (match: OnlineMatch) => void;
     reject: (error: unknown) => void;
@@ -305,6 +310,8 @@ export class RelayClient {
       const bytes = new Uint8Array(data);
       if (bytes.length < 1) return;
       const payload = bytes.subarray(1);
+      if (this.early && this.early.length < EARLY_KEPT)
+        this.early.push({ from: bytes[0]!, data: payload });
       for (const listener of this.messageListeners) listener(payload, bytes[0]!);
       return;
     }
@@ -343,6 +350,7 @@ export class RelayClient {
         this.room = undefined;
         this.member = undefined;
         this.started = undefined;
+        this.early = undefined;
         this.lastMatch = 0;
         this.dropMatchWaiters(new RelayError('not-in-room', 'Left the room before the match.'));
         if (message.reason === 'kicked') this.events.emit('kicked');
@@ -355,6 +363,7 @@ export class RelayClient {
         this.onStart(message.start);
         break;
       case 'left':
+        this.early?.push({ from: message.member });
         for (const listener of this.leaveListeners) listener(message.member);
         break;
     }
@@ -365,6 +374,7 @@ export class RelayClient {
     // Each match starts once: a repeated start message changes nothing.
     if (start.match <= this.lastMatch) return;
     this.lastMatch = start.match;
+    this.early = [];
     const self = this.member!;
     const match: OnlineMatch = {
       id: start.match,
@@ -390,6 +400,8 @@ export class RelayClient {
   }
 
   private transport(): Transport {
+    const { early } = this;
+    let hear: ((data: Uint8Array, from: number) => void) | undefined;
     return {
       send: (data, to = 0) => {
         if (data.length + 1 > MAX_MESSAGE_BYTES) {
@@ -406,10 +418,19 @@ export class RelayClient {
       },
       onMessage: (listener): Unlisten => {
         this.messageListeners.add(listener);
+        hear ??= listener;
         return () => this.messageListeners.delete(listener);
       },
       onLeave: (listener): Unlisten => {
         this.leaveListeners.add(listener);
+        // In the order it came: a leave is dated by the inputs received before it.
+        if (early && this.early === early) {
+          this.early = undefined;
+          for (const { from, data } of early) {
+            if (data) hear?.(data, from);
+            else listener(from);
+          }
+        }
         return () => this.leaveListeners.delete(listener);
       },
     };
@@ -682,6 +703,7 @@ export class RelayClient {
         this.room = undefined;
         this.member = undefined;
         this.started = undefined;
+        this.early = undefined;
         this.lastMatch = 0;
         this.dropMatchWaiters(
           new RelayError('not-in-room', 'The room was lost with the connection.'),

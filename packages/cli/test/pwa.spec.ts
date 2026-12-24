@@ -75,6 +75,42 @@ describe('service worker', () => {
     // Valid JavaScript.
     expect(() => new Function(source)).not.toThrow();
   });
+
+  it('answers with the game only for its own page, or for any page offline', async () => {
+    const source = serviceWorkerSource({ id: 'com.example.game', version: '1', files: [] });
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const cache = {
+      match: (request: string | { url: string }) =>
+        Promise.resolve(
+          request === './' || (request as { url: string }).url === 'https://host/'
+            ? 'the game'
+            : undefined,
+        ),
+    };
+    let online = true;
+    new Function('self', 'caches', 'fetch', source)(
+      {
+        addEventListener: (name: string, listener: (event: unknown) => void) =>
+          (listeners[name] = listener),
+        location: { origin: 'https://host' },
+      },
+      { open: () => Promise.resolve(cache) },
+      () => (online ? Promise.resolve('the server') : Promise.reject(new Error('offline'))),
+    );
+    const open = (url: string, mode = 'navigate') => {
+      let answer: Promise<unknown> | undefined;
+      listeners.fetch!({
+        request: { url, mode, method: 'GET', headers: new Headers() },
+        respondWith: (response: Promise<unknown>) => (answer = response),
+      });
+      return answer;
+    };
+    expect(await open('https://host/')).toBe('the game');
+    expect(await open('https://host/server/callback?code=1')).toBe('the server');
+    online = false;
+    expect(await open('https://host/server/callback?code=1')).toBe('the game');
+    await expect(open('https://host/data.json', 'cors')).rejects.toThrow('offline');
+  });
 });
 
 describe('createViteConfig', () => {

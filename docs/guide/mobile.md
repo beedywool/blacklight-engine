@@ -63,6 +63,8 @@ export default defineConfig({
 
 The other fields come from the top level: `id` is the application id and bundle identifier (it cannot change after the first store upload), `name` is the name under the icon, `version` is the visible version. Android's `versionCode` and iOS's build number are derived from it: `major × 1 000 000 + minor × 1 000 + patch`, so `1.4.0` is `1004000` and every release sorts above the previous one.
 
+With `'hidden'`, Android hides both bars again whenever the game gets the focus back (a dialog, the notification shade, the keyboard, another app), and the game fills the whole screen, under the camera cut-out too. Keep buttons and text out of the cut-out with the [safe area](./ui-style): `Anchor` does it for you.
+
 ## The native project
 
 The CLI generates the Capacitor project in `.blacklight/mobile/` (git-ignored) the first time, then syncs it on every build: web files, plugins, `capacitor.config.json`, and the settings above. It is a regular Android Studio / Xcode project:

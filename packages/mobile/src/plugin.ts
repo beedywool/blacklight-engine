@@ -123,11 +123,7 @@ export function mobile(options: MobileOptions = {}): (game: Game) => Promise<voi
     // The WebView keeps running JavaScript for a moment in the background: blur stops the loop,
     // releases held keys and suspends audio, the same path as a hidden browser tab.
     platform.on('pause', () => globalThis.dispatchEvent?.(new Event('blur')));
-    platform.on('resume', () => {
-      globalThis.dispatchEvent?.(new Event('focus'));
-      // Android shows the bars again after some system dialogs.
-      if (settings.statusBar === 'hidden') void plugins.systemBars.hide().catch(() => {});
-    });
+    platform.on('resume', () => globalThis.dispatchEvent?.(new Event('focus')));
     await platform.init();
     game.platform = platform;
     const startup: Promise<unknown>[] = [];

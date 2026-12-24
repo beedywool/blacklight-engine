@@ -28,6 +28,34 @@ const multiples = (every: number, upTo: number) =>
   Array.from({ length: Math.floor(upTo / every) }, (_, i) => (i + 1) * every);
 
 describe('time accumulators on 60 Hz steps', () => {
+  it('skips to a time with the timers a scene that ran until then would have', () => {
+    const start = () => {
+      const timers = new Timers();
+      const fired: string[] = [];
+      timers.every(700, () => fired.push('every'));
+      timers.after(200, () => fired.push('early'));
+      timers.after(9000, () => fired.push('late'));
+      return { timers, fired };
+    };
+    for (const steps of [1, 11, 12, 41, 42, 43, 300, 539, 540]) {
+      const ran = start();
+      let now = 0;
+      for (let i = 0; i < steps; i++) {
+        ran.timers.advance(STEP_MS);
+        now += STEP_MS;
+      }
+      ran.fired.length = 0;
+      const skipped = start();
+      skipped.timers.skipTo(now);
+      expect(skipped.fired).toEqual([]);
+      for (let i = 0; i < 600; i++) {
+        ran.timers.advance(STEP_MS);
+        skipped.timers.advance(STEP_MS);
+        expect(skipped.fired).toEqual(ran.fired);
+      }
+    }
+  });
+
   it('fires timers on the exact step', () => {
     const timers = new Timers();
     let fired = false;

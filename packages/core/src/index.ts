@@ -47,7 +47,12 @@ export type {
 } from './register';
 
 // Objects
-export { GameObject, type GameObjectClass, type SpawnProps } from './objects/game-object';
+export {
+  GameObject,
+  type DisplayOnly,
+  type GameObjectClass,
+  type SpawnProps,
+} from './objects/game-object';
 export { AnimatedSprite, Sprite } from './objects/sprite';
 export { Container, Graphics, Text, Video, type TextOptions } from './objects/basic';
 export {
@@ -323,7 +328,7 @@ export {
   type ClipOptions,
   type ClipRecorder,
 } from './replay-clip';
-export { Timers } from './timers';
+export { Timers, type TimerOptions } from './timers';
 export { Tween, Tweens, type EaseName, type SpringOptions, type TweenOptions } from './tween';
 export { computeViewport, type Viewport } from './viewport';
 

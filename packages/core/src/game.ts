@@ -119,6 +119,11 @@ export interface UiScreenHandle {
   readonly id: number;
   /** Closes the screen; `result` resolves {@link UiScreenHandle.result}. */
   close(result?: unknown): void;
+  /**
+   * Resolves when the screen can paint whole and starts to enter, or when it closes before that.
+   * A scene that awaits it in `create` appears together with its screen.
+   */
+  readonly ready: Promise<void>;
   /** Resolves with the screen's result when it closes. */
   readonly result: Promise<unknown>;
 }
@@ -681,8 +686,11 @@ export class Game {
       this.scene = undefined;
       previous.dispose();
     }
+    // Half built, it would show without its screen while its `create` waits for something.
+    scene.stage.renderable = false;
     this.world.addChildAt(scene.stage, 0);
     await scene.start(params);
+    scene.stage.renderable = true;
     this.warmUp();
     this.steps.reset();
     this.scene = scene;

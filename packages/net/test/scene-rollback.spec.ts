@@ -1,6 +1,6 @@
 // NET-02 on engine scenes: inputs reach input.player(n), snapshots are restored on rollback,
 // local devices and the UI keep their own input, replays are silent.
-import { GameObject, Scene } from '@blacklight/core';
+import { GameObject, Scene, Sprite, Text } from '@blacklight/core';
 import { describe, expect, it } from 'vitest';
 import { checksum, diffStates, stableStringify } from '../src/checksum';
 import { InputCodec } from '../src/codec';
@@ -197,5 +197,146 @@ describe('checksums and reports', () => {
       { path: 'objects[id=2].core.x', local: 5, remote: 6 },
       { path: 'objects[id=3]', local: undefined, remote: { id: 3, core: { x: 0 } } },
     ]);
+  });
+});
+
+/** Its rules live in timers: one from `create()`, one the state tells the end of, and one nothing tells of. */
+class Clockwork extends Scene<{ match: OnlineMatch }> {
+  net!: SceneRollback;
+  gear!: Gear;
+
+  override create({ match }: { match: OnlineMatch }) {
+    this.net = rollback(this, match, { inputs: INPUTS, sample: bot });
+    this.gear = this.spawn(Gear, {});
+    this.every(700, () => this.gear.turns++);
+    this.net.events.on('synced', () => {
+      const { openedAt, open } = this.gear;
+      if (open) this.close(1900 - (this.steps - openedAt) * (1000 / 60));
+    });
+  }
+
+  private close(ms: number) {
+    this.after(ms, () => (this.gear.open = false));
+  }
+
+  override update() {
+    const gear = this.gear;
+    if (this.steps % 250 === 0) {
+      gear.open = true;
+      gear.openedAt = this.steps;
+      this.close(1900);
+    }
+    if (this.steps % 90 === 0) {
+      gear.hurt = true;
+      this.after(500, () => (gear.hurt = false), { holdsSync: true });
+    }
+    gear.x += gear.open ? 1 : 0;
+    gear.y += gear.hurt ? 1 : 0;
+  }
+}
+
+class Gear extends GameObject {
+  turns = 0;
+  open = false;
+  openedAt = 0;
+  hurt = false;
+}
+
+describe('a late spectator of a scene with timers', () => {
+  it('sees the same match, whenever it comes', async () => {
+    for (let joinsAt = 500; joinsAt < 760; joinsAt += 13) {
+      const network = new SimulatedNetwork({ latency: 40 });
+      const matches = network.matches({ players: 2 });
+      const open = (match: OnlineMatch) => headlessScene(Clockwork, 'clockwork', { match });
+      const players = await Promise.all(matches.map(open));
+      const run = (steps: number, all: Clockwork[]) => {
+        for (let i = 0; i < steps; i++) {
+          network.advance(1000 / 60);
+          for (const scene of all) scene.step(1 / 60);
+        }
+      };
+      run(joinsAt, players);
+      const late = await open({
+        ...matches[0]!,
+        self: 3,
+        local: [],
+        late: true,
+        transport: network.connect(3),
+      });
+      run(400, [...players, late]);
+      const mine = [...late.net.session.checksums];
+      expect(mine.length).toBeGreaterThan(8);
+      for (const [frame, hash] of mine)
+        expect([frame, hash]).toEqual([frame, players[0]!.net.session.checksums.get(frame)]);
+    }
+  });
+});
+
+class Backdrop extends Sprite {
+  static override displayOnly = ['animation', 'alpha', 'visible'] as const;
+}
+
+/** Each machine shows its own backdrop and words. */
+class Stage extends Race {
+  override create(params: { match: OnlineMatch }) {
+    super.create({ ...params, sample: bot });
+    const { self } = params.match;
+    this.spawn(Backdrop, { alpha: self / 10, visible: self === 1 });
+    this.spawn(Text, { text: `Machine ${self}` });
+  }
+}
+
+describe('what each machine shows its own way', () => {
+  const play = async (steps: number, cheat?: (scene: Stage) => void) => {
+    const network = new SimulatedNetwork({ latency: 40 });
+    const scenes = await Promise.all(
+      network.matches({ players: 2 }).map((match) => headlessScene(Stage, 'stage', { match })),
+    );
+    const desyncs: number[] = [];
+    const paths: string[] = [];
+    scenes[0]!.net.events.on('desync', ({ frame }) => desyncs.push(frame));
+    scenes[0]!.net.events.on('desyncReport', ({ differences }) =>
+      paths.push(...differences.map(({ path }) => path)),
+    );
+    for (let i = 0; i < steps; i++) {
+      if (i === steps / 2) cheat?.(scenes[1]!);
+      network.advance(1000 / 60);
+      for (const scene of scenes) scene.step(1 / 60);
+    }
+    return { scenes, network, desyncs, paths };
+  };
+
+  it('is not compared', async () => {
+    const { scenes, desyncs } = await play(300);
+    expect(scenes.map((scene) => scene.find(Text)!.text)).toEqual(['Machine 1', 'Machine 2']);
+    expect(scenes[0]!.net.session.checksums.size).toBeGreaterThan(5);
+    expect(desyncs).toEqual([]);
+  });
+
+  it('does not hide a real difference, which the report names alone', async () => {
+    const { desyncs, paths } = await play(300, (scene) => {
+      scene.find(Backdrop)!.y += 1;
+    });
+    expect(desyncs.length).toBeGreaterThan(0);
+    expect(new Set(paths)).toEqual(new Set(['objects[id=3].core.y']));
+  });
+
+  it('is in the state a late spectator receives', async () => {
+    const { scenes, network } = await play(200);
+    const late = await headlessScene(Stage, 'stage', {
+      match: {
+        ...scenes[0]!.net.match,
+        self: 3,
+        local: [],
+        transport: network.connect(3),
+        late: true,
+      },
+    });
+    for (let i = 0; i < 30; i++) {
+      network.advance(1000 / 60);
+      for (const scene of [...scenes, late]) scene.step(1 / 60);
+    }
+    expect(late.find(Text)!.text).toBe('Machine 1');
+    expect(late.find(Backdrop)!.alpha).toBe(0.1);
   });
 });

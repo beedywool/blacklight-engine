@@ -9,7 +9,7 @@ import {
 import { VIDEO_EXTENSIONS } from '../assets';
 import type { HitboxSpec } from '../collision/shapes';
 import type { AssetKey } from '../register';
-import { GameObject } from './game-object';
+import { GameObject, type DisplayOnly } from './game-object';
 
 /**
  * An empty object that groups others: move, rotate or fade them together.
@@ -47,6 +47,8 @@ export interface TextOptions {
  * ```
  */
 export class Text extends GameObject {
+  /** Its words depend on the machine's language. */
+  static override displayOnly: readonly DisplayOnly[] | undefined = ['state'];
   /** Use bitmap fonts for every instance of the class. */
   static bitmap = false;
   /** The displayed Pixi text, replaced when `bitmap` changes. */

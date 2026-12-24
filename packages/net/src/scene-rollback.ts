@@ -1,5 +1,7 @@
 import {
   recorderOf,
+  type DisplayOnly,
+  type ObjectSnapshot,
   type ReplayRecorder,
   type ActionName,
   type PlayerInput,
@@ -62,9 +64,14 @@ function withoutNames(params: unknown, seed: string): unknown {
 /**
  * @internal Text of a snapshot, equal to `stableStringify({ ...snapshot, memory: undefined })`. Snapshots
  * share the records of unchanged objects, so their text is kept and only the others are written.
+ * `displayOnly` tells what to leave out of the objects of a class.
  */
 export class SnapshotText {
-  private readonly known = new WeakMap<object, string>();
+  private readonly known = new WeakMap<ObjectSnapshot, string>();
+
+  constructor(
+    private readonly displayOnly?: (type: string) => readonly DisplayOnly[] | undefined,
+  ) {}
 
   of(snapshot: SceneSnapshot): string {
     const objects = `[${snapshot.objects.map((o) => this.object(o)).join(',')}]`;
@@ -77,10 +84,22 @@ export class SnapshotText {
     return `{${parts.join(',')}}`;
   }
 
-  private object(record: object): string {
+  private object(record: ObjectSnapshot): string {
     let text = this.known.get(record);
-    if (text === undefined) this.known.set(record, (text = stableStringify(record)));
+    if (text === undefined) this.known.set(record, (text = stableStringify(this.compared(record))));
     return text;
+  }
+
+  private compared(record: ObjectSnapshot): object {
+    const left = this.displayOnly?.(record.type);
+    if (!left?.length) return record;
+    const without = (part: DisplayOnly) => (left.includes(part) ? { [part]: undefined } : {});
+    return {
+      ...record,
+      ...without('animation'),
+      ...without('state'),
+      core: { ...record.core, ...without('alpha'), ...without('visible') },
+    };
   }
 }
 
@@ -111,8 +130,12 @@ export class SceneRollback {
   private local: Uint8Array[] = [];
   private stepping: number | undefined;
   private disposed = false;
+  private retired = false;
   private last: SceneSnapshot | undefined;
   private readonly text = new SnapshotText();
+  private readonly comparedText = new SnapshotText(
+    (type) => this.scene.game.objectClass(type, this.scene.name).displayOnly,
+  );
 
   constructor(
     /** The scene played online. */
@@ -148,7 +171,7 @@ export class SceneRollback {
       this.outer = Object.hasOwn(scene, 'step') ? scene.step : undefined;
       scene.step = (dt: number) => this.tick(dt);
     }
-    scene.disposables.add(() => this.dispose());
+    scene.disposables.add(() => !this.retired && this.dispose());
   }
 
   /** What a replay of the match needs and the scene's input does not tell. */
@@ -167,6 +190,8 @@ export class SceneRollback {
       save: () => (this.last = this.scene.snapshot(this.last)),
       load: (state: SceneSnapshot) => {
         this.scene.restore(state);
+        // Timers are functions, which no text holds: those `create()` started go on from the match's time.
+        if (!state.memory) this.scene.timers.skipTo(this.timeOf(state.steps));
         this.last = state;
       },
       step: (inputs: readonly Uint8Array[], previous: readonly Uint8Array[], frame: number) => {
@@ -182,8 +207,21 @@ export class SceneRollback {
         }
       },
       serialize: (state: SceneSnapshot) => this.text.of(state),
+      compared: (state: SceneSnapshot) => this.comparedText.of(state),
       deserialize: (text: string) => JSON.parse(text) as SceneSnapshot,
+      canSync: ({ memory }: SceneSnapshot) =>
+        !memory ||
+        ![memory.timers, ...memory.objectTimers.values()].some(({ timers }) =>
+          timers.some(([timer]) => timer.holdsSync),
+        ),
     };
+  }
+
+  /** Game time (ms) after `steps` steps, added up as the timers do: a product differs in its last digits. */
+  private timeOf(steps: number): number {
+    let time = 0;
+    for (let step = 0; step < steps; step++) time += this.dt * 1000;
+    return time;
   }
 
   private tick(dt: number): void {
@@ -269,11 +307,28 @@ export class SceneRollback {
     return this.scene.game.input.player(n);
   }
 
+  /**
+   * The match is over and its scene closes, but a machine whose connection dropped as it ended still gets the
+   * last inputs of this one (see {@link RollbackSession.retire}). Call {@link SceneRollback.dispose} when the
+   * next match starts or the room is left.
+   */
+  retire(): void {
+    if (this.disposed || this.recorder?.playing) return;
+    this.release();
+    this.retired = true;
+    this.session.retire();
+  }
+
   /** Stops the session; the scene steps on its own again. Called when the scene ends. */
   dispose(): void {
+    this.session.dispose();
+    this.release();
+  }
+
+  /** The scene steps on its own again. */
+  private release(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.session.dispose();
     if (this.recorder?.playing) return;
     if (this.outer) this.scene.step = this.outer;
     else delete (this.scene as { step?: unknown }).step;

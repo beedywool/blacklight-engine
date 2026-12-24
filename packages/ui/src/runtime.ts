@@ -89,6 +89,8 @@ export interface ScreenEntry {
   element: HTMLElement | null;
   /** @internal Settles the opener's promise; close screens with {@link ScreenHandle.close}. */
   resolve(result: unknown): void;
+  /** @internal Settles {@link ScreenHandle.ready}. */
+  markReady(): void;
 }
 
 /** Returned by `open`, `push`, `replace` and `modal`. */
@@ -97,6 +99,12 @@ export interface ScreenHandle<R = unknown> {
   readonly id: number;
   /** Closes the screen; `result` resolves `result`. */
   close(result?: R): void;
+  /**
+   * Resolves when the screen's pictures and fonts can paint and it starts to enter (see
+   * {@link ScreenOptions.waitForAssets}), or when it closes before that. A scene that awaits it in
+   * `create` appears together with its screen.
+   */
+  readonly ready: Promise<void>;
   /** Resolves when the screen closes. */
   readonly result: Promise<R | undefined>;
 }
@@ -488,6 +496,8 @@ export class UiRuntime implements UiHost {
   ): ScreenHandle<R> {
     let resolve!: (value: unknown) => void;
     const result = new Promise<R | undefined>((r) => (resolve = r as (value: unknown) => void));
+    let markReady!: () => void;
+    const ready = new Promise<void>((r) => (markReady = r));
     if (options.modal) mode = 'modal';
     const menu = mode !== 'open';
     const named = typeof screen === 'string' ? this.resolveScreen(screen, owner) : undefined;
@@ -506,6 +516,7 @@ export class UiRuntime implements UiHost {
       backHandlers: markRaw(new Set<() => boolean | void>()),
       element: null,
       resolve,
+      markReady,
     }) as ScreenEntry;
     const show = () => {
       if (entry.closing) return;
@@ -525,13 +536,14 @@ export class UiRuntime implements UiHost {
     } else {
       show();
     }
-    return { id: entry.id, close: (value?: R) => this.close(entry, value), result };
+    return { id: entry.id, close: (value?: R) => this.close(entry, value), ready, result };
   }
 
   /** @internal Starts closing (the leave transition removes it). */
   close(entry: ScreenEntry, result?: unknown): void {
     if (entry.closing) return;
     entry.closing = true;
+    entry.markReady();
     entry.resolve(result);
     if (!entry.element) this.remove(entry);
     this.update();

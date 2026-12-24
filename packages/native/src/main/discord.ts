@@ -2,11 +2,10 @@
 // a named pipe on Windows), frames of [opcode u32le, length u32le, JSON]. Presence, party and
 // join / ask-to-join. When Discord is not running the client retries quietly.
 
-import { execFile } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { createConnection, type Socket } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { applyRegistration, execWithUrl, schemeEntryPlan, type RegistrationPlan } from './launch';
 import { method, registerNative } from './registry';
 import { v } from './validate';
 
@@ -366,7 +365,7 @@ export function discordLaunchPlan(
   platform: NodeJS.Platform = process.platform,
   home = homedir(),
   dataHome = process.env.XDG_DATA_HOME,
-): { files: { path: string; content: string }[]; commands: [string, string[]][] } {
+): RegistrationPlan {
   const scheme = `discord-${launch.appId}`;
   const steam =
     launch.steamAppId === undefined ? undefined : `steam://rungameid/${launch.steamAppId}`;
@@ -401,32 +400,17 @@ export function discordLaunchPlan(
       commands: [],
     };
   }
-  const file = `${scheme}.desktop`;
-  const exec = steam ? `xdg-open ${steam}` : `${quoteExec(launch.command)} %u`;
-  return {
-    files: [
-      {
-        // XDG: $XDG_DATA_HOME/applications, ~/.local/share when it is unset.
-        path: join(dataHome || join(home, '.local', 'share'), 'applications', file),
-        content: [
-          '[Desktop Entry]',
-          `Name=${launch.name.replace(/[\r\n]/g, ' ')}`,
-          `Exec=${exec}`,
-          'Type=Application',
-          'NoDisplay=true',
-          'Categories=Discord;Games;',
-          `MimeType=x-scheme-handler/${scheme};`,
-          '',
-        ].join('\n'),
-      },
-    ],
-    commands: [['xdg-mime', ['default', file, `x-scheme-handler/${scheme}`]]],
-  };
-}
-
-/** A path for a desktop entry's `Exec`: quoted, with the characters the spec reserves escaped. */
-function quoteExec(path: string): string {
-  return `"${path.replace(/(["`$\\])/g, '\\$1')}"`;
+  return schemeEntryPlan(
+    {
+      scheme,
+      entry: scheme,
+      name: launch.name,
+      exec: steam ? `xdg-open ${steam}` : execWithUrl(launch.command),
+      categories: 'Discord;Games;',
+    },
+    home,
+    dataHome,
+  );
 }
 
 /**
@@ -434,19 +418,8 @@ function quoteExec(path: string): string {
  * Failures are logged and ignored: presence and joins of a running game work without it.
  */
 export async function registerDiscordLaunch(launch: DiscordLaunch): Promise<void> {
-  const plan = discordLaunchPlan(launch);
   try {
-    for (const file of plan.files) {
-      await mkdir(dirname(file.path), { recursive: true });
-      await writeFile(file.path, file.content);
-    }
-    for (const [command, args] of plan.commands) {
-      await new Promise<void>((resolve, reject) =>
-        execFile(command, args, { windowsHide: true }, (error) =>
-          error ? reject(error) : resolve(),
-        ),
-      );
-    }
+    await applyRegistration(discordLaunchPlan(launch));
   } catch (error) {
     console.warn(
       `[blacklight] Discord cannot start the game from Join (${(error as Error).message}); joining a running game still works.`,

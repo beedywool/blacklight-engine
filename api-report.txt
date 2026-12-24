@@ -243,6 +243,7 @@ class GameObject extends Container
   readonly behaviors: AnyBehavior[]
   static collision: CollisionSpec | undefined
   collision: CollisionSpec
+  static displayOnly: readonly DisplayOnly[] | undefined
   readonly disposables: Disposables
   elevation: number
   game: Game
@@ -274,7 +275,7 @@ class GameObject extends Container
   get x(): number; set x(value: number)
   get y(): number; set y(value: number)
   addBehavior<B extends AnyBehavior>(behavior: B | () => B): B
-  after(ms: number, callback: () => void): Unsubscribe
+  after(ms: number, callback: () => void, options?: TimerOptions): Unsubscribe
   protected autoHitbox(): { height: number; type: "box"; width: number; x?: number; y?: number } | { radius: number; type: "circle"; x?: number; y?: number } | { points: ([number, number])[]; type: "polygon" } | undefined
   behavior<B extends AnyBehavior>(which: string | (...args: never[]) => B): B | undefined
   create(): void
@@ -604,7 +605,7 @@ abstract class Scene<P = void>
   get width(): number
   add<T extends GameObject>(object: T, options?: { layer?: string; parent?: GameObject }): T
   addCamera(viewport: Rect): Camera
-  after(ms: number, callback: () => void): Unsubscribe
+  after(ms: number, callback: () => void, options?: TimerOptions): Unsubscribe
   byId(id: number): GameObject | undefined
   closeHosted(scene: Scene<never>): void
   create(_params: P): void | Promise<void>
@@ -664,6 +665,7 @@ class Sprite extends GameObject
   get texture(): Texture; set texture(value: Texture)
   protected autoHitbox(): { height: number; type: "box"; width: number; x?: number; y?: number } | { radius: number; type: "circle"; x?: number; y?: number } | { points: ([number, number])[]; type: "polygon" } | undefined
   protected currentHitbox(): HitboxSpec
+  firstTexture(name: string & {}): Texture<TextureSource<Record<string, unknown>>> | undefined
   onEnd(listener: (animation: string) => void): Unsubscribe
   onFrame(event: string, listener: (event: AnimationFrameEvent) => void): Unsubscribe
   protected pixelHitbox(): { height: number; type: "box"; width: number; x?: number; y?: number } | { radius: number; type: "circle"; x?: number; y?: number } | { points: ([number, number])[]; type: "polygon" } | LocalPixelShape | undefined
@@ -677,6 +679,7 @@ class TankRotation extends Behavior<TankOptions>
 class Text extends GameObject
   constructor(options?: TextOptions)
   static bitmap: boolean
+  static displayOnly: readonly DisplayOnly[] | undefined
   view: Text | BitmapText
   get anchor(): ObservablePoint
   get bitmap(): boolean; set bitmap(value: boolean)
@@ -739,11 +742,12 @@ class Timers
   now: number
   get size(): number
   advance(ms: number): void
-  after(ms: number, callback: () => void): Unsubscribe
+  after(ms: number, callback: () => void, options?: TimerOptions): Unsubscribe
   capture(): TimersState
   clear(): void
   every(ms: number, callback: () => void): Unsubscribe
   restore(state: TimersState): void
+  skipTo(now: number): void
 class TriggerZone extends GameObject
   constructor()
   static detects: ZoneFilter | undefined
@@ -1272,7 +1276,7 @@ interface MobileConfig
   keepAwake?: boolean
   orientation?: "any" | "landscape" | "portrait"
   playGamesAppId?: string
-  statusBar?: "hidden" | "visible"
+  statusBar?: "visible" | "hidden"
 interface ModuleContext<Config = unknown>
   readonly config: Config
   readonly dev: boolean
@@ -1702,7 +1706,7 @@ interface SineOptions
   amplitude: number
   period?: number
   phase?: number
-  property?: "y" | "x" | "alpha" | "angle" | "scale"
+  property?: "alpha" | "y" | "x" | "angle" | "scale"
 interface SolidProvider
   solidShapes(bounds: Rect): ({ jumpThru: boolean; shape: WorldShape })[]
 interface SoundHandle
@@ -1909,6 +1913,8 @@ interface Tileset
   terrains?: TerrainRule[]
   tileHeight: number
   tileWidth: number
+interface TimerOptions
+  holdsSync?: boolean
 interface Transition
   duration: number
   draw(layer: Container, progress: number, size: { height: number; width: number }): void
@@ -1925,6 +1931,7 @@ interface UiHost
   sceneEnded(scene: Scene<never>): void
 interface UiScreenHandle
   readonly id: number
+  readonly ready: Promise<void>
   readonly result: Promise<unknown>
   close(result?: unknown): void
 interface Viewport
@@ -1963,6 +1970,7 @@ type ColorMatrix = [number, number, number, number, number, number, number, numb
 type ConflictChoice = "local" | "remote"
 type CounterKey<Values extends object> = { [K in keyof Values & string]: Extract<Values[K], number> extends never ? never : K }[keyof Values & string]
 type Device = "keyboard" | "mouse" | "touch" | "gamepad"
+type DisplayOnly = "animation" | "state" | "alpha" | "visible"
 type EaseName = "linear" | "easeIn" | "easeOut" | "easeInOut" | "backIn" | "backOut" | "backInOut" | "circIn" | "circOut" | "circInOut" | "anticipate"
 type EventMap = Record<string, unknown>
 type Facing = "right" | "downright" | "down" | "downleft" | "left" | "upleft" | "up" | "upright"
@@ -2361,7 +2369,7 @@ class UiRuntime implements UiHost
   get top(): ScreenEntry | undefined
   back(): void
   cover(name: string, during: () => void | Promise<void>, options?: { color?: string; duration?: number }): Promise<void>
-  covered(entry: ScreenEntry): "hidden" | "visible" | "inert"
+  covered(entry: ScreenEntry): "visible" | "hidden" | "inert"
   destroy(): void
   forScene(scene: Scene<never>): UiStack
   sceneEnded(scene: Scene<never>): void
@@ -2552,6 +2560,7 @@ interface ScreenEntry
   waitForAssets: number | false
 interface ScreenHandle<R = unknown>
   readonly id: number
+  readonly ready: Promise<void>
   readonly result: Promise<R | undefined>
   close(result?: R): void
 interface ScreenOptions
@@ -4803,6 +4812,7 @@ class RollbackSession<S>
   get waitingToBegin(): number[]
   connected(player: number, frame?: number): boolean
   dispose(): void
+  retire(): void
   tick(): number
 class SceneRollback
   constructor(scene: Scene<never>, match: OnlineMatch, options: SceneRollbackOptions)
@@ -4820,6 +4830,7 @@ class SceneRollback
   connected(player: number): boolean
   dispose(): void
   player(n: number): PlayerInput
+  retire(): void
 interface ActionState
   held: boolean
   pressed: boolean
@@ -4924,6 +4935,8 @@ interface RollbackEvents
   stall: { frame: number; waitingFor: number[] }
   synced: { frame: number }
 interface RollbackGame<S>
+  canSync?(state: S): boolean
+  compared?(state: S): string
   deserialize(text: string): S
   load(state: S): void
   save(): S

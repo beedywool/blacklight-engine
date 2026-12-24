@@ -94,4 +94,32 @@ describe('screens wait for their pictures', () => {
       decodes.restore();
     }
   });
+
+  it('tells the opener when the screen shows, or that it closed before', async () => {
+    const decodes = holdDecodes();
+    vi.useFakeTimers();
+    try {
+      const { runtime } = installUi();
+      const Slow = defineComponent({
+        props: { src: { type: String, required: true } },
+        setup: (props) => () => h('img', { class: 'slow', src: props.src }),
+      });
+      const options = { enter: 'none', waitForAssets: 500 };
+      const settled: string[] = [];
+      const shown = runtime.global.open(Slow, { src: '/slow-e.png' }, options);
+      const closed = runtime.global.open(Slow, { src: '/slow-f.png' }, options);
+      void shown.ready.then(() => settled.push('shown'));
+      void closed.ready.then(() => settled.push('closed'));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(settled).toEqual([]);
+      closed.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toEqual(['closed']);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(settled).toEqual(['closed', 'shown']);
+    } finally {
+      decodes.restore();
+      vi.useRealTimers();
+    }
+  });
 });

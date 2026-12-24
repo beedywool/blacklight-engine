@@ -132,7 +132,7 @@ export interface MobilePlugins {
     /** Lets the screen rotate again. */
     unlock(): Promise<void>;
   };
-  /** Capacitor's `SystemBars`: status and navigation bars. */
+  /** Status and navigation bars: `BlacklightFullScreen` on Android, `SystemBars` on iOS. */
   systemBars: {
     /** Hides the system bars (immersive mode). */
     hide(options?: object): Promise<void>;
@@ -261,6 +261,7 @@ export const NOTIFICATION_TYPES: Record<string, string> = {
 };
 
 let games: GamesPlugin | undefined;
+let fullScreen: MobilePlugins['systemBars'] | undefined;
 
 /**
  * The real Capacitor plugins. Call it only inside the app (`Capacitor.isNativePlatform()`).
@@ -271,9 +272,11 @@ let games: GamesPlugin | undefined;
  * ```
  */
 export function capacitorPlugins(): MobilePlugins {
+  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
   games ??= registerPlugin<GamesPlugin>('BlacklightGames');
+  fullScreen ??= registerPlugin<MobilePlugins['systemBars']>('BlacklightFullScreen');
   return {
-    platform: Capacitor.getPlatform() === 'ios' ? 'ios' : 'android',
+    platform,
     filesystem: Filesystem as unknown as MobilePlugins['filesystem'],
     dataDirectory: Directory.Data,
     secureStorage: SecureStoragePlugin,
@@ -281,10 +284,7 @@ export function capacitorPlugins(): MobilePlugins {
     haptics: Haptics as unknown as MobilePlugins['haptics'],
     keepAwake: KeepAwake,
     screenOrientation: ScreenOrientation,
-    systemBars: {
-      hide: () => SystemBars.hide(),
-      show: () => SystemBars.show(),
-    },
+    systemBars: platform === 'android' ? fullScreen : SystemBars,
     browser: Browser,
     sqlite: CapacitorSQLite as unknown as MobilePlugins['sqlite'],
     games,

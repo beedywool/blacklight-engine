@@ -25,8 +25,14 @@ import type { Encoded } from '../serialize';
 import type { Scene } from '../scene';
 import { matching, TagSet } from '../tags';
 import { TIME_EPSILON_MS } from '../time-epsilon';
-import { Timers } from '../timers';
+import { Timers, type TimerOptions } from '../timers';
 import type { Tween, TweenOptions } from '../tween';
+
+/**
+ * Part of an object that {@link GameObject.displayOnly} may name: `'state'` is what `snapshotState()`
+ * returns (the words of a `Text`).
+ */
+export type DisplayOnly = 'animation' | 'state' | 'alpha' | 'visible';
 
 /** Properties accepted by `spawn(Class, props)`: any public field of the object. */
 export type SpawnProps<T> = {
@@ -146,6 +152,16 @@ export class GameObject extends PixiContainer {
   }
   /** Fields saved in snapshots; by default every data field the class declares. */
   static serialize: string[] | undefined;
+  /**
+   * What only shows and each machine may set its own way (the background a player chose, a text in
+   * their language). Machines playing together do not compare it, so no rule may read it.
+   *
+   * @example
+   * ```ts
+   * static override displayOnly = ['animation', 'alpha'] as const;
+   * ```
+   */
+  static displayOnly: readonly DisplayOnly[] | undefined;
   /** Registry name (PascalCase folder name), set when the object is discovered. */
   static objectName: string | undefined;
   /** Project folder of the object (`objects/player`), set when the object is discovered. */
@@ -396,8 +412,8 @@ export class GameObject extends PixiContainer {
   }
 
   /** Runs `callback` after `ms` of game time, unless the object is destroyed first. */
-  after(ms: number, callback: () => void): Unsubscribe {
-    return this.timers.after(ms, callback);
+  after(ms: number, callback: () => void, options?: TimerOptions): Unsubscribe {
+    return this.timers.after(ms, callback, options);
   }
 
   /** Runs `callback` every `ms` of game time while the object exists. */

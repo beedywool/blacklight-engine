@@ -7,6 +7,16 @@ export interface TimersState {
   readonly timers: readonly (readonly [Timer, number])[];
 }
 
+/** Options of `after()`. */
+export interface TimerOptions {
+  /**
+   * Online: nothing in the scene's state tells when this timer ends, so a late spectator could not
+   * start it again. The match is handed to one once it has fired. Keep such timers short (see
+   * `RollbackGame.canSync` in `@blacklight/net`). @defaultValue `false`
+   */
+  holdsSync?: boolean;
+}
+
 interface Timer {
   id: number;
   /** Game time (ms) when it fires next. */
@@ -14,6 +24,7 @@ interface Timer {
   /** Repeat interval in ms, 0 for one-shot. */
   every: number;
   callback: () => void;
+  holdsSync: boolean;
 }
 
 /**
@@ -33,8 +44,8 @@ export class Timers {
   private nextId = 1;
 
   /** Calls `callback` once after `ms` milliseconds of game time. */
-  after(ms: number, callback: () => void): Unsubscribe {
-    return this.add(ms, 0, callback);
+  after(ms: number, callback: () => void, options: TimerOptions = {}): Unsubscribe {
+    return this.add(ms, 0, callback, options.holdsSync);
   }
 
   /** Calls `callback` every `ms` milliseconds of game time. */
@@ -57,6 +68,24 @@ export class Timers {
       else this.list = this.list.filter((timer) => timer !== due);
       due.callback();
     }
+  }
+
+  /**
+   * Moves the timers of a scene just created to game time `now` (ms), without calling them: a
+   * repeating timer keeps the rhythm it would have had, a one-shot timer already due is dropped.
+   *
+   * @example
+   * ```ts
+   * timers.every(1000, tick);
+   * timers.skipTo(2500); // next tick at 3000
+   * ```
+   */
+  skipTo(now: number): void {
+    this.now = now;
+    const until = now + TIME_EPSILON_MS;
+    for (const timer of this.list)
+      if (timer.every > 0) while (timer.at <= until) timer.at += timer.every;
+    this.list = this.list.filter((timer) => timer.at > until);
   }
 
   /** Cancels every timer. */
@@ -86,8 +115,9 @@ export class Timers {
     });
   }
 
-  private add(ms: number, every: number, callback: () => void): Unsubscribe {
-    const timer: Timer = { id: this.nextId++, at: this.now + Math.max(0, ms), every, callback };
+  private add(ms: number, every: number, callback: () => void, holdsSync = false): Unsubscribe {
+    const at = this.now + Math.max(0, ms);
+    const timer: Timer = { id: this.nextId++, at, every, callback, holdsSync };
     this.list.push(timer);
     return () => {
       this.list = this.list.filter((t) => t !== timer);

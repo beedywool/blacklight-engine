@@ -16,8 +16,18 @@ export interface RollbackGame<S> {
   step(inputs: readonly Uint8Array[], previous: readonly Uint8Array[], frame: number): void;
   /** Text form of a state: hashed for checksums, compared for desync reports, sent to late spectators. */
   serialize(state: S): string;
+  /**
+   * Text of `state` that the machines compare: without what each may show its own way.
+   * @defaultValue `serialize`
+   */
+  compared?(state: S): string;
   /** Inverse of `serialize` (late spectators). */
   deserialize(text: string): S;
+  /**
+   * `false` while `state` leaves out something a late spectator could not work out from its text: the
+   * spectator then waits for a later step. @defaultValue always `true`
+   */
+  canSync?(state: S): boolean;
 }
 
 /** Tuning of a rollback session. */
@@ -198,6 +208,8 @@ export class RollbackSession<S> {
   private readonly heard = new Set<number>();
   private begun: boolean;
   private syncTimer = 0;
+  /** Late spectators that asked for the state and wait for the answer. */
+  private readonly asking = new Set<number>();
 
   constructor(
     /** The match this session plays. */
@@ -321,6 +333,8 @@ export class RollbackSession<S> {
     this.receive();
     if (!this.begun && this.waitingToBegin.length === 0) this.begun = true;
     const advanced = !this.begun ? 0 : this.spectator ? this.tickSpectator() : this.tickPlayer();
+    // After the rollback the messages asked for: before it, the state may come from a wrong guess.
+    for (const member of this.asking) this.answerSync(member);
     this.computeChecksums();
     this.send();
     this.prune();
@@ -442,7 +456,7 @@ export class RollbackSession<S> {
       this.nextChecksum += this.checksumInterval;
       const state = this.states.get(frame);
       if (state === undefined) continue;
-      const text = this.game.serialize(state);
+      const text = this.game.compared?.(state) ?? this.game.serialize(state);
       const hash = checksum(text);
       this.checksums.set(frame, hash);
       this.recent.push([frame, hash]);
@@ -465,7 +479,7 @@ export class RollbackSession<S> {
     this.post(new ByteWriter().u8(Message.StateRequest).i32(frame).finish(), member);
   }
 
-  private send(): void {
+  private send(to?: number): void {
     // A late spectator stays silent until it has the state, or players would resend from step 0.
     if (!this.synced) return;
     const w = new ByteWriter().u8(Message.Input).i32(this.frame);
@@ -492,7 +506,7 @@ export class RollbackSession<S> {
       for (let f = from; f < from + count; f++)
         w.bytes(this.inputs[player - 1]!.get(f) ?? this.zero);
     }
-    this.post(w.finish());
+    this.post(w.finish(), to);
   }
 
   private post(data: Uint8Array, to?: number): void {
@@ -548,7 +562,8 @@ export class RollbackSession<S> {
         return;
       }
       case Message.SyncRequest:
-        return this.answerSync(from);
+        this.asking.add(from);
+        return;
       case Message.Sync:
         return this.handleSync(r);
     }
@@ -618,19 +633,15 @@ export class RollbackSession<S> {
     // Every member received the same inputs before the leave notice (ordered relay), so they
     // agree on the step from which this player's input is neutral.
     this.receive();
+    this.asking.delete(member);
     for (let i = 0; i < this.count; i++) {
       if (this.memberOf[i] !== member || this.leftAt[i] !== undefined) continue;
       const left = this.confirmed[i]! + 1;
       this.leftAt[i] = left;
       at = Math.min(at, left);
       players.push(i + 1);
-      for (let f = left; f < this.frame; f++) {
-        const predicted = this.used[i]!.get(f);
-        if (predicted && !sameBytes(predicted, this.zero)) {
-          this.rollbackTo = Math.min(this.rollbackTo, f);
-          break;
-        }
-      }
+      // Even when its input was guessed right: `connected()` changes on that very step.
+      this.rollbackTo = Math.min(this.rollbackTo, left);
     }
     if (players.length > 0) this.events.emit('leave', { member, players, frame: at });
   }
@@ -643,12 +654,15 @@ export class RollbackSession<S> {
 
   /** A late spectator asks for the state: the first connected player answers. */
   private answerSync(from: number): void {
-    if (this.spectator) return;
     const first = this.memberOf.findIndex((_, i) => this.leftAt[i] === undefined);
-    if (this.memberOf[first] !== this.match.self) return;
+    if (this.memberOf[first] !== this.match.self) {
+      this.asking.delete(from);
+      return;
+    }
     const frame = Math.min(this.minConfirmed + 1, this.frame - 1);
     const state = this.states.get(frame);
-    if (state === undefined) return;
+    if (state === undefined || this.game.canSync?.(state) === false) return;
+    this.asking.delete(from);
     const w = new ByteWriter().u8(Message.Sync).i32(frame).u8(this.count);
     for (let i = 0; i < this.count; i++) {
       const left = this.leftAt[i];
@@ -665,15 +679,19 @@ export class RollbackSession<S> {
     const frame = r.i32();
     const count = r.u8();
     if (count !== this.count) return;
+    const redate: number[] = [];
     for (let i = 0; i < count; i++) {
       const left = r.i32();
       const last = r.i32();
+      // A leave heard of before this answer was dated from inputs this machine did not have yet.
       if (left >= 0) this.leftAt[i] = left;
+      else if (this.leftAt[i] !== undefined) redate.push(i);
       for (let f = frame - 1; f <= last; f++)
         this.inputs[i]!.set(f, r.bytes(this.options.inputSize));
       this.confirmed[i] = last;
     }
     for (let i = 0; i < count; i++) this.advanceConfirmed(i);
+    for (const i of redate) this.leftAt[i] = this.confirmed[i]! + 1;
     this.game.load(this.game.deserialize(r.text()));
     this.frame = frame;
     this.nextChecksum = Math.ceil((frame + 1) / this.checksumInterval) * this.checksumInterval;
@@ -696,6 +714,27 @@ export class RollbackSession<S> {
     }
     for (const frame of this.remoteChecksums.keys())
       if (frame < this.frame - this.checksumInterval * 8) this.remoteChecksums.delete(frame);
+  }
+
+  /**
+   * The match is over here: nothing is simulated any more, but a machine that still lacks inputs of this one
+   * (its connection dropped as the match ended) gets them when it asks, so it reaches the end too. Call
+   * {@link RollbackSession.dispose} once nobody plays this match any more.
+   */
+  retire(): void {
+    this.dispose();
+    const { transport } = this.match;
+    this.unlisten.push(
+      transport.onMessage((data, from) => {
+        this.queue.push([data, from]);
+        this.receive();
+        for (const member of this.asking) this.answerSync(member);
+        const known = this.acks.get(from);
+        if (known && this.match.local.some((n) => known[n - 1]! < this.confirmed[n - 1]!))
+          this.send(from);
+      }),
+      transport.onLeave((member) => this.memberLeft(member)),
+    );
   }
 
   /** Stops listening to the transport. */

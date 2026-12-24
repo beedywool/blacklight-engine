@@ -155,6 +155,8 @@ export function buildVersion(outDir: string, files: string[]): string {
  * Source of the service worker. Install precaches every file of the build into a cache named
  * after the game id and the build version, activation deletes older versions of the same game,
  * and fetches of the game's own files answer from the cache (with byte ranges for media).
+ * Other pages of the origin (a server behind the same host, its sign-in callbacks) come from the
+ * network, and show the game when it cannot be reached.
  * Requests to other origins (online features) go to the network untouched, so they fail the way
  * they would without a service worker and the game's own offline handling applies.
  */
@@ -212,11 +214,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
-      const cached =
-        (await cache.match(request, { ignoreSearch: true, ignoreVary: true })) ||
-        (request.mode === 'navigate' ? await cache.match('./') : undefined);
+      const cached = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
       if (cached) return request.headers.has('range') ? ranged(request, cached) : cached;
-      return fetch(request);
+      if (request.mode !== 'navigate') return fetch(request);
+      return fetch(request).catch(async (error) => {
+        const game = await cache.match('./');
+        if (game) return game;
+        throw error;
+      });
     })(),
   );
 });

@@ -137,6 +137,24 @@ Buttons travel as one bit each, analog actions (`analog: ['throttle']`) as one b
 
 Spectators (`joinRoom(code, { spectator: true })`) receive every input and simulate confirmed steps only, a little behind the players, without prediction. A spectator that joins a started match asks the first player for the confirmed state and starts from there.
 
+That state is JSON: it holds every object, but no timer, as timers are functions. Repeating timers started in `create()` go on by themselves, in step with the match. A one-shot timer started later has to be started again by the game, on `synced`, from what its objects tell:
+
+```ts
+this.net.events.on('synced', () => {
+  // `closesAt`: the step the door closes on, kept on the object when the timer started.
+  const steps = this.door.closesAt - this.steps;
+  if (steps > 0) this.after((steps * 1000) / 60, () => this.door.close());
+});
+```
+
+When nothing in the objects tells when a short timer ends, mark it: the match is handed to a late spectator once it has fired.
+
+```ts
+this.after(300, () => (player.hurt = false), { holdsSync: true });
+```
+
+A game that closes the match's scene as soon as the end is confirmed calls `this.net.retire()` first: a machine whose connection dropped at that moment still gets the last inputs when it comes back. Call `net.dispose()` when the next match starts or the room is left.
+
 When a member leaves, the relay tells everyone; from the step after its last input, its players have neutral input on every machine (`leave` event, `net.connected(player)` returns `false`). The step is the same everywhere because every member received the same inputs before the notice.
 
 ### Desync detection
@@ -148,6 +166,15 @@ this.net.events.on('desyncReport', (report) => {
   console.table(report.differences);
   // [{ path: 'objects[id=7].core.x', local: 212.50000000000003, remote: 212.5 }, …]
 });
+```
+
+What each machine may show its own way does not count: name it in the class with `static displayOnly`, and make sure that no rule reads it. The words of a `Text` are left out by default, as they depend on the language. A late spectator still receives everything.
+
+```ts
+export default class Background extends Sprite {
+  /** Each player chooses theirs. */
+  static override displayOnly = ['animation', 'alpha'] as const;
+}
 ```
 
 Objects are matched by id, so a missing object is one line. The session does not repair a desync: the match goes on diverging, and the report is for the developer.
@@ -203,7 +230,7 @@ A match can be recorded and watched again without a connection: see [Replays and
 - Rollback needs a deterministic simulation: same steps, same inputs, same result on every engine. See [Determinism](./networking-determinism).
 - Inputs travel over the relay's WebSocket (TCP). Messages are not lost, but a lost TCP packet delays everything behind it; the session would also run on an unreliable transport (the test harness drops 2 % of messages), but none ships in 1.0.
 - The relay is not authoritative: it does not check inputs. A modified client can send any input for its own players (L4: client-side protection deters, it does not guarantee).
-- A late spectator starts from the JSON snapshot, which has no timers: games that keep match logic in timers diverge for that spectator. Disconnected players cannot rejoin a started match.
+- A late spectator starts from the JSON snapshot, which holds neither timers (see [Spectators and players who leave](#spectators-and-players-who-leave)) nor ongoing collisions: `onCollide` may fire again for objects already in contact. Disconnected players cannot rejoin a started match.
 - Show a final result (scores, the winner) only once the step it was reached on is confirmed: `net.confirmedFrame` is the last step whose inputs are known from everybody. A result reached on a predicted step may still be undone.
 - A rollback longer than `maxRollback` steps is never done: with a one-way latency above about `(maxRollback + delay)` steps, the game pauses for input regularly.
 - LAN hosting needs the desktop build. Players type the host's address; there is no automatic discovery.

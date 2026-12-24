@@ -48,6 +48,7 @@ async function ready(el: HTMLElement): Promise<void> {
 async function enter(el: Element, done: () => void) {
   try {
     await ready(el as HTMLElement);
+    props.entry.markReady();
     if (props.entry.closing) return;
     await getTransition(props.entry.enter)?.enter(el as HTMLElement);
   } catch (error) {
